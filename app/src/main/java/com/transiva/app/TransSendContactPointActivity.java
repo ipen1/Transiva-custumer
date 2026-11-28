@@ -91,6 +91,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         mapView.getMapAsync(map->{
             if (isFinishing() || isDestroyed()) return;
             googleMap=map;
+            TransivaMapLayers.install(mapView, map);
             map.getUiSettings().setMapToolbarEnabled(false);
             map.getUiSettings().setMyLocationButtonEnabled(false);
             map.getUiSettings().setRotateGesturesEnabled(false);

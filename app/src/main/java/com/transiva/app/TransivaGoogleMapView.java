@@ -26,7 +26,6 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 import com.google.android.gms.maps.model.CameraPosition;
 import com.google.android.gms.maps.model.LatLng;
 import com.google.android.gms.maps.model.LatLngBounds;
-import com.google.android.gms.maps.model.MapStyleOptions;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.gms.maps.model.Polyline;
@@ -228,7 +227,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     @Override public void onCustomerThemeChanged(boolean dark) {
         if(googleMap==null || (appliedMapDark!=null && appliedMapDark==dark))return;
         try {
-            googleMap.setMapStyle(dark?MapStyleOptions.loadRawResourceStyle(getContext(),R.raw.google_map_dark):null);
+            TransivaMapLayers.apply(getContext(), googleMap, dark,
+                    googleMap.getMapType() == GoogleMap.MAP_TYPE_HYBRID);
             appliedMapDark=dark;
             applyCheckoutRouteColors();
         }catch(Exception ignored){}
@@ -237,6 +237,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     @Override
     public void onMapReady(GoogleMap map) {
         googleMap = map;
+        TransivaMapLayers.install(this, map);
         ready = true;
 
         try {

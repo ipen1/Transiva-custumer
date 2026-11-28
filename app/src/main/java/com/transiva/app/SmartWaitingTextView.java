@@ -13,10 +13,14 @@ public final class SmartWaitingTextView extends LinearLayout {
     private JSONObject state;
     private long sampledAt;
     private boolean terminal;
+    private long activeSessionId;
+    private long activeStartedAt;
+    private long elapsedAtSample;
+    private long lastSyncAt;
     private boolean compact;
     private boolean tripPresentation;
     private final TextView title, clock, detail;
-    private final Runnable tick=new Runnable(){public void run(){render();if(isAttachedToWindow()&&!terminal&&state!=null&&state.optJSONObject("active")!=null)postDelayed(this,1000);}};
+    private final Runnable tick=new Runnable(){public void run(){render();if(isAttachedToWindow()&&!terminal&&state!=null&&state.optJSONObject("active")!=null)scheduleTick();}};
     public SmartWaitingTextView(Context context){
         super(context);setOrientation(VERTICAL);setPadding(dp(9),dp(6),dp(9),dp(6));
         GradientDrawable bg=new GradientDrawable();bg.setColor(0xFFEAF4FF);bg.setCornerRadius(dp(14));bg.setStroke(dp(1),0xFFD4E7FF);setBackground(bg);
@@ -42,7 +46,35 @@ public final class SmartWaitingTextView extends LinearLayout {
         render();
     }
     public void bind(JSONObject value){bind(value,value==null?"":value.optString("order_status"));}
-    public void bind(JSONObject value,String status){state=value;sampledAt=SystemClock.elapsedRealtime();String s=status==null?"":status.toLowerCase(Locale.US);terminal=s.equals("finished")||s.equals("completed")||s.equals("canceled")||s.equals("cancelled")||s.equals("cancel");removeCallbacks(tick);if(s.startsWith("cancel")){state=null;}render();if(isAttachedToWindow()&&!terminal&&state!=null&&state.optJSONObject("active")!=null)postDelayed(tick,1000);}
+    public void bind(JSONObject value, String status) {
+        long now = SystemClock.elapsedRealtime();
+        String normalized = status == null ? "" : status.toLowerCase(Locale.US);
+        terminal = normalized.equals("finished") || normalized.equals("completed")
+                || normalized.startsWith("cancel");
+        state = normalized.startsWith("cancel") ? null : value;
+        JSONObject active = terminal || state == null ? null : state.optJSONObject("active");
+        if (active != null) {
+            lastSyncAt = now;
+            long id = active.optLong("id");
+            long start = active.optLong("started_at");
+            if (id != activeSessionId || start != activeStartedAt || activeSessionId == 0) {
+                activeSessionId = id;
+                activeStartedAt = start;
+                elapsedAtSample = Math.max(0, active.optLong("elapsed_seconds"));
+                sampledAt = now;
+            }
+        } else {
+            activeSessionId = 0;
+            activeStartedAt = 0;
+        }
+        removeCallbacks(tick);
+        render();
+        if (isAttachedToWindow() && active != null) scheduleTick();
+    }
+
+    private void scheduleTick() {
+        postDelayed(tick, 1000 - (Math.max(0, SystemClock.elapsedRealtime() - sampledAt) % 1000));
+    }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();removeCallbacks(tick);post(tick);}
     @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
     private String money(long n){return "Rp"+java.text.NumberFormat.getNumberInstance(new Locale("id","ID")).format(n);}
@@ -52,12 +84,12 @@ public final class SmartWaitingTextView extends LinearLayout {
         if(compact && active==null && fee<=0){setVisibility(GONE);return;}
         setVisibility(VISIBLE);
         if(active!=null){
-            long elapsed=active.optLong("elapsed_seconds")+Math.min(30,Math.max(0,(SystemClock.elapsedRealtime()-sampledAt)/1000)),free=active.optLong("free_seconds"),rate=active.optLong("rate_per_minute");
+            long elapsed = elapsedAtSample + Math.max(0, (SystemClock.elapsedRealtime() - sampledAt) / 1000);
+            long free = active.optLong("free_seconds"), rate = active.optLong("rate_per_minute");
             long remaining=Math.max(0,free-elapsed);fee=Math.max(0,fee-active.optLong("fee"))+((Math.max(0,elapsed-free)+59)/60)*rate;
             String waitingLabel = active.optString("label");
-            boolean stale = SystemClock.elapsedRealtime() - sampledAt > 30000;
             title.setText((tripPresentation ? "Tunggu · " : "SMART WAITING  •  ") + waitingLabel
-                    + (stale ? " · Menunggu sinkronisasi" : ""));
+                    + (SystemClock.elapsedRealtime() - lastSyncAt > 30000 ? " · Menunggu sinkronisasi" : ""));
             boolean dark=CustomerAppSettings.isDarkMode(getContext());
             int accent=WaitingClock.color(elapsed,free,dark);
             GradientDrawable background=new GradientDrawable();
@@ -78,7 +110,14 @@ public final class SmartWaitingTextView extends LinearLayout {
                 detail.setText(money(rate)+"/menit setelah "+(free/60)+" menit "+(free%60)+" detik gratis\nTunggu "+money(fee)+"  •  Estimasi total "+money(state.optLong("base_total")+fee));
             }
         }else{
-            clock.setTextColor(CustomerAppSettings.isDarkMode(getContext())?0xffadd2ff:0xff1267c8);
+            boolean dark = CustomerAppSettings.isDarkMode(getContext());
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(dark ? 0xff13273a : 0xfff1f7fd);
+            background.setCornerRadius(dp(14));
+            setBackground(background);
+            title.setTextColor(dark ? 0xffbad0e8 : 0xff465e76);
+            detail.setTextColor(dark ? 0xffd4e4f2 : 0xff365572);
+            clock.setTextColor(dark ? 0xffadd2ff : 0xff1267c8);
             title.setText("Waktu tunggu · "+(terminal?"Selesai":"Dijeda"));clock.setText(money(fee)+" biaya tunggu");
             detail.setText("Total "+money(state.optLong("base_total")+fee)+"  •  "+sessions.length()+" titik tunggu");
         }

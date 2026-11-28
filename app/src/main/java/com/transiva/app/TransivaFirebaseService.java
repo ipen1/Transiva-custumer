@@ -138,6 +138,7 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
         String waitingEvent=data.get("event");
         if ("customer_order_status".equals(type)
                 && ("waiting_started".equals(waitingEvent) || "waiting_paused".equals(waitingEvent)
+                    || "waiting_ended".equals(waitingEvent)
                     || "stop_added".equals(waitingEvent) || "location_proposed".equals(waitingEvent))) {
             sendBroadcast(new Intent(ACTION_WAITING_UPDATE).setPackage(getPackageName())
                     .putExtra("order_id",data.get("order_id")));
@@ -291,6 +292,9 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             return;
         }
 
+        boolean waitingUpdate = "customer_order_status".equals(type)
+                && SmartWaitingNotification.isUpdate(data) && orderId != null && !orderId.isEmpty();
+        if (waitingUpdate && !SmartWaitingNotification.accept(this, orderId, data)) return;
         body = CustomerChatPreviewFormatter.notificationText(body);
         TransivaNotificationStore.add(
                 this,
@@ -341,7 +345,9 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
                 data != null ? first(data.get("call_id"), "") : "";
 
         int requestCode;
-        if ("webrtc_call".equals(type) && !callNotificationId.isEmpty()) {
+        if (waitingUpdate) {
+            requestCode = SmartWaitingNotification.id(orderId, data.get("source"));
+        } else if ("webrtc_call".equals(type) && !callNotificationId.isEmpty()) {
             requestCode = Math.abs(("webrtc_call|" + callNotificationId).hashCode());
         } else {
             requestCode = Math.abs(
@@ -402,6 +408,7 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             );
         
 
+        if (waitingUpdate) SmartWaitingNotification.configure(builder, data);
         if (arrivalEvent) {
             // Play policy: driver-arrival is a high-priority heads-up event, not a
             // full-screen intent. Full-screen is reserved for incoming calls only.
@@ -439,6 +446,7 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
                     .setSmallIcon(getSmallIcon()).setContentTitle(first(title,"Transiva"))
                     .setContentText(first(body,"Notifikasi baru")).setContentIntent(pendingIntent)
                     .setPriority(priorityForType(type)).setAutoCancel(true);
+                if (waitingUpdate) SmartWaitingNotification.configure(fallback, data);
                 NotificationManagerCompat.from(this).notify(requestCode,fallback.build());
                 if (isChat(type)) {traceChatPush(data, "POSTED"); ChatNotificationAck.posted(this,data,channelId);}
             } catch (RuntimeException failed) {

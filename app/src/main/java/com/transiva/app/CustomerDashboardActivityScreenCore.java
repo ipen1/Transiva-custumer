@@ -609,6 +609,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
         body.addView(text("Saldo", 11, "#BBDFFF", false));
         balanceText = text("Memuat saldo...", 18, "#FFFFFF", true);
+        RupiahGoldText.setSurface(balanceText, 0xff17418b);
         balanceText.setMaxLines(2);
         balanceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         body.addView(balanceText);

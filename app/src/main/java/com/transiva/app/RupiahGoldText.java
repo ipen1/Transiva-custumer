@@ -24,7 +24,14 @@ final class RupiahGoldText {
     private static final WeakHashMap<View, Boolean> ROOTS = new WeakHashMap<>();
     private static final WeakHashMap<TextView, Boolean> OBSERVED = new WeakHashMap<>();
 
+    private static final WeakHashMap<TextView, Integer> ARTWORK_SURFACES = new WeakHashMap<>();
+
     private RupiahGoldText() {}
+
+    /** Supplies the surface of artwork excluded from the automatic theme traversal. */
+    static void setSurface(TextView label, int surface) {
+        ARTWORK_SURFACES.put(label, surface);
+    }
 
     static void install(Activity activity) {
         install(activity.getWindow().getDecorView());
@@ -124,7 +131,8 @@ final class RupiahGoldText {
                 canvas.drawText(text, start, end, x, baseline, paint);
                 return;
             }
-            int background = CustomerAppSettings.textSurface(label);
+            Integer artworkSurface = ARTWORK_SURFACES.get(label);
+            int background = artworkSurface == null ? CustomerAppSettings.textSurface(label) : artworkSurface;
             boolean gold = CustomerThemeColors.goldAmount(CustomerAppSettings.isDarkMode(label.getContext()), background);
             ink.set(paint);
             if (gold) {

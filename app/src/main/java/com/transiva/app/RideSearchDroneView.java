@@ -11,12 +11,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.google.android.gms.maps.CameraUpdateFactory;
@@ -36,8 +35,8 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
     private final Runnable orbitStep = this::orbitPickup;
     private final MapView mapView;
     private final View mapFallback;
-    private final View scrim;
-    private final LinearLayout searchHeader, searchControls;
+    private final PickupRipple ripple;
+    private final TextView pickupLabel;
     private ValueAnimator orbitAnimation;
     private float pickupBearing;
     private final boolean car;
@@ -52,62 +51,38 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
     RideSearchDroneView(Context context, boolean car) {
         super(context);
         this.car = car;
-        setBackground(panel(0xFF091B32, 0xFF314D69, 24));
-        setClipToOutline(true);
+        setBackgroundColor(0xff091b32);
         CustomerAppSettings.preserveArtwork(this);
 
         mapView = new MapView(context);
-        addView(mapView, new LayoutParams(-1,-1));
-        mapFallback=new View(context);
+        addView(mapView, new LayoutParams(-1, -1));
+        mapFallback = new View(context);
         mapFallback.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF173753,0xFF09192D}));
-        addView(mapFallback,new LayoutParams(-1,-1));
-        scrim = new View(context);
-        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xC809172A,0x3509172A,0xCB09172A}));
-        LayoutParams scrimParams=new LayoutParams(-1,-1);
-        scrimParams.bottomMargin=dp(26);
-        addView(scrim,scrimParams);
+                new int[]{0xff173753, 0xff09192d}));
+        addView(mapFallback, new LayoutParams(-1, -1));
 
-        // Keep map touches away from Google Maps while leaving the controls above it interactive.
+        ripple = new PickupRipple(context);
+        ripple.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(ripple, new LayoutParams(-1, -1));
+        pickupLabel = new TextView(context);
+        pickupLabel.setText("Titik jemput");
+        pickupLabel.setTextSize(11);
+        pickupLabel.setTextColor(0xfff3f7fd);
+        pickupLabel.setGravity(Gravity.CENTER);
+        pickupLabel.setPadding(dp(8), dp(3), dp(8), dp(3));
+        pickupLabel.setBackground(panel(0xee0b1c2d, 0xff39566b, 18));
+        pickupLabel.setTranslationY(dp(17));
+        pickupLabel.setVisibility(GONE);
+        addView(pickupLabel, new LayoutParams(-2, -2, Gravity.CENTER));
+
+        // The map stays readable during the orbit. A short viewport can still scroll the page.
         View mapTouchShield = new View(context);
         mapTouchShield.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        mapTouchShield.setOnTouchListener((view, event) -> {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                view.getParent().requestDisallowInterceptTouchEvent(true);
-            }
-            return true;
-        });
+        mapTouchShield.setOnTouchListener((view, event) -> true);
         addView(mapTouchShield, new LayoutParams(-1, -1));
-
-        searchHeader = column();
-        searchHeader.setPadding(dp(14),dp(12),dp(14),dp(12));
-        searchHeader.setBackground(panel(0xDD10253F,0x8A729DBF,19));
-        LayoutParams headerParams = new LayoutParams(-1,-2,Gravity.TOP);
-        headerParams.setMargins(dp(14),dp(16),dp(14),0);
-        addView(searchHeader,headerParams);
-
-        searchControls = column();
-        searchControls.setPadding(dp(14),dp(10),dp(14),dp(10));
-        searchControls.setBackground(panel(0xEB10253F,0x8A729DBF,21));
-        LayoutParams controlsParams = new LayoutParams(-1,-2,Gravity.BOTTOM);
-        controlsParams.setMargins(dp(14),0,dp(14),dp(32));
-        addView(searchControls,controlsParams);
 
         mapView.onCreate(null);
         mapView.getMapAsync(this::mapReady);
-    }
-
-    void installSearchControls(TextView title,TextView subtitle,TextView phase,TextView countdown,View cancel) {
-        searchHeader.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        subtitle.setPadding(0,dp(4),0,0);
-        searchHeader.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
-        searchControls.addView(phase,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout.LayoutParams clock = new LinearLayout.LayoutParams(-2,-2);
-        clock.topMargin=dp(4);
-        clock.bottomMargin=dp(8);
-        searchControls.addView(countdown,clock);
-        searchControls.addView(cancel,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private void mapReady(GoogleMap value) {
@@ -143,7 +118,7 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
         if (map==null || pickup==null) return;
         if (pickupMarker==null) {
             pickupMarker=map.addMarker(new MarkerOptions().position(pickup)
-                    .anchor(.5f,1f).icon(image(R.drawable.map_pickup_pin,42,54)));
+                    .anchor(.5f,1f).icon(image(R.drawable.map_pickup_pin,31,42)));
         } else pickupMarker.setPosition(pickup);
         map.moveCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder()
                 .target(pickup).zoom(15.6f).tilt(motionEnabled()?43f:0f).build()));
@@ -157,8 +132,9 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
     }
 
     private void orbitPickup() {
-        if (map==null || pickup==null || !resumed || accepted || stopped || closed || !motionEnabled()) return;
-        stopOrbitAnimation();
+        if (map==null || pickup==null || !resumed || accepted || stopped || closed || !motionEnabled()
+                || orbitAnimation != null) return;
+        ripple.start();
         pickupBearing=map.getCameraPosition().bearing;
         orbitAnimation=ValueAnimator.ofFloat(0f,1f);
         orbitAnimation.setDuration(13000L);
@@ -167,8 +143,7 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
         orbitAnimation.addUpdateListener(frame -> {
             float portion=(float)frame.getAnimatedValue();
             float bearing=(pickupBearing+360f*portion)%360f;
-            float hop=(float)Math.pow(Math.max(0,Math.sin(portion*Math.PI*12)),2);
-            pickupMarker.setAnchor(.5f,1f+hop*.16f);
+            ripple.invalidate();
             map.moveCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder()
                     .target(pickup).zoom(15.6f).tilt(43f).bearing(bearing).build()));
         });
@@ -180,7 +155,7 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
             orbitAnimation.cancel();
             orbitAnimation=null;
         }
-        if (pickupMarker!=null) pickupMarker.setAnchor(.5f,1f);
+        ripple.stop();
     }
 
     boolean showAccepted(double lat,double lng) {
@@ -189,11 +164,7 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
         setBackgroundColor(0xFF091B32);
         acceptedPosition=CustomerGeoMath.valid(lat,lng)?new LatLng(lat,lng):null;
         stopScanning();
-        searchHeader.setVisibility(GONE);
-        searchControls.setVisibility(GONE);
-        if (motionEnabled()) {
-            scrim.animate().alpha(0f).setDuration(350).withEndAction(()->scrim.setVisibility(GONE)).start();
-        } else scrim.setVisibility(GONE);
+        pickupLabel.setVisibility(GONE);
         renderAccepted();
         return acceptedPosition!=null;
     }
@@ -223,6 +194,7 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
     private void updateFallback() {
         if (!loaded || (pickup==null && acceptedPosition==null)) return;
         mapFallback.setVisibility(GONE);
+        pickupLabel.setVisibility(!accepted && pickup != null ? VISIBLE : GONE);
     }
 
     private boolean motionEnabled() {
@@ -309,11 +281,50 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
         return BitmapDescriptorFactory.fromBitmap(artwork);
     }
 
-    private LinearLayout column() {
-        LinearLayout layout=new LinearLayout(getContext());
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setGravity(Gravity.CENTER_HORIZONTAL);
-        return layout;
+    static int rippleAge(long elapsedMs) {
+        if (elapsedMs < 0) return -1;
+        long phase = elapsedMs % 5000L;
+        return phase < 2000L ? -1 : (int) ((phase - 2000L) % 1000L);
+    }
+
+    private final class PickupRipple extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long startTime = -1L;
+
+        PickupRipple(Context context) {
+            super(context);
+        }
+
+        void start() {
+            startTime = SystemClock.uptimeMillis();
+            invalidate();
+        }
+
+        void stop() {
+            startTime = -1L;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (startTime < 0) return;
+            int age = rippleAge(SystemClock.uptimeMillis() - startTime);
+            if (age < 0) return;
+            float progress = age / 1000f;
+            float eased = 1f - (1f - progress) * (1f - progress);
+            float maxRadius = Math.min(dp(92), Math.min(getWidth(), getHeight()) * .34f);
+            float radius = dp(12) + (maxRadius - dp(12)) * eased;
+            float opacity = Math.min(1f, progress * 10f) * (1f - progress);
+            float x = getWidth() / 2f;
+            float y = getHeight() / 2f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xff22bc9a);
+            paint.setAlpha(Math.round(opacity * 36));
+            canvas.drawCircle(x, y, radius, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setAlpha(Math.round(opacity * 140));
+            canvas.drawCircle(x, y, radius, paint);
+        }
     }
 
     private GradientDrawable panel(int color,int stroke,int radius) {

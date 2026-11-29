@@ -278,7 +278,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             }
         }
         LinearLayout.LayoutParams matchingLp = new LinearLayout.LayoutParams(-1,
-                droneView == null ? dp(192) : rideMapHeight());
+                droneView == null ? dp(192) : dp(220));
         matchingLp.setMargins(0, dp(12), 0, dp(14));
         if (droneView != null) root.addView(droneView,matchingLp);
         else if (!isRideSearch()) root.addView(matchingView,matchingLp);
@@ -327,17 +327,16 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             root.removeView(subtitleText);
             root.removeView(countdownText);
             root.removeView(countdownLabel);
-            titleText.setText("Mencari driver");
-            titleText.setTextSize(24);
-            subtitleText.setTextSize(12);
-            subtitleText.setMaxLines(2);
-            subtitleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            countdownText.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
-            countdownText.setTextSize(29);
-            countdownText.setText("01:30");
-            cancelBtn.setMinHeight(dp(48));
-            cancelBtn.setBackground(roundStroke("#482737","#825168",dp(15),1));
-            droneView.installSearchControls(titleText,subtitleText,countdownLabel,countdownText,cancelBtn);
+            root.removeView(boostFareButton);
+            root.removeView(entertainmentButton);
+            root.setPadding(0, 0, 0, 0);
+            matchingLp.setMargins(0, 0, 0, 0);
+            matchingLp.weight = 1;
+            droneView.setLayoutParams(matchingLp);
+            RideSearchChrome chrome = new RideSearchChrome(this, titleText, subtitleText,
+                    countdownText, boostFareButton, cancelBtn, entertainmentButton);
+            root.addView(chrome.header, 0);
+            root.addView(chrome.dock);
         }
 
         driverCard = new LinearLayout(this);
@@ -454,20 +453,6 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
         CustomerAppSettings.apply(this);
     }
 
-    private int rideMapHeight() {
-        android.content.res.Configuration config=getResources().getConfiguration();
-        int minimum=300+Math.round(Math.max(0,config.fontScale-1f)*115);
-        return dp(Math.max(minimum,Math.min(620,config.screenHeightDp-90)));
-    }
-
-    @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
-        super.onConfigurationChanged(configuration);
-        if (droneView==null || driverFound) return;
-        android.view.ViewGroup.LayoutParams params=droneView.getLayoutParams();
-        params.height=rideMapHeight();
-        droneView.setLayoutParams(params);
-    }
-
     protected void getUserLocationThenStart() {
         if (activeOrderId.length() == 0) {
             showInfo("Order Tidak Ada", "Order aktif tidak ditemukan.");
@@ -549,7 +534,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
         stopMatchCountdown();
         countdownRemainingMs = 90000L;
         if (countdownText!=null) {
-            if (droneView!=null) countdownText.setTextSize(29);
+            if (droneView!=null) countdownText.setTextSize(14);
             countdownText.setText(droneView==null?"00:30":"01:30");
         }
         if (countdownLabel != null) countdownLabel.setText((shopOrder ? "MENCARI DI SEKITAR TOKO" : "MENCARI DI SEKITAR JEMPUT"));
@@ -565,7 +550,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                 int seconds = Math.max(0,(int)Math.ceil(until/1000.0));
                 if (countdownText!=null) {
                     countdownText.setText(String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60));
-                    if (seconds<=5 && allowCameraMotion()) {
+                    if (droneView == null && seconds<=5 && allowCameraMotion()) {
                         countdownText.animate().scaleX(1.06f).scaleY(1.06f).setDuration(160).withEndAction(() ->
                                 countdownText.animate().scaleX(1f).scaleY(1f).setDuration(160).start()).start();
                     }
@@ -576,7 +561,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                 if (destroyed || isCanceling || driverFound) return;
                 setSearchPhase(3);
                 if (countdownText!=null) {
-                    if (droneView!=null) countdownText.setTextSize(17);
+                    if (droneView!=null) countdownText.setTextSize(12);
                     countdownText.setText(droneView==null?"LIVE":"Masih mencari");
                 }
             }
@@ -595,7 +580,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             countdownLabel.setText(safe == 1 ? (shopOrder ? "MENCARI DI SEKITAR TOKO" : "MENCARI DI SEKITAR JEMPUT") : (safe == 2 ? "MEMPERLUAS PENCARIAN" : "MENCARI DRIVER ONLINE"));
         }
         if (safe == 1) setSubtitle(shopOrder ? "Memprioritaskan driver di sekitar toko"
-                : "Memprioritaskan driver di sekitar titik jemput");
+                : "Mencari di sekitar titik jemput");
         else if (safe == 2) setSubtitle("Mencari kecocokan di area yang lebih luas");
         else setSubtitle("Pencarian diperluas ke seluruh driver online");
         loadMatchingDrivers();

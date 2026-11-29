@@ -10,6 +10,16 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
+    <style name="CustomerPopupLight" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorBackgroundFloating">#F7FAFF</item>
+        <item name="android:textColorPrimary">#102B4E</item>
+        <item name="android:colorAccent">#105AC0</item>
+    </style>
+    <style name="CustomerPopupDark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorBackgroundFloating">#122235</item>
+        <item name="android:textColorPrimary">#F7FAFF</item>
+        <item name="android:colorAccent">#78BAFF</item>
+    </style>
     <style name="TransPayApprovalTheme" parent="AppTheme">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

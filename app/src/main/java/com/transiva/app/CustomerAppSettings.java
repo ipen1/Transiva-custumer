@@ -95,7 +95,7 @@ public final class CustomerAppSettings {
             CustomerWindowPolicy.install(a);
             boolean home=a instanceof CustomerDashboardActivityScreenCore;
             boolean transport=a instanceof PassengerTransportActivityLegacyCore;
-            CustomerWindowPolicy.status(a.getWindow(), home?0xff071d57:transport?0xff072450:dark?0xff05101d:0xff0b7cff);
+            CustomerWindowPolicy.status(a.getWindow(), home?0xff071d57:transport?0xff072450:dark?0xff05101d:CustomerThemeColors.PRIMARY_BLUE);
             CustomerWindowPolicy.navigation(a.getWindow(), home?0xff0b1633:dark?0xff05101d:0xff071426);
             a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(dark?DARK_PAGE:CustomerThemeColors.LIGHT_PAGE));
             View decor=a.getWindow().getDecorView();
@@ -111,9 +111,15 @@ public final class CustomerAppSettings {
             // Callers may pass getRootView(). Keep the OS window/decor outside the theme engine.
             View content=root.findViewById(android.R.id.content);
             View target=content!=null?content:root;
+            RupiahGoldText.install(target);
             watch(target);boolean dark=isDarkMode(c);paint(target,dark,0,dark?DARK_PAGE:0xffffffff);
         });
     }
+    static Context popupContext(Context context) {
+        return new android.view.ContextThemeWrapper(context,
+                isDarkMode(context)?R.style.CustomerPopupDark:R.style.CustomerPopupLight);
+    }
+
     private static void onMain(Runnable r){if(Looper.myLooper()==Looper.getMainLooper())r.run();else MAIN.post(r);}
     private static void watch(View root){if(!ROOTS.containsKey(root)){Watcher w=new Watcher(root);ROOTS.put(root,w);root.getViewTreeObserver().addOnPreDrawListener(w);}}
     private static final class Watcher implements ViewTreeObserver.OnPreDrawListener {
@@ -125,20 +131,38 @@ public final class CustomerAppSettings {
     private static final int[][] STATES={{-android.R.attr.state_enabled},{android.R.attr.state_enabled,android.R.attr.state_pressed},
             {android.R.attr.state_enabled,android.R.attr.state_focused},{android.R.attr.state_enabled,android.R.attr.state_checked},
             {android.R.attr.state_enabled,android.R.attr.state_selected},{}};
-    private static ColorStateList mapped(ColorStateList source,int bg,boolean text,int depth){
-        if(source==null)return null;int[] colors=new int[STATES.length];
-        for(int i=0;i<colors.length;i++){int c=source.getColorForState(STATES[i],source.getDefaultColor());colors[i]=text?CustomerThemeColors.text(c,bg):CustomerThemeColors.brand(CustomerThemeColors.surface(c,depth));}
-        return new ColorStateList(STATES,colors);
-    }
-    private static ColorStateList paletteText(ColorStateList source,int bg,boolean dark,int depth) {
-        return dark || CustomerThemeColors.luminance(bg)<.6 ? mapped(source,bg,true,depth) : lightText(source,bg);
-    }
-    private static ColorStateList lightText(ColorStateList source,int bg){
+    private static ColorStateList paletteTint(ColorStateList source,boolean dark,int depth) {
         if(source==null)return null;
-        int[] colors=new int[STATES.length];boolean changed=false;
-        for(int i=0;i<colors.length;i++){int old=source.getColorForState(STATES[i],source.getDefaultColor());colors[i]=CustomerThemeColors.lightText(old,bg);changed|=old!=colors[i];}
+        int[] colors=new int[STATES.length];
+        boolean changed=false;
+        for(int i=0;i<colors.length;i++){
+            int old=source.getColorForState(STATES[i],source.getDefaultColor());
+            colors[i]=dark?CustomerThemeColors.brand(CustomerThemeColors.surface(old,depth))
+                    :CustomerThemeColors.lightBlue(old);
+            changed|=old!=colors[i];
+        }
         return changed?new ColorStateList(STATES,colors):source;
     }
+
+    private static ColorStateList paletteText(ColorStateList source,int background,boolean dark,boolean action) {
+        if(source==null)return null;
+        int[] colors=new int[STATES.length];
+        boolean changed=false;
+        for(int i=0;i<colors.length;i++){
+            int old=source.getColorForState(STATES[i],source.getDefaultColor());
+            colors[i]=action ? CustomerThemeColors.actionForeground(old,background,dark)
+                    : CustomerThemeColors.foreground(old,background,dark);
+            changed|=old!=colors[i];
+        }
+        return changed?new ColorStateList(STATES,colors):source;
+    }
+
+    static int textSurface(TextView text) {
+        Snapshot snapshot=VIEWS.get(text);
+        return snapshot!=null && snapshot.ready ? snapshot.bgContext
+                : isDarkMode(text.getContext())?DARK_PAGE:0xffffffff;
+    }
+
     /** Text spans draw over the TextView color. Retain their source color through theme changes. */
     private static final class AdaptedForeground extends ForegroundColorSpan {
         final int original;
@@ -175,7 +199,7 @@ public final class CustomerAppSettings {
 
     private static final class Snapshot {
         Drawable original;WeakReference<Drawable> applied=new WeakReference<>(null);
-        boolean ready,dark;int sample,stateHash=Integer.MIN_VALUE,bgContext;
+        boolean ready,dark,actionText;int sample,stateHash=Integer.MIN_VALUE,bgContext;
         WeakReference<CharSequence> lastRichText=new WeakReference<>(null);
         ColorStateList link,lastLink;
         ColorStateList text,lastText,hint,lastHint,tint,lastTint,button,lastButton,thumb,lastThumb,track,lastTrack,progress,lastProgress,indeterminate,lastIndeterminate;
@@ -209,7 +233,7 @@ public final class CustomerAppSettings {
                 v.setBackground(copy);
                 if(left!=v.getPaddingLeft()||top!=v.getPaddingTop()||right!=v.getPaddingRight()||bottom!=v.getPaddingBottom())v.setPadding(left,top,right,bottom);
             }
-            ColorStateList target=dark?mapped(s.tint,inherited,false,depth):s.tint;
+            ColorStateList target=paletteTint(s.tint,dark,depth);
             if(v.getBackgroundTintList()!=target)v.setBackgroundTintList(target);
             s.lastTint=v.getBackgroundTintList();s.applied=new WeakReference<>(v.getBackground());
             s.sample=CustomerThemeDrawable.sample(v.getBackground());s.stateHash=java.util.Arrays.hashCode(v.getDrawableState());
@@ -217,22 +241,36 @@ public final class CustomerAppSettings {
         } else if(s.stateHash!=java.util.Arrays.hashCode(v.getDrawableState())) {
             s.sample=CustomerThemeDrawable.sample(v.getBackground());s.stateHash=java.util.Arrays.hashCode(v.getDrawableState());
         }
-        int background=CustomerThemeColors.composite(s.sample,inherited);
+        int fill=s.sample;
+        android.graphics.PorterDuff.Mode tintMode=v.getBackgroundTintMode();
+        if(v.getBackground()!=null && s.lastTint!=null
+                && (tintMode==null || tintMode==android.graphics.PorterDuff.Mode.SRC_IN)) {
+            int tintColor=s.lastTint.getColorForState(v.getDrawableState(),s.lastTint.getDefaultColor());
+            if(CustomerThemeColors.alpha(fill)>0)fill=tintColor;
+        }
+        int background=CustomerThemeColors.composite(fill,inherited);
         if(v instanceof TextView){
             TextView t=(TextView)v;ColorStateList now=t.getTextColors();boolean fresh=!s.ready||now!=s.lastText;
             if(fresh)s.text=now;
+            boolean action=t instanceof android.widget.Button && !(t instanceof CompoundButton)
+                    || t.isSelected() || t.isClickable() && !(t instanceof EditText);
             boolean contrastChanged=mode||s.bgContext!=background;
-            if(fresh||contrastChanged){ColorStateList target=paletteText(s.text,background,dark,depth);if(target!=null)t.setTextColor(target);s.lastText=t.getTextColors();}
+            if(fresh||contrastChanged||s.actionText!=action){
+                ColorStateList target=paletteText(s.text,background,dark,action);
+                if(target!=null && !target.equals(now))t.setTextColor(target);
+                s.lastText=t.getTextColors();
+                s.actionText=action;
+            }
             paintTextSpans(t,s,background,dark,contrastChanged);
             ColorStateList link=t.getLinkTextColors();boolean freshLink=!s.ready||link!=s.lastLink;
             if(freshLink)s.link=link;
             if(freshLink||contrastChanged){
-                ColorStateList target=paletteText(s.link,background,dark,depth);
+                ColorStateList target=paletteText(s.link,background,dark,false);
                 if(target!=null && target!=link)t.setLinkTextColor(target);
                 s.lastLink=t.getLinkTextColors();
             }
             if(t instanceof EditText || t.getHint()!=null){ColorStateList hint=t.getHintTextColors();boolean newHint=!s.ready||hint!=s.lastHint;if(newHint)s.hint=hint;
-                if(newHint||mode||s.bgContext!=background){ColorStateList target=paletteText(s.hint,background,dark,depth);if(target!=null)t.setHintTextColor(target);s.lastHint=t.getHintTextColors();}}
+                if(newHint||mode||s.bgContext!=background){ColorStateList target=paletteText(s.hint,background,dark,false);if(target!=null)t.setHintTextColor(target);s.lastHint=t.getHintTextColors();}}
         }
         if(v instanceof CompoundButton){
             CompoundButton button=(CompoundButton)v;ColorStateList now=button.getButtonTintList();boolean fresh=!s.ready||now!=s.lastButton;if(fresh)s.button=now;
@@ -253,6 +291,7 @@ public final class CustomerAppSettings {
                 p.setIndeterminateTintList(dark?ColorStateList.valueOf(CustomerThemeColors.ACCENT):s.indeterminate);
                 s.lastProgress=p.getProgressTintList();s.lastIndeterminate=p.getIndeterminateTintList();}
         }
+        if((mode||s.bgContext!=background) && v instanceof TextView)v.invalidate();
         s.bgContext=background;s.dark=dark;s.ready=true;
         if(v instanceof ViewGroup)paintChildren((ViewGroup)v,dark,depth,background);
     }

@@ -844,7 +844,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             @Override public void onStopTrackingTouch(android.widget.SeekBar bar) { }
         });
         render.run();
-        new android.app.AlertDialog.Builder(this).setTitle("Tambah ongkir")
+        new TransivaAlertDialogBuilder(this).setTitle("Tambah ongkir")
                 .setView(content).setNegativeButton("Batal",null)
                 .setPositiveButton("Konfirmasi",(dialog,which)->saveBoost((min+slider.getProgress())*1000)).show();
     }

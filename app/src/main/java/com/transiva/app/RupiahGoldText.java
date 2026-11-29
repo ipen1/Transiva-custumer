@@ -1,7 +1,7 @@
 package com.transiva.app;
 
 import android.app.Activity;
-import android.content.Context;
+import java.lang.ref.WeakReference;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 final class RupiahGoldText {
     private static final Pattern MONEY = Pattern.compile("(?i)(?<![\\p{L}0-9])Rp\\.?[ \\u00a0\\u202f]*[0-9]+(?:[.,][0-9]+)*");
     private static final WeakHashMap<View, Boolean> ROOTS = new WeakHashMap<>();
+    private static final WeakHashMap<TextView, Boolean> OBSERVED = new WeakHashMap<>();
 
     private RupiahGoldText() {}
 
@@ -30,16 +31,19 @@ final class RupiahGoldText {
     }
 
     static void install(View root) {
-        if (ROOTS.put(root, Boolean.TRUE) != null) return;
-        WeakHashMap<TextView, Boolean> observed = new WeakHashMap<>();
-        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> observe(root, observed));
-        observe(root, observed);
+        for (View parent = root; parent != null;) {
+            if (ROOTS.containsKey(parent)) return;
+            parent = parent.getParent() instanceof View ? (View) parent.getParent() : null;
+        }
+        ROOTS.put(root, Boolean.TRUE);
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> observe(root));
+        observe(root);
     }
 
-    private static void observe(View view, WeakHashMap<TextView, Boolean> observed) {
+    private static void observe(View view) {
         if (view instanceof TextView && !(view instanceof EditText)) {
             TextView text = (TextView) view;
-            if (observed.put(text, Boolean.TRUE) != null) return;
+            if (OBSERVED.put(text, Boolean.TRUE) != null) return;
             text.addTextChangedListener(new TextWatcher() {
                 private boolean applying;
 
@@ -59,7 +63,7 @@ final class RupiahGoldText {
             highlight(text);
         } else if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) observe(group.getChildAt(i), observed);
+            for (int i = 0; i < group.getChildCount(); i++) observe(group.getChildAt(i));
         }
     }
 
@@ -81,7 +85,7 @@ final class RupiahGoldText {
                 continue;
             }
             if (styled != null) {
-                styled.setSpan(new GoldSpan(label.getContext()), amounts.start(), amounts.end(),
+                styled.setSpan(new GoldSpan(label), amounts.start(), amounts.end(),
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             matched++;
@@ -90,23 +94,22 @@ final class RupiahGoldText {
             styled = new SpannableString(content);
             for (GoldSpan span : spans) styled.removeSpan(span);
             amounts.reset();
-            while (amounts.find()) styled.setSpan(new GoldSpan(label.getContext()), amounts.start(),
+            while (amounts.find()) styled.setSpan(new GoldSpan(label), amounts.start(),
                     amounts.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         if (styled != null) label.setText(styled, TextView.BufferType.SPANNABLE);
     }
 
     private static final class GoldSpan extends ReplacementSpan {
-        private static final int[] DARK_GOLD = {0xffffdfa0, 0xffffedb9, 0xffe8a945};
-        private static final int[] LIGHT_GOLD = {0xff74501e, 0xff865d22, 0xff684514};
+        private static final int[] DARK_GOLD = {CustomerThemeColors.AMOUNT_GOLD,
+                CustomerThemeColors.AMOUNT_GOLD_HIGHLIGHT, CustomerThemeColors.AMOUNT_GOLD_BOTTOM};
         private static final float[] STOPS = {0f, .37f, 1f};
-        private final Context context;
+        private final WeakReference<TextView> owner;
         private final Paint ink = new Paint();
         private LinearGradient gradient;
         private float gradientTop, gradientBottom;
-        private boolean brightGradient;
-
-        GoldSpan(Context context) { this.context = context; }
+        private int gradientSurface;
+        GoldSpan(TextView label) { owner = new WeakReference<>(label); }
 
         @Override public int getSize(Paint paint, CharSequence text, int start, int end,
                                      Paint.FontMetricsInt metrics) {
@@ -116,20 +119,32 @@ final class RupiahGoldText {
 
         @Override public void draw(Canvas canvas, CharSequence text, int start, int end, float x,
                                    int top, int baseline, int bottom, Paint paint) {
-            // Some screens deliberately use white text on blue even in the light theme.
-            boolean bright = CustomerAppSettings.isDarkMode(context) || androidx.core.graphics.ColorUtils.calculateLuminance(paint.getColor()) > .52f;
-            float upper = baseline + paint.ascent() * .83f;
-            float lower = baseline + paint.descent() * .12f;
-            if (gradient == null || gradientTop != upper || gradientBottom != lower
-                    || brightGradient != bright) {
-                gradient = new LinearGradient(0, upper, 0, Math.max(upper + 1, lower),
-                        bright ? DARK_GOLD : LIGHT_GOLD, STOPS, Shader.TileMode.CLAMP);
-                gradientTop = upper;
-                gradientBottom = lower;
-                brightGradient = bright;
+            TextView label = owner.get();
+            if (label == null) {
+                canvas.drawText(text, start, end, x, baseline, paint);
+                return;
             }
+            int background = CustomerAppSettings.textSurface(label);
+            boolean gold = CustomerThemeColors.goldAmount(CustomerAppSettings.isDarkMode(label.getContext()), background);
             ink.set(paint);
-            ink.setShader(gradient);
+            if (gold) {
+                float upper = baseline + paint.ascent() * .83f;
+                float lower = baseline + paint.descent() * .12f;
+                if (gradient == null || gradientTop != upper || gradientBottom != lower
+                        || gradientSurface != background) {
+                    int[] stops = {CustomerThemeColors.goldStop(DARK_GOLD[0],background), DARK_GOLD[1],
+                            CustomerThemeColors.goldStop(DARK_GOLD[2],background)};
+                    gradient = new LinearGradient(0, upper, 0, Math.max(upper + 1, lower),
+                            stops, STOPS, Shader.TileMode.CLAMP);
+                    gradientSurface = background;
+                    gradientTop = upper;
+                    gradientBottom = lower;
+                }
+                ink.setShader(gradient);
+            } else {
+                ink.setShader(null);
+                ink.setColor(CustomerThemeColors.amountInk(background));
+            }
             canvas.drawText(text, start, end, x, baseline, ink);
         }
     }

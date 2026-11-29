@@ -90,6 +90,7 @@ public final class TraviSivaStickers {
         body.addView(tabs);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));body.addView(footer);
         send.setOnClickListener(v->{if(chosen[0]>=0){String wire=PREFIX+id(chosen[0]);dialog.dismiss();sender.send(wire);}});
         refresh[0].run();dialog.setContentView(body);dialog.setOwnerActivity(a);dialog.show();
+        CustomerAppSettings.applyToView(a,body);
         Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM);w.setLayout(-1,Math.min(dp(a,580),(int)(a.getResources().getDisplayMetrics().heightPixels*.78f)));}
         return dialog;
     }

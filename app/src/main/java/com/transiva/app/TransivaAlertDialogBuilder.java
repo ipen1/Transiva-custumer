@@ -66,6 +66,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
 
     private void applyTransivaStyle(AlertDialog dialog) {
         try {
+            int dialogWidth = context.getResources().getDisplayMetrics().widthPixels;
             Window window = dialog.getWindow();
             if (window != null) {
                 GradientDrawable bg = new GradientDrawable();
@@ -74,21 +75,21 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
                 window.setBackgroundDrawable(bg);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 WindowManager.LayoutParams lp = window.getAttributes();
-                lp.dimAmount = 0.58f;
+                lp.dimAmount = CustomerAppSettings.isDarkMode(context) ? 0.58f : 0.42f;
                 window.setAttributes(lp);
                 // Use the containing window, including split-screen, rather than physical display size.
                 android.graphics.Rect available=new android.graphics.Rect();
                 window.getDecorView().getWindowVisibleDisplayFrame(available);
                 int width=available.width()>0?available.width():context.getResources().getDisplayMetrics().widthPixels;
-                window.setLayout(Math.min(dp(560),Math.max(1,width-dp(32))),
-                        WindowManager.LayoutParams.WRAP_CONTENT);
+                dialogWidth = Math.min(dp(560),Math.max(1,width-dp(32)));
+                window.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT);
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
 
             int titleId = context.getResources().getIdentifier("alertTitle", "id", "android");
             TextView title = titleId != 0 ? dialog.findViewById(titleId) : null;
             if (title != null) {
-                title.setTextColor(Color.rgb(11, 54, 117));
+                title.setTextColor(CustomerThemeColors.INK);
                 title.setTextSize(20f);
                 title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             }
@@ -97,7 +98,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
             if (message != null) {
                 if (CustomerErrorMessages.containsTechnicalDetails(message.getText().toString()))
                     message.setText(CustomerErrorMessages.humanize(message.getText().toString(), "Layanan sedang mengalami kendala. Silakan coba lagi sebentar."));
-                message.setTextColor(Color.rgb(55, 65, 81));
+                message.setTextColor(CustomerThemeColors.LIGHT_MUTED);
                 message.setTextSize(16f);
                 message.setLineSpacing(0f, 1.12f);
             }
@@ -106,10 +107,10 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
             Button negative = dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
             Button neutral = dialog.getButton(DialogInterface.BUTTON_NEUTRAL);
 
-            styleButton(positive, Color.rgb(22, 119, 255), Color.WHITE);
-            styleButton(negative, Color.rgb(234, 244, 255), Color.rgb(11, 54, 117));
-            styleButton(neutral, Color.rgb(242, 247, 255), Color.rgb(22, 119, 255));
-            makeButtonsBalanced(positive, negative, neutral);
+            styleButton(positive, CustomerThemeColors.PRIMARY_BLUE, CustomerThemeColors.PEARL);
+            styleButton(negative, 0xffeef4fc, CustomerThemeColors.INK);
+            styleButton(neutral, 0xfff2f6fc, CustomerThemeColors.INK);
+            makeButtonsBalanced(dialogWidth, positive, negative, neutral);
             // Theme only dialog content. Replacing DecorView backgrounds can disturb native windows.
             View content=dialog.findViewById(android.R.id.content);
             if(content!=null){
@@ -127,7 +128,10 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(backgroundColor);
         bg.setCornerRadius(dp(12));
-        button.setBackground(bg);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x2278baff), bg, null));
+        button.setBackgroundTintList(null);
+        button.setStateListAnimator(null);
         button.setTextColor(textColor);
         button.setTextSize(14f);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -144,7 +148,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
         button.setPadding(dp(8), 0, dp(8), 0);
     }
 
-    private void makeButtonsBalanced(Button... buttons) {
+    private void makeButtonsBalanced(int windowWidth, Button... buttons) {
         LinearLayout parent = null;
         int visible = 0;
         for (Button b : buttons) {
@@ -164,7 +168,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
         // (terutama font/display scale besar). Susun vertikal agar selalu terbaca utuh.
         final boolean stack = visible >= 3
                 || context.getResources().getConfiguration().fontScale > 1.15f
-                || context.getResources().getDisplayMetrics().widthPixels < dp(360);
+                || windowWidth < dp(300);
         parent.setOrientation(stack ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
 
         for (Button b : buttons) {

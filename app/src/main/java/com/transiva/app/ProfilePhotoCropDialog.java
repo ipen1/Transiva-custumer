@@ -60,7 +60,9 @@ final class ProfilePhotoCropDialog extends Dialog {
         root.addView(save, new LinearLayout.LayoutParams(-1, dp(52)));
         // This is a full-screen media editor, independent of floating AlertDialog sizing/theme.
         CustomerAppSettings.preserveArtwork(root);
-        setContentView(root); setCanceledOnTouchOutside(false);
+        setContentView(root);
+        CustomerAppSettings.applyToView(root.getContext(),root);
+        setCanceledOnTouchOutside(false);
         setOnDismissListener(d -> {
             if (source != null && !source.isRecycled()) source.recycle(); source = null;
             if (!accepted) cancelled.run();

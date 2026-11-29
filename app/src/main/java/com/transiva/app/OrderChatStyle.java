@@ -286,7 +286,7 @@ final class OrderChatStyle {
 
     void overflow(View more, Runnable search, Fetch fetch, LinearLayout messages) {
         more.setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(activity, more);
+            PopupMenu menu = new PopupMenu(CustomerAppSettings.popupContext(activity), more);
             menu.getMenu().add("Cari pesan").setOnMenuItemClickListener(item -> {
                 if (search != null) search.run(); else lookup(fetch, messages, false);
                 return true;
@@ -313,7 +313,7 @@ final class OrderChatStyle {
         results.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(results);
         pane.addView(scroll,new LinearLayout.LayoutParams(-1,dp(290)));
-        AlertDialog dialog = new AlertDialog.Builder(activity, dark()?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(calls ? "Riwayat panggilan" : "Cari pesan")
+        AlertDialog dialog = new TransivaAlertDialogBuilder(activity, dark()?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(calls ? "Riwayat panggilan" : "Cari pesan")
                 .setView(pane).setNegativeButton("Tutup",null)
                 .setPositiveButton(calls ? "Muat ulang" : "Cari",null).create();
         TransivaAlertDialogBuilder.applyFade(dialog);

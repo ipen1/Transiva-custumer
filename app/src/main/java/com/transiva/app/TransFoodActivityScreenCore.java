@@ -2044,7 +2044,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(9), dp(12), dp(9));
-        panel.setBackground(roundStroke("#FFFFFF", "#D9E3EF", dp(14), dp(1)));
+        panel.setBackground(roundStroke("#FFFFFF", "#E1E8F1", dp(14), 1));
         return panel;
     }
     private Button checkoutChoice(String label,boolean selected){
@@ -2085,9 +2085,11 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         Button button = primaryButton(action);
         styleCheckoutButton(button, 14);
         button.setTextColor(Color.WHITE);
-        button.setBackground(checkoutRipple(round("#0967DB", dp(13))));
+        android.graphics.drawable.StateListDrawable actionBackground = new android.graphics.drawable.StateListDrawable();
+        actionBackground.addState(new int[]{-android.R.attr.state_enabled}, round("#E3EDFA", dp(13)));
+        actionBackground.addState(new int[0], round("#105AC0", dp(13)));
+        button.setBackground(checkoutRipple(actionBackground));
         button.setEnabled(enabled);
-        button.setAlpha(enabled ? 1f : .55f);
         button.setOnClickListener(v -> submit.run());
         LinearLayout.LayoutParams actionParams = stack ? new LinearLayout.LayoutParams(-1, -2)
                 : new LinearLayout.LayoutParams(0, -2, 1.15f);
@@ -2162,6 +2164,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void styleCheckoutButton(Button button, int size) {
+        button.setBackgroundTintList(null);
         button.setAllCaps(false);
         button.setTextSize(size);
         button.setMinimumWidth(0);
@@ -2257,7 +2260,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setTextColor(selected ? 0xff0967db : 0xff52647c);
         button.setBackground(checkoutRipple(roundStroke(selected ? "#E3EDFA" : "#FFFFFF",
-                selected ? "#0967DB" : "#D9E3EF", dp(11), dp(selected ? 2 : 1))));
+                selected ? "#A4C8F3" : "#E1E8F1", dp(11), 1)));
         button.setSelected(selected);
         return button;
     }
@@ -2275,7 +2278,6 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             next.setMarginStart(dp(7));
             row.addView(points, next);
         }
-        points.setAlpha(points.isEnabled() || points.isSelected() ? 1f : .85f);
     }
 
     private void addCheckoutAmount(LinearLayout panel, String label, String amount) {
@@ -2723,7 +2725,6 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         foodOrderSubmitting=true;
         if (checkoutSubmitButton != null) {
             checkoutSubmitButton.setEnabled(false);
-            checkoutSubmitButton.setAlpha(.55f);
         }
         if (singleCheckoutNote != null) singleCheckoutNote.setEnabled(false);
         for (View control : checkoutControls) control.setEnabled(false);
@@ -2823,7 +2824,6 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         boolean accepting = !checkoutQuoteLoading && activeRestaurant != null
                 && (refreshCheckoutRestaurant || activeRestaurant.optInt("is_open", 1) == 1);
         checkoutSubmitButton.setEnabled(accepting);
-        checkoutSubmitButton.setAlpha(accepting ? 1f : .55f);
     }
 
     private void removeConfirmedDraftItems(JSONObject receipt) {

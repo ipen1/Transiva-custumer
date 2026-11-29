@@ -4,7 +4,10 @@ package com.transiva.app;
 final class CustomerThemeColors {
     static final int PAGE=0xff091625, CARD=0xff122235, SOFT=0xff172b42, BORDER=0xff2d435c;
     static final int TEXT=0xffeef5ff, MUTED=0xffb8c8db, ACCENT=0xff78baff;
-    static final int LIGHT_PAGE=0xffeaf1fa, LIGHT_SOFT=0xffe3edfa;
+    static final int LIGHT_PAGE=0xfff4f7fb, LIGHT_SOFT=0xffe8f1fd;
+    static final int PEARL=0xfff7faff, INK=0xff102b4e, LIGHT_MUTED=0xff50627a;
+    static final int PRIMARY_BLUE=0xff105ac0;
+    static final int AMOUNT_GOLD=0xffffdfa0, AMOUNT_GOLD_HIGHLIGHT=0xffffedb9, AMOUNT_GOLD_BOTTOM=0xffe8a945;
     private CustomerThemeColors() { }
     static int r(int c){return c>>16&255;}static int g(int c){return c>>8&255;}static int b(int c){return c&255;}
     static int alpha(int c){return c>>>24;}
@@ -30,7 +33,7 @@ final class CustomerThemeColors {
         return c;
     }
     static int lightText(int c,int bg) {
-        if(alpha(c)<180||luminance(bg)<.6||contrast(composite(c,bg),bg)>=4.5)return c;
+        if(alpha(c)<180||contrast(composite(c,bg),bg)>=4.5)return c;
         int spread=Math.max(r(c),Math.max(g(c),b(c)))-Math.min(r(c),Math.min(g(c),b(c)));
         if(spread<65)return contrast(0xff52647c,bg)>=4.5?0xff52647c:0xff123555;
         if(b(c)>r(c)*1.3&&b(c)>g(c)*1.1 && contrast(0xff0964d6,bg)>=4.5)return 0xff0964d6;
@@ -41,13 +44,63 @@ final class CustomerThemeColors {
         }
         return 0xff000000;
     }
+    static boolean isBrandBlue(int color) {
+        return alpha(color)>=180 && b(color)-r(color)>=48 && b(color)-g(color)>=14
+                && luminance(color)<.56;
+    }
+
+    static int lightBlue(int color) {
+        return isBrandBlue(color) ? darkenForPearl(color) : color;
+    }
+
+    static boolean lightInkSurface(int background) {
+        return contrast(INK, background) >= 4.5;
+    }
+
+    static boolean goldAmount(boolean dark, int background) {
+        return dark && contrast(AMOUNT_GOLD_HIGHLIGHT,background)>=4.5;
+    }
+
+    static int goldStop(int color,int background) {
+        if(contrast(color,background)>=4.5)return color;
+        int highlight=AMOUNT_GOLD_HIGHLIGHT;
+        for(int part=1;part<=8;part++){
+            int lifted=composite((color&0xffffff)|((255-part*31)<<24),highlight);
+            if(contrast(lifted,background)>=4.5)return lifted;
+        }
+        return highlight;
+    }
+
+    static int amountInk(int background) {
+        if(isBrandBlue(background) && contrast(PEARL,background)>=4.5)return PEARL;
+        return lightInkSurface(background) ? INK : readableNeutral(background);
+    }
+
     static int foreground(int original,int background,boolean dark) {
-        return dark || luminance(background)<.6 ? text(original,background) : lightText(original,background);
+        if(alpha(original)==0)return original;
+        if(isBrandBlue(background) && contrast(PEARL,background)>=4.5)return PEARL;
+        int color=dark || !lightInkSurface(background) ? text(original,background) : lightText(original,background);
+        if(contrast(composite(color,background),background)>=4.5)return color;
+        return lightInkSurface(background)?INK:readableNeutral(background);
+    }
+
+    static int actionForeground(int original,int background,boolean dark) {
+        if(alpha(original)==0)return original;
+        if(!dark && lightInkSurface(background) && !isBrandBlue(background))return INK;
+        return foreground(original,background,dark);
+    }
+
+    private static int readableNeutral(int background) {
+        if(contrast(PEARL,background)>=4.5)return PEARL;
+        return contrast(0xffffffff,background)>=contrast(0xff000000,background)?0xffffffff:0xff000000;
     }
     static int brand(int c) {
-        if(alpha(c)<180 || b(c)<g(c)*1.05 || g(c)<r(c)*1.3)return c;
+        if(!isBrandBlue(c) && (alpha(c)<180 || b(c)<g(c)*1.05 || g(c)<r(c)*1.3))return c;
+        return darkenForPearl(c);
+    }
+    private static int darkenForPearl(int c) {
         int next=c;
-        for(int i=0;i<16 && contrast(0xffffffff,next)<4.5;i++)
+        for(int i=0;i<16 && contrast(PEARL,next)<4.5;i++)
             next=0xff000000|((int)(r(next)*.92)<<16)|((int)(g(next)*.92)<<8)|(int)(b(next)*.92);
         return next;
     }

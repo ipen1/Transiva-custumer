@@ -33,7 +33,7 @@ final class TivaSimpelBrief {
         }
         ScrollView scroll=new ScrollView(activity);
         scroll.addView(transcript);
-        new AlertDialog.Builder(activity)
+        new TransivaAlertDialogBuilder(activity)
                 .setTitle("Percakapan Tiva AI · "+brief.optString("title"))
                 .setView(scroll)
                 .setPositiveButton("Tutup",null)

@@ -42,13 +42,25 @@ final class CustomerThemeDrawable {
                 {android.R.attr.state_enabled,android.R.attr.state_checked},{android.R.attr.state_enabled,android.R.attr.state_selected},{android.R.attr.state_enabled},{}};
             for(int[] state:states){d.setState(state);Drawable current=d.getCurrent();if(current!=d)light(current,host,depth);}d.setState(old);
         }else if(d instanceof ColorDrawable){
-            int before=sample(d),after=CustomerThemeColors.lightSurface(before,depth);
+            int before=sample(d),after=CustomerThemeColors.lightBlue(CustomerThemeColors.lightSurface(before,depth));
             if(before!=after){d.setTintList(null);d.clearColorFilter();((ColorDrawable)d).setColor(after);}
         }else if(d instanceof GradientDrawable){
             GradientDrawable g=(GradientDrawable)d;
-            // Keep gradients intact, including branded blue headers and transparent overlays.
-            if(android.os.Build.VERSION.SDK_INT>=24&&g.getColors()!=null)return;
+            if(android.os.Build.VERSION.SDK_INT>=24 && g.getColors()!=null){
+                int[] colors=g.getColors().clone();
+                for(int color:colors)if(!CustomerThemeColors.isBrandBlue(color))return;
+                boolean changed=false;
+                for(int i=0;i<colors.length;i++){
+                    int next=CustomerThemeColors.lightBlue(colors[i]);
+                    changed|=next!=colors[i];
+                    colors[i]=next;
+                }
+                if(changed)g.setColors(colors);
+                return;
+            }
+            // Mapping a sampled blue to a solid would flatten gradients on API 23.
             int before=sample(d),after=CustomerThemeColors.lightSurface(before,depth);
+            if(android.os.Build.VERSION.SDK_INT>=24)after=CustomerThemeColors.lightBlue(after);
             if(before!=after){d.setTintList(null);d.clearColorFilter();g.setColor(after);}
         }
     }

@@ -166,7 +166,7 @@ public class ChatCameraActivity extends ComponentActivity {
             return;
         }
 
-        PopupMenu menu = new PopupMenu(this, anchor);
+        PopupMenu menu = new PopupMenu(CustomerAppSettings.popupContext(this), anchor);
         menu.getMenu().add(0, FLASH_TORCH, 0, "🔦 Senter");
         menu.getMenu().add(0, FLASH_AUTO, 1, "⚡ Auto");
         menu.getMenu().add(0, FLASH_ON, 2, "⚡ Aktif");

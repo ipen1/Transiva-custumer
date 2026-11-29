@@ -348,7 +348,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
     }
 
     protected void buildBalanceCard() {
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(14));card.setBackground(gradient("#075EF4","#22A4FF",20));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(14));card.setBackground(gradient("#0B418C","#0C3570",20));
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.addView(text("Transiva Pay",16,"#FFFFFF",true),new LinearLayout.LayoutParams(0,-2,1));
         TextView eye=text("Sembunyikan",10,"#FFFFFF",true);eye.setPadding(dp(8),dp(8),dp(8),dp(8));eye.setContentDescription("Tampilkan atau sembunyikan saldo");eye.setOnClickListener(v->{balanceHidden=!balanceHidden;balanceText.setText(balanceHidden?"Rp ••••••":rupiah(displayedBalance));eye.setText(balanceHidden?"Tampilkan":"Sembunyikan");});top.addView(eye);card.addView(top);
         card.addView(text("Saldo tersedia",11,"#DDEFFF",false));balanceText=text("Memuat...",27,"#FFFFFF",true);balanceText.setMaxLines(2);card.addView(balanceText);

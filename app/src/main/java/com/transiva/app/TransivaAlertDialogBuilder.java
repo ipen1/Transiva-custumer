@@ -39,6 +39,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
     public AlertDialog create() {
         final AlertDialog dialog = super.create();
         applyFade(dialog);
+        if (dialog.getWindow() != null) RupiahGoldText.install(dialog.getWindow().getDecorView());
         // Do not consume OnShowListener: forms use it to validate without dismissing.
         // Attach occurs before native AlertController has finished its first layout.
         // Run once just before drawing, after caller OnShowListener customizations.

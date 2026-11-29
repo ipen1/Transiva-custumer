@@ -411,6 +411,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".IncomingCallActionReceiver" android:exported="false" />
+        <receiver android:name=".SmartWaitingPhaseReceiver" android:exported="false" />
         <service android:name=".IncomingCallRingingService" android:exported="false" android:foregroundServiceType="shortService" android:stopWithTask="false" />
         <service android:name=".WebRtcCallForegroundService" android:exported="false" android:foregroundServiceType="microphone|camera" android:stopWithTask="false" />
         <activity

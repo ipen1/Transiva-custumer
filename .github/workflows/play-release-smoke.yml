@@ -113,9 +113,7 @@ jobs:
             python3 tools/reliability/collect_release_performance.py --serial emulator-5554 --output release-performance.json
             echo no | avdmanager create avd --name transiva-peer --package 'system-images;android-36;google_apis;x86_64' --device pixel_5 --force
             $ANDROID_HOME/emulator/emulator @transiva-peer -port 5556 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 1536 -cores 2 > peer-emulator.log 2>&1 &
-            python3 tools/reliability/wait_peer_emulator.py emulator-5556
-            adb -s emulator-5556 install -r app/build/outputs/apk/play/release/app-play-release.apk
-            adb -s emulator-5556 install -r -t app/build/outputs/apk/androidTest/play/release/app-play-release-androidTest.apk
+            python3 tools/reliability/wait_peer_emulator.py emulator-5556 --app-apk app/build/outputs/apk/play/release/app-play-release.apk --test-apk app/build/outputs/apk/androidTest/play/release/app-play-release-androidTest.apk
             adb -s emulator-5556 shell locksettings set-disabled false
             adb -s emulator-5556 logcat -c
             adb -s emulator-5556 logcat -v threadtime > device-diagnostics/peer-logcat.txt 2>&1 &

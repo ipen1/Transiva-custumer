@@ -11,11 +11,10 @@ import java.util.Locale;
 /** Compact shared card. Server snapshots own billing; monotonic clock only animates the display. */
 public final class SmartWaitingTextView extends LinearLayout {
     private JSONObject state;
-    private long sampledAt;
     private boolean terminal;
     private long activeSessionId;
     private long activeStartedAt;
-    private long elapsedAtSample;
+    private long startedRealtime;
     private long lastSyncAt;
     private boolean compact;
     private boolean tripPresentation;
@@ -60,8 +59,10 @@ public final class SmartWaitingTextView extends LinearLayout {
             if (id != activeSessionId || start != activeStartedAt || activeSessionId == 0) {
                 activeSessionId = id;
                 activeStartedAt = start;
-                elapsedAtSample = Math.max(0, active.optLong("elapsed_seconds"));
-                sampledAt = now;
+                long reference = WaitingClock.referenceMillis(System.currentTimeMillis(), state.optLong("server_epoch"));
+                long serverElapsed = Math.max(0, active.optLong("elapsed_seconds")) * 1000L;
+                long elapsed = start > 0 ? Math.max(serverElapsed, reference - start * 1000L) : serverElapsed;
+                startedRealtime = now - elapsed;
             }
         } else {
             activeSessionId = 0;
@@ -73,7 +74,7 @@ public final class SmartWaitingTextView extends LinearLayout {
     }
 
     private void scheduleTick() {
-        postDelayed(tick, 1000 - (Math.max(0, SystemClock.elapsedRealtime() - sampledAt) % 1000));
+        postDelayed(tick, 1000 - (Math.max(0, SystemClock.elapsedRealtime() - startedRealtime) % 1000));
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();removeCallbacks(tick);post(tick);}
     @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
@@ -84,9 +85,9 @@ public final class SmartWaitingTextView extends LinearLayout {
         if(compact && active==null && fee<=0){setVisibility(GONE);return;}
         setVisibility(VISIBLE);
         if(active!=null){
-            long elapsed = elapsedAtSample + Math.max(0, (SystemClock.elapsedRealtime() - sampledAt) / 1000);
+            long elapsed = Math.max(0, (SystemClock.elapsedRealtime() - startedRealtime) / 1000);
             long free = active.optLong("free_seconds"), rate = active.optLong("rate_per_minute");
-            long remaining=Math.max(0,free-elapsed);fee=Math.max(0,fee-active.optLong("fee"))+((Math.max(0,elapsed-free)+59)/60)*rate;
+            fee=Math.max(0,fee-active.optLong("fee"))+((Math.max(0,elapsed-free)+59)/60)*rate;
             String waitingLabel = active.optString("label");
             title.setText((tripPresentation ? "Tunggu · " : "SMART WAITING  •  ") + waitingLabel
                     + (SystemClock.elapsedRealtime() - lastSyncAt > 30000 ? " · Menunggu sinkronisasi" : ""));

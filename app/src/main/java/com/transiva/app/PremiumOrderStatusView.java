@@ -15,7 +15,7 @@ import org.json.JSONObject;
 /** Lightweight native presentation. No timers, requests, or changes to order state. */
 public final class PremiumOrderStatusView extends LinearLayout {
     private final TextView service, reference, status, description, stage, action;
-    private final LinearLayout segments, route;
+    private final LinearLayout segments, route, header;
     private final android.widget.FrameLayout emblemFrame;
     private final android.widget.ImageView serviceIcon;
     private final TextView emblem;
@@ -36,7 +36,7 @@ public final class PremiumOrderStatusView extends LinearLayout {
         setPadding(dp(12), dp(home ? 2 : 10), dp(12), dp(home ? 2 : 10));
         setBackground(surface("#FFFFFF", home ? "#EDF2FA" : "#DCE8F6", home ? 14 : 16));
         setElevation(dp(home ? 3 : 1));
-        LinearLayout header = new LinearLayout(context); header.setGravity(Gravity.CENTER_VERTICAL);
+        header = new LinearLayout(context); header.setGravity(Gravity.CENTER_VERTICAL);
         emblemFrame = new android.widget.FrameLayout(context);
         emblem = label("T", 18, "#FFFFFF", true); emblem.setGravity(Gravity.CENTER);
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -155,6 +155,20 @@ public final class PremiumOrderStatusView extends LinearLayout {
 
     /** Embed status into the trip surface without another nested card. */
     public void setEmbedded() { setBackground(null); setElevation(0); setPadding(0, 0, 0, 0); }
+
+    void setTripPresentation() {
+        setEmbedded();
+        setReferenceVisible(false);
+        setActionVisible(false);
+        android.content.res.Configuration config = getResources().getConfiguration();
+        if (config.screenWidthDp < 340 || config.fontScale > 1.15f) return;
+        removeView(status);
+        LayoutParams chip = new LayoutParams(0, -2, 1.55f);
+        chip.setMarginStart(dp(6));
+        status.setTextSize(11);
+        status.setGravity(Gravity.CENTER);
+        header.addView(status, chip);
+    }
 
     /** Optional trip-page presentation: driver identity already has its own row. */
     public void setReferenceVisible(boolean visible) { reference.setVisibility(visible ? VISIBLE : GONE); }

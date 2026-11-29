@@ -115,6 +115,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     protected String orderSource = "orders";
     protected boolean trackingOnly = false;
     private SmartWaitingTextView waitingView;
+    private String tripPickupLabel = "Lokasi penjemputan";
+    private String tripDeliveryLabel = "Tujuan";
 
     protected boolean mapReady = false;
     protected boolean firstFocus = true;
@@ -313,7 +315,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         root.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
         Button close = smallButton("‹", "#EDF5FF", "#1268D5", "#DCEBFF");
-        close.setTextSize(23);
+        close.setTextSize(24);
+        close.setBackgroundColor(Color.TRANSPARENT);
         close.setPadding(0, 0, 0, 0);
         close.setContentDescription("Kembali");
         head.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -323,7 +326,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         heading.setOrientation(LinearLayout.VERTICAL);
         heading.addView(text("Perjalanan Anda", 19, "#0B3A78", true));
         LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(0, -2, 1);
-        headingLp.setMargins(dp(9), 0, dp(6), 0);
+        headingLp.setMargins(dp(3), 0, dp(6), 0);
         head.addView(heading, headingLp);
 
         TextView liveBadge = text("●  LIVE", 10, "#0B7661", true);
@@ -334,6 +337,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         android.widget.ScrollView tripScroll = new android.widget.ScrollView(this);
         tripScroll.setClipToPadding(false);
+        tripScroll.setVerticalScrollBarEnabled(false);
         tripScroll.setFillViewport(true);
         root.addView(tripScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout content = new LinearLayout(this);
@@ -347,7 +351,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             int viewportHeight = bottom - top;
             if (viewportHeight <= 0 || viewportHeight == oldBottom - oldTop) return;
             android.view.ViewGroup.LayoutParams mapParams = mapSurface.getLayoutParams();
-            int mapHeight = Math.min(dp(520), Math.round(viewportHeight * .55f));
+            int mapHeight = Math.min(dp(575), Math.round(viewportHeight * .56f));
             if (mapParams.height != mapHeight) {
                 mapParams.height = mapHeight;
                 mapSurface.setLayoutParams(mapParams);
@@ -361,48 +365,41 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         });
         mapSurface.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout mapControls = new LinearLayout(this);
-        boolean stackMapControls = getResources().getConfiguration().screenWidthDp < 340
-                || getResources().getConfiguration().fontScale > 1.2f;
-        mapControls.setOrientation(stackMapControls ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        mapControls.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        FrameLayout.LayoutParams controlsParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        // Leave room for the Maps attribution along the bottom edge.
-        controlsParams.setMargins(dp(12), 0, dp(12), dp(30));
-        mapSurface.addView(mapControls, controlsParams);
+        tripInfoText = text("Menyiapkan rute…", 11, "#536B83", false);
+        tripInfoText.setPadding(dp(2), dp(2), dp(2), dp(2));
 
-        tripInfoText = text("Menyiapkan rute…", 11, "#344D67", true);
-        tripInfoText.setPadding(dp(9), dp(7), dp(9), dp(7));
-        tripInfoText.setBackground(roundStroke("#FFFFFF", "#DBE8F5", dp(12), 1));
-
-        Button center = outlineButton("⌖  Pusatkan");
+        android.widget.ImageButton center = new android.widget.ImageButton(this);
+        center.setImageResource(R.drawable.ic_trip_map_center);
+        center.setImageTintList(android.content.res.ColorStateList.valueOf(
+                CustomerAppSettings.isDarkMode(this) ? 0xffe8f2ff : 0xff164676));
+        center.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         center.setContentDescription("Pusatkan peta");
-        center.setMinHeight(dp(48));
-        center.setBackground(roundStroke("#FFFFFF", "#DCE8F6", dp(12), 1));
-        mapControls.addView(center, new LinearLayout.LayoutParams(-2, -2));
+        center.setBackground(roundStroke("#FFFFFF", "#DCE8F6", dp(14), 1));
+        FrameLayout.LayoutParams centerParams = new FrameLayout.LayoutParams(dp(48), dp(48),
+                Gravity.BOTTOM | Gravity.END);
+        centerParams.setMargins(dp(10), 0, dp(10), dp(12));
+        mapSurface.addView(center, centerParams);
         center.setOnClickListener(v -> { if (mapView != null) mapView.fitAll(); });
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(12), dp(14), dp(10));
-        card.setBackground(roundStroke("#FFFFFF", "#E1EAF5", dp(22), 1));
+        card.setPadding(dp(12), dp(8), dp(12), dp(12));
+        card.setBackground(roundStroke("#FFFFFF", "#E1EAF5", dp(17), 1));
         content.addView(card, new LinearLayout.LayoutParams(-1, -2));
 
         tripStatus = new PremiumOrderStatusView(this, true);
-        tripStatus.setEmbedded();
-        tripStatus.setActionVisible(false);
-        tripStatus.setReferenceVisible(false);
+        tripStatus.setTripPresentation();
         tripStatus.bind(null, "Menyiapkan perjalanan", "");
-        card.addView(tripStatus, tripRow(8));
+        card.addView(tripStatus, tripRow(1));
 
         LinearLayout driverBox = new LinearLayout(this);
         driverBox.setOrientation(LinearLayout.HORIZONTAL);
         driverBox.setGravity(Gravity.CENTER_VERTICAL);
-        driverBox.setPadding(0, dp(8), 0, dp(2));
+        driverBox.setPadding(0, dp(4), 0, dp(3));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
-        dlp.setMargins(0, dp(8), 0, 0);
+        dlp.setMargins(0, dp(6), 0, 0);
         card.addView(driverBox, dlp);
-        card.addView(tripInfoText, tripRow(6));
+        card.addView(tripInfoText, tripRow(3));
 
         driverPhotoView = new ImageView(this);
         driverPhotoView.setImageResource(R.drawable.ic_nav_profile);
@@ -443,9 +440,9 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         waitingView = new SmartWaitingTextView(this);
         waitingView.setTripPresentation();
-        card.addView(waitingView, tripRow(6));
+        card.addView(waitingView, tripRow(4));
         paymentInfoText = text("", 12, "#0B3A78", true);
-        paymentInfoText.setPadding(dp(10), dp(7), dp(10), dp(7));
+        paymentInfoText.setPadding(dp(8), dp(6), dp(8), dp(6));
         paymentInfoText.setVisibility(View.GONE);
         card.addView(paymentInfoText, tripRow(6));
         receivedButton = smallButton("✅ Terima Pesanan", "#DCFCE7", "#047857", "#86EFAC"); receivedButton.setVisibility(View.GONE); receivedButton.setOnClickListener(v -> sendCustomerAction("confirm_received")); receivedButton.setMinHeight(dp(50)); LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2); rlp.setMargins(0,dp(8),0,0); card.addView(receivedButton,rlp);
@@ -489,6 +486,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             @Override public void onReady(double lat, double lng) {
                 if (mapView == null || finishedCountdownStarted || isDestroyed()) return;
                 mapReady = true;
+                TransivaMapLayers.placeAboveTripCenter(mapView);
                 pushAllMarkersToMap();
             }
             @Override public void onCenterChanged(double lat, double lng) { }
@@ -686,6 +684,10 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             }
         }
 
+        tripPickupLabel = firstNonEmpty(order.optString("pickup_name"), order.optString("pickup_address"),
+                res.optString("pickup_address"), "Lokasi penjemputan");
+        tripDeliveryLabel = firstNonEmpty(order.optString("delivery_name"), order.optString("delivery_address"),
+                order.optString("destination_address"), res.optString("delivery_address"), "Tujuan");
         agreedServerRoute=order.optJSONObject("server_route");
         updatePaymentControls(order, status);
         String assignedDriver = firstNonEmpty(order.optString("driver"), order.optString("driver_username"), driver.optString("username"));
@@ -768,11 +770,11 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         mapView.setWaypoints(destinationRouteStops);
 
         if (validCoord(pickupLat, pickupLng)) {
-            if (mapView != null) mapView.setPickup(pickupLat, pickupLng, "Lokasi Penjemputan");
+            if (mapView != null) mapView.setPickup(pickupLat, pickupLng, tripPickupLabel);
         }
 
         if (validCoord(deliveryLat, deliveryLng)) {
-            if (mapView != null) mapView.setDelivery(deliveryLat, deliveryLng, additionalDestinationLabel.isEmpty()?"Tujuan":"Tujuan tambahan: "+additionalDestinationLabel);
+            if (mapView != null) mapView.setDelivery(deliveryLat, deliveryLng, additionalDestinationLabel.isEmpty() ? tripDeliveryLabel : "Tujuan tambahan: " + additionalDestinationLabel);
         }
 
         if (validCoord(lastDriverLat, lastDriverLng)) {

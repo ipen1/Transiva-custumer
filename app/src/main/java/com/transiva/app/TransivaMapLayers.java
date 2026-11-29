@@ -44,6 +44,11 @@ final class TransivaMapLayers {
         params.topMargin = dp(context, 10);
         params.setMarginEnd(dp(context, 10));
         host.addView(button, params);
+        map.setOnPoiClickListener(place -> {
+            if (place.name != null && !place.name.trim().isEmpty()) {
+                android.widget.Toast.makeText(context, place.name, android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
         button.setOnClickListener(v -> {
             boolean next = map.getMapType() != GoogleMap.MAP_TYPE_HYBRID;
             apply(context, map, CustomerAppSettings.isDarkMode(context), next);
@@ -57,6 +62,16 @@ final class TransivaMapLayers {
         if (!satellite) {
             map.setMapStyle(dark ? MapStyleOptions.loadRawResourceStyle(context, R.raw.google_map_dark) : null);
         }
+    }
+
+    static void placeAboveTripCenter(FrameLayout host) {
+        View button = host.findViewWithTag(BUTTON);
+        if (button == null) return;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) button.getLayoutParams();
+        params.gravity = Gravity.BOTTOM | Gravity.END;
+        params.topMargin = 0;
+        params.bottomMargin = dp(host.getContext(), 66);
+        button.setLayoutParams(params);
     }
 
     private static void describe(ImageButton button, boolean satellite) {

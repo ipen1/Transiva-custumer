@@ -6,6 +6,14 @@ import java.util.Locale;
 final class WaitingClock {
     private WaitingClock() {}
 
+    /** Prefer the device clock's millisecond precision when it agrees with the server. */
+    static long referenceMillis(long wallMillis, long serverEpochSeconds) {
+        if (serverEpochSeconds <= 0) return wallMillis;
+        long serverMillis = serverEpochSeconds * 1000L;
+        long offset = wallMillis - serverMillis;
+        return offset >= -2000L && offset <= 5000L ? wallMillis : serverMillis;
+    }
+
     static String text(long elapsed, long free) {
         long seconds = Math.abs(free - elapsed);
         return String.format(Locale.US, "%s  %02d:%02d",

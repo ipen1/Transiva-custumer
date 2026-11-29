@@ -408,7 +408,7 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             );
         
 
-        if (waitingUpdate) SmartWaitingNotification.configure(builder, data);
+        long waitingDeadline = waitingUpdate ? SmartWaitingNotification.configure(this, builder, data) : 0;
         if (arrivalEvent) {
             // Play policy: driver-arrival is a high-priority heads-up event, not a
             // full-screen intent. Full-screen is reserved for incoming calls only.
@@ -438,7 +438,8 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             }
         }
         try {
-            NotificationManagerCompat.from(this).notify(requestCode,builder.build());
+            if (waitingUpdate) SmartWaitingNotification.post(this, requestCode, builder.build(), waitingDeadline);
+            else NotificationManagerCompat.from(this).notify(requestCode,builder.build());
             if (isChat(type)) {traceChatPush(data, "POSTED"); ChatNotificationAck.posted(this,data,channelId);}
         } catch (RuntimeException unavailable) {
             try {
@@ -446,8 +447,9 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
                     .setSmallIcon(getSmallIcon()).setContentTitle(first(title,"Transiva"))
                     .setContentText(first(body,"Notifikasi baru")).setContentIntent(pendingIntent)
                     .setPriority(priorityForType(type)).setAutoCancel(true);
-                if (waitingUpdate) SmartWaitingNotification.configure(fallback, data);
-                NotificationManagerCompat.from(this).notify(requestCode,fallback.build());
+                if (waitingUpdate) waitingDeadline = SmartWaitingNotification.configure(this, fallback, data);
+                if (waitingUpdate) SmartWaitingNotification.post(this, requestCode, fallback.build(), waitingDeadline);
+                else NotificationManagerCompat.from(this).notify(requestCode,fallback.build());
                 if (isChat(type)) {traceChatPush(data, "POSTED"); ChatNotificationAck.posted(this,data,channelId);}
             } catch (RuntimeException failed) {
                 if (isChat(type)) traceChatPush(data, "POST_FAILED");

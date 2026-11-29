@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import types
 import unittest
+import wait_peer_emulator as peer
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('performance_gate', pathlib.Path(__file__).with_name('collect_release_performance.py'))
@@ -201,7 +202,53 @@ class PerformanceGateTest(unittest.TestCase):
         performance = text.index('python3 tools/reliability/collect_release_performance.py')
         paired = text.index('python3 tools/reliability/paired_release_gate.py')
         self.assertTrue(connected < app_install < test_install < performance < paired)
-        self.assertIn('adb -s emulator-5556 install -r -t app/', text)
+        peer_setup = text.index('python3 tools/reliability/wait_peer_emulator.py emulator-5556')
+        peer_command = text[peer_setup:].splitlines()[0]
+        self.assertTrue(performance < peer_setup < paired)
+        self.assertIn('--app-apk app/build/outputs/apk/play/release/app-play-release.apk', peer_command)
+        self.assertIn('--test-apk app/build/outputs/apk/androidTest/play/release/app-play-release-androidTest.apk', peer_command)
+
+
+class PeerEmulatorTest(unittest.TestCase):
+    def result(self, stdout='', stderr='', code=0):
+        return subprocess.CompletedProcess([], code, stdout, stderr)
+
+    def test_boot_flag_alone_does_not_allow_install(self):
+        boot = self.result(stdout='1\n')
+        broken_service = self.result(stderr='Broken pipe', code=1)
+        ready = self.result(stdout='package:/system/framework/framework-res.apk')
+        with patch.object(peer, 'adb', side_effect=[boot, broken_service, boot, ready]) as adb, \
+                patch.object(peer.time, 'sleep') as sleep:
+            peer.wait_for_packages('emulator-5556')
+        self.assertEqual(4, adb.call_count)
+        sleep.assert_called_once_with(2)
+
+    def test_broken_pipe_retries_only_after_package_manager_recovers(self):
+        broken = self.result(stderr='Failure calling service package: Broken pipe (32)', code=1)
+        ok = self.result(stdout='Success\n')
+        with patch.object(peer, 'wait_for_packages') as ready, \
+                patch.object(peer, 'adb', side_effect=[broken, ok]) as adb, \
+                patch.object(peer.time, 'sleep'), contextlib.redirect_stdout(io.StringIO()):
+            peer.install('emulator-5556', 'test.apk', test_only=True)
+        self.assertEqual(2, ready.call_count)
+        self.assertEqual(('emulator-5556', 'install', '-r', '-t', 'test.apk'), adb.call_args_list[0].args)
+        self.assertEqual(('emulator-5556', 'install', '-r', '-t', '--no-streaming', 'test.apk'), adb.call_args_list[1].args)
+
+    def test_package_error_is_not_retried(self):
+        bad = self.result(stderr='Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]', code=1)
+        with patch.object(peer, 'wait_for_packages'), patch.object(peer, 'adb', return_value=bad) as adb, \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, 'INSTALL_FAILED_UPDATE_INCOMPATIBLE'):
+                peer.install('emulator-5556', 'app.apk')
+        self.assertEqual(1, adb.call_count)
+
+    def test_repeated_broken_pipe_still_fails_the_gate(self):
+        broken = self.result(stderr='Broken pipe (32)', code=1)
+        with patch.object(peer, 'wait_for_packages'), patch.object(peer, 'adb', return_value=broken) as adb, \
+                patch.object(peer.time, 'sleep'), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, 'Broken pipe'):
+                peer.install('emulator-5556', 'test.apk', test_only=True)
+        self.assertEqual(3, adb.call_count)
 
 
 if __name__ == '__main__':

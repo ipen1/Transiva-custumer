@@ -60,4 +60,29 @@ public class CustomerThemeColorsTest {
   assertTrue(CustomerThemeColors.contrast(CustomerThemeColors.foreground(0xff173153,darkPanel,false),darkPanel)>=4.5);
   assertEquals(0x00173153,CustomerThemeColors.foreground(0x00173153,darkPanel,true));
  }
+ @Test public void actionLabelsUsePearlOnBlueAndNavyOnLightCards(){
+  for(int brand:new int[]{0xff0b7cff,0xff075ef4,0xff22a4ff,0xff2e9bff,0xff105ac0}){
+   int background=CustomerThemeColors.lightBlue(brand);
+   assertEquals(CustomerThemeColors.PEARL,CustomerThemeColors.actionForeground(0xff000000,background,false));
+   assertEquals(CustomerThemeColors.PEARL,CustomerThemeColors.foreground(0xff000000,background,true));
+   assertTrue(CustomerThemeColors.contrast(CustomerThemeColors.PEARL,background)>=4.5);
+  }
+  for(int background:new int[]{0xffffffff,CustomerThemeColors.LIGHT_PAGE,CustomerThemeColors.LIGHT_SOFT}){
+   assertEquals(CustomerThemeColors.INK,CustomerThemeColors.actionForeground(0xffe0edff,background,false));
+   assertTrue(CustomerThemeColors.contrast(CustomerThemeColors.INK,background)>=4.5);
+  }
+ }
+ @Test public void currencyUsesSurfaceContrastWithoutLosingGoldInDarkMode(){
+  int wallet=0xff0b418c;
+  assertEquals(CustomerThemeColors.PEARL,CustomerThemeColors.amountInk(wallet));
+  assertEquals(CustomerThemeColors.INK,CustomerThemeColors.amountInk(0xffffffff));
+  assertFalse(CustomerThemeColors.goldAmount(false,wallet));
+  assertFalse(CustomerThemeColors.goldAmount(true,0xffffffff));
+  assertTrue(CustomerThemeColors.goldAmount(true,wallet));
+  assertTrue(CustomerThemeColors.goldAmount(true,CustomerThemeColors.CARD));
+  assertEquals(CustomerThemeColors.AMOUNT_GOLD_BOTTOM,
+    CustomerThemeColors.goldStop(CustomerThemeColors.AMOUNT_GOLD_BOTTOM,wallet));
+  assertTrue(CustomerThemeColors.contrast(CustomerThemeColors.goldStop(
+    CustomerThemeColors.AMOUNT_GOLD_BOTTOM,CustomerThemeColors.PRIMARY_BLUE),CustomerThemeColors.PRIMARY_BLUE)>=4.5);
+ }
 }

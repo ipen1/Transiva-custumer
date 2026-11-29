@@ -198,6 +198,14 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                 || "ride".equals(service) || "car".equals(service);
     }
 
+    private Button boostFareButton;
+    private long boostBase;
+    private int confirmedBoost;
+    private boolean boostAvailable;
+    private boolean boostSaving;
+    private boolean queueShown;
+    private int queuePosition;
+
     protected void buildLayout() {
         FrameLayout page = new FrameLayout(this);
         pageRoot = page;
@@ -230,6 +238,22 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                 : "Mencocokkan Anda dengan driver terdekat", 14, "#D5E8FF", false);
         subtitleText.setGravity(Gravity.CENTER);
         root.addView(subtitleText, new LinearLayout.LayoutParams(-1, -2));
+
+        boostFareButton = new Button(this);
+        boostFareButton.setAllCaps(false);
+        boostFareButton.setText("⚡ Tambah ongkir");
+        boostFareButton.setTextColor(0xff0b284d);
+        boostFareButton.setMinHeight(dp(48));
+        boostFareButton.setBackground(roundStroke("#FCE4A6","#D4A756",dp(14),1));
+        boostFareButton.setVisibility(View.GONE);
+        boostFareButton.setOnClickListener(v -> {
+            if (queuePosition > 0) {
+                CustomerQueuedOrderActivity.show(this, activeOrderId, "orders", queuePosition);
+            } else showBoostFare();
+        });
+        LinearLayout.LayoutParams boostParams = new LinearLayout.LayoutParams(-1,-2);
+        boostParams.topMargin=dp(10);
+        root.addView(boostFareButton,boostParams);
 
         searchStatus = new PremiumOrderStatusView(this, true);
         JSONObject initialStatus = null;
@@ -751,6 +775,106 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
         return best == 999999 ? 0 : best;
     }
 
+    private String boostMoney(long value) {
+        return "Rp" + java.text.NumberFormat.getIntegerInstance(new Locale("id","ID")).format(value);
+    }
+
+    private void bindBoostAndQueue(JSONObject response) {
+        int previous = queuePosition;
+        queuePosition = response.optInt("queue_position");
+        boostAvailable = response.optBoolean("boost_available");
+        boostBase = response.optLong("boost_base");
+        confirmedBoost = response.optInt("boost_amount");
+        if (queuePosition > 0) {
+            if (previous==0) {
+                stopMatchCountdown();
+                countdownText.setText("Antrean");
+                setSubtitle("Driver menerima pesananmu");
+            }
+            boostFareButton.setText("Lihat antrean ke-" + queuePosition);
+            boostFareButton.setVisibility(View.VISIBLE);
+            if (!queueShown && foreground && !isCanceling) {
+                queueShown=true;
+                CustomerQueuedOrderActivity.show(this,activeOrderId,"orders",queuePosition);
+            }
+        } else {
+            if (previous>0 && !driverFound && !response.optBoolean("is_taken")) {
+                queueShown=false;
+                startMatchCountdown();
+                setSubtitle("Mencari driver kembali");
+            }
+            updateBoostButton();
+        }
+    }
+
+    private void updateBoostButton() {
+        boostFareButton.setVisibility(boostAvailable ? View.VISIBLE : View.GONE);
+        boostFareButton.setEnabled(!boostSaving && confirmedBoost<10000);
+        boostFareButton.setText(confirmedBoost>0 ? "⚡ Ongkir " + boostMoney(boostBase) + " → "
+                + boostMoney(boostBase+confirmedBoost) : "⚡ Tambah ongkir");
+    }
+
+    private void showBoostFare() {
+        if (!boostAvailable || boostSaving || confirmedBoost>=10000) return;
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20),dp(8),dp(20),dp(8));
+        TextView amount=text("",24,"#0F172A",true);
+        amount.setGravity(Gravity.CENTER);
+        amount.setPadding(dp(8),dp(12),dp(8),dp(12));
+        amount.setTextColor(0xff3b2407);
+        amount.setBackground(roundStroke("#FCE4A6","#D4A756",dp(12),1));
+        content.addView(amount);
+        TextView total=text("",15,"#64748B",true);
+        total.setGravity(Gravity.CENTER);
+        content.addView(total);
+        android.widget.SeekBar slider=new android.widget.SeekBar(this);
+        int min=Math.max(1,confirmedBoost/1000+1);
+        slider.setMax(10-min);
+        slider.setContentDescription("Tambahan ongkir");
+        content.addView(slider,new LinearLayout.LayoutParams(-1,dp(48)));
+        Runnable render=()->{
+            int extra=(min+slider.getProgress())*1000;
+            amount.setText("+"+boostMoney(extra));
+            total.setText(boostMoney(boostBase)+" → "+boostMoney(boostBase+extra));
+        };
+        slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar bar,int progress,boolean user){ render.run(); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) { }
+        });
+        render.run();
+        new android.app.AlertDialog.Builder(this).setTitle("Tambah ongkir")
+                .setView(content).setNegativeButton("Batal",null)
+                .setPositiveButton("Konfirmasi",(dialog,which)->saveBoost((min+slider.getProgress())*1000)).show();
+    }
+
+    private void saveBoost(int amount) {
+        if (!boostAvailable || boostSaving || queuePosition>0) return;
+        boostSaving=true;
+        updateBoostButton();
+        Runnable failure=()->{
+            boostSaving=false;
+            if (queuePosition==0) updateBoostButton();
+            showInfo("Tambah ongkir","Ongkir belum terkonfirmasi. Coba lagi.");
+        };
+        featureRuntime.execute(()->{
+            try {
+                JSONObject reply=postJson(BASE_URL+"server/customer_fare_boost.php",
+                        new JSONObject().put("order_id",activeOrderId).put("boost_amount",amount));
+                featureRuntime.post(mainHandler,()->{
+                    boostSaving=false;
+                    if (reply.optBoolean("success")) {
+                        boostBase=reply.optLong("base_price");
+                        confirmedBoost=reply.optInt("boost_amount");
+                    } else showInfo("Tambah ongkir",reply.optString("message","Ongkir belum ditambah."));
+                    if (queuePosition==0) updateBoostButton();
+                    checkOrderStatus();
+                });
+            } catch(Exception error) { featureRuntime.post(mainHandler,failure); }
+        },()->featureRuntime.post(mainHandler,failure));
+    }
+
     protected void checkOrderStatus() {
         if (!statusRequestInFlight.compareAndSet(false, true)) return;
         featureRuntime.execute(() -> {
@@ -763,6 +887,10 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                     return;
                 }
 
+                featureRuntime.post(mainHandler, () -> {
+                    if (!isFinishing() && !isDestroyed() && boostFareButton != null) bindBoostAndQueue(res);
+                });
+                if (res.optInt("queue_position") > 0) return;
                 JSONObject order = res.optJSONObject("order");
                 if (order == null) order = new JSONObject();
 

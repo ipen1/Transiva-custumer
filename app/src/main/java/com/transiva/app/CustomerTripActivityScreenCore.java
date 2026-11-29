@@ -570,7 +570,19 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
 
 
+    private boolean queuedScreenShown;
     protected void handleStatusResponse(JSONObject res) {
+        int rank=res.optInt("queue_position");
+        if (rank>0) {
+            if (statusText!=null) statusText.setText("Driver menerima pesananmu · Antrean ke-" + rank);
+            if (!queuedScreenShown && hasWindowFocus()) {
+                queuedScreenShown=true;
+                CustomerQueuedOrderActivity.show(this,orderId,
+                        orderSource.contains("pickup")?"pickup_orders":"orders",rank);
+            }
+            return;
+        }
+        queuedScreenShown=false;
         if(!trackingOnly&&FoodOrderDecision.needsFoodScreen(res,orderId)){closeEntertainment();openFoodStatus(res);return;}
         JSONObject driver = res.optJSONObject("driver");
         if (driver == null) driver = new JSONObject();

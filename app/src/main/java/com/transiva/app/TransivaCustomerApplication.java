@@ -110,7 +110,7 @@ public class TransivaCustomerApplication extends Application implements Applicat
         });
     }
 
-    @Override public void onActivityCreated(Activity activity, Bundle state) { }
+    @Override public void onActivityCreated(Activity activity, Bundle state) { RupiahGoldText.install(activity); }
     @Override public void onActivityStarted(Activity activity) { }
     @Override public void onActivityPaused(Activity activity) {
         FcmReadinessBanner.detach(activity);

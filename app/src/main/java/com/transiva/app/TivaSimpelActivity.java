@@ -19,6 +19,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.UUID;
+import java.util.ArrayList;
 
 public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     static final String EXTRA_DRAFT="tiva_draft";
@@ -178,7 +179,11 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         restaurant=parse(draft,"tiva.restaurant");
         try { foodCart=new JSONArray(draft.getString("tiva.cart","[]")); }
         catch (org.json.JSONException ignored) { foodCart=new JSONArray(); }
-        reviewFood=restaurant!=null && foodCart.length()>0 && draft.getBoolean("tiva.review");
+        for (int i=0;i<foodCart.length();i++) {
+            JSONObject line=foodCart.optJSONObject(i);
+            if (line!=null && !line.has("restaurant_id") && restaurant!=null) tagCartLine(line);
+        }
+        reviewFood=foodCart.length()>0 && draft.getBoolean("tiva.review");
     }
 
     private void chooseAnotherDriver() {
@@ -228,7 +233,17 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 foodControls();
                 return;
             }
-            showCart(false);
+            showCart(contact.isEmpty() && !loading);
+            if (cartStores().size() > 1 && contact.isEmpty()) {
+                bubble("Food Multi memakai alamat tersimpan di TransFood. Setiap toko punya ongkir serta pengantaran sendiri, dan driver ditentukan oleh TransFood.",false);
+                if (!loading) addPrimary("Checkout semua toko",this::openMultiCheckout);
+                addAction("Lanjut pilih menu",this::editCart);
+                return;
+            }
+            if (foodCart.length()==0 && contact.isEmpty()) {
+                addAction("Pilih menu",this::editCart);
+                return;
+            }
             if (delivery==null) bubble("Mau diantar ke mana?",false);
         } else {
             boolean cargo=!"ride".equals(kind);
@@ -359,13 +374,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         int restaurantId=restaurant==null?0:restaurant.optInt("id");
         if (more) addAction("Tampilkan lainnya",()->loadFood(restaurantId,nextOffset));
         if (!problem.isEmpty()) addAction("Muat ulang",()->loadFood(restaurantId,0));
-        if (restaurant!=null) addAction("Pilih restoran lain",()->{
-            if (foodCart.length()==0) changeRestaurant();
-            else new TransivaAlertDialogBuilder(this).setTitle("Ganti restoran?")
-                    .setMessage("Keranjang dari restoran ini akan dikosongkan.")
-                    .setNegativeButton("Kembali",null)
-                    .setPositiveButton("Ganti restoran",(dialog,choice)->changeRestaurant()).show();
-        });
+        if (restaurant!=null) addAction("Pilih restoran lain",this::changeRestaurant);
         addAction("Ganti pilihan",this::reset);
     }
 
@@ -434,14 +443,14 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void showCart(boolean editable) {
-        LinearLayout card=detailCard(messages,"Ringkasan · "+restaurant.optString("name"),"#FFFFFF");
+        LinearLayout card=detailCard(messages,"Ringkasan keranjang","#FFFFFF");
         renderCartRows(card, editable);
     }
 
     private void updateCartDock() {
         if (cartDock == null) return;
         cartDock.setVisibility("food".equals(kind) && !reviewFood && contact.isEmpty()
-                && restaurant != null ? View.VISIBLE : View.GONE);
+                && (restaurant != null || foodCart.length()>0) ? View.VISIBLE : View.GONE);
         int portions=0;
         long subtotal=0;
         boolean priced=true;
@@ -471,7 +480,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 .setPositiveButton("Lanjut",(d,w)->{
                     if (loading || foodCart.length()==0) return;
                     reviewFood=true;
-                    if (delivery==null) render(); else quoteFood();
+                    if (delivery==null || cartStores().size()!=1) render(); else quoteFood();
                 }).create();
         dialog.setOnDismissListener(d->cartDialogItems=null);
         dialog.show();
@@ -479,9 +488,15 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
 
     private void renderCartRows(LinearLayout card, boolean editable) {
         if (foodCart.length()==0) card.addView(label("Belum ada menu.",14,"#173A60",false));
+        int previousStore = -1;
         for (int i=0;i<foodCart.length();i++) {
             JSONObject line=foodCart.optJSONObject(i);
             if (line==null) continue;
+            int store = line.optInt("restaurant_id");
+            if (store != previousStore) {
+                card.addView(label(line.optString("restaurant_name","Restoran"),13,"#075ACB",true));
+                previousStore = store;
+            }
             int position=i;
             LinearLayout row=new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -538,7 +553,12 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             cartDialogItems.removeAllViews();
             renderCartRows(cartDialogItems,true);
         }
-        updateCartDock();
+        if (reviewFood && cartDialogItems==null) {
+            if (foodCart.length()==0) reviewFood=false;
+            status="";
+            problem="";
+            render();
+        } else updateCartDock();
     }
 
     private String cartLabel(JSONObject line) {
@@ -606,12 +626,14 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void quoteFood() {
-        if (!reviewFood || restaurant==null || delivery==null || foodCart.length()==0 || loading) return;
+        java.util.Set<Integer> stores = cartStores();
+        if (!reviewFood || stores.size()!=1 || delivery==null || loading) return;
+        int store = stores.iterator().next();
         foodQuote=null;
         routeQuote=null;
         status="Menghitung subtotal dan ongkir…";
         perform(()->{
-            JSONObject draft=new JSONObject().put("restaurant_id",restaurant.optInt("id"))
+            JSONObject draft=new JSONObject().put("restaurant_id",store)
                     .put("origin",new JSONObject().put("lat",lat).put("lng",lng).put("address","Lokasi pencarian"))
                     .put("delivery",delivery).put("food_items",foodCart);
             return TransivaHttpRepository.postJson(this,ApiConfig.server("create_food_order.php"),
@@ -745,13 +767,12 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         reviewFood=false;
         problem="";
         status="";
-        if (options.length()==0) loadFood(restaurant.optInt("id"),0);
+        if (options.length()==0) loadFood(restaurant==null?0:restaurant.optInt("id"),0);
         else render();
     }
 
     private void changeRestaurant() {
         restaurant=null;
-        foodCart=new JSONArray();
         foodQuote=null;
         routeQuote=null;
         key=UUID.randomUUID().toString();
@@ -780,6 +801,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         for (int i=0;i<lines.length();i++) {
             JSONObject line=lines.optJSONObject(i);
             if (line==null) continue;
+            tagCartLine(line);
             try { foodCart.put(line.put("label",cartLabel(line))); }
             catch (org.json.JSONException error) { throw new IllegalStateException(error); }
         }
@@ -789,6 +811,42 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         problem="";
         // Keep the customer on the current menu as the dock updates.
         updateCartDock();
+    }
+
+    private void tagCartLine(JSONObject line) {
+        try {
+            line.put("restaurant_id",restaurant.optInt("id"))
+                    .put("restaurant_name",restaurant.optString("name"));
+        } catch (org.json.JSONException error) { throw new IllegalStateException(error); }
+    }
+
+    private java.util.Set<Integer> cartStores() {
+        java.util.Set<Integer> stores = new java.util.LinkedHashSet<>();
+        for (int i=0;i<foodCart.length();i++) {
+            JSONObject line=foodCart.optJSONObject(i);
+            if (line!=null && line.optInt("restaurant_id")>0) stores.add(line.optInt("restaurant_id"));
+        }
+        return stores;
+    }
+
+    private void openMultiCheckout() {
+        if (!contact.isEmpty() || loading || cartStores().size()<2) return;
+        if (!DeliveryAddressGate.valid(this)) {
+            DeliveryAddressGate.require(this,"TransFood");
+            return;
+        }
+        SessionManager session=new SessionManager(this);
+        int user;
+        try { user=Integer.parseInt(CallPeerIdentity.first(session.getId(),session.getUserId())); }
+        catch (NumberFormatException invalid) { toast("Masuk kembali untuk membuka checkout."); return; }
+        ArrayList<String> lines=new FoodCartStore(this,user).importSimpel(foodCart);
+        if (lines.isEmpty()) { toast("Keranjang belum dapat dipindahkan. Coba lagi."); return; }
+        foodCart=new JSONArray();
+        reviewFood=false;
+        foodQuote=null;
+        render();
+        startActivity(new Intent(this,TransFoodActivity.class)
+                .putStringArrayListExtra(TransFoodActivityScreenCore.EXTRA_SIMPEL_LINES,lines));
     }
 
     private void toast(String text) {
@@ -914,6 +972,10 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             render();
             return;
         }
+        if ("food".equals(kind) && cartStores().size()!=1) {
+            if (cartStores().size()>1) openMultiCheckout();
+            return;
+        }
         if ("food".equals(kind) && (foodQuote==null || android.os.SystemClock.elapsedRealtime()-quotedAt>120000L)) {
             quoteFood();
             return;
@@ -935,7 +997,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         status="Sedang mengirim pesanan ke "+driverName+"…";
         perform(()->{
             JSONObject draft=new JSONObject().put("key",key).put("kind",kind).put("delivery",delivery).put("authorized_total",total);
-            if ("food".equals(kind)) draft.put("restaurant_id",restaurant.optInt("id"))
+            if ("food".equals(kind)) draft.put("restaurant_id",cartStores().iterator().next())
                     .put("food_items",foodCart);
             else draft.put("pickup",pickup).put("detail",detail);
             if ("send".equals(kind)) draft.put("receiver_name",receiverName).put("receiver_phone",receiverPhone);

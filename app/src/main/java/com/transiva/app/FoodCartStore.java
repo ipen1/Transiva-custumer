@@ -168,10 +168,57 @@ final class FoodCartStore {
         }
     }
 
+    ArrayList<String> importSimpel(JSONArray rows) {
+        synchronized (FoodCartStore.class) {
+            java.util.Map<Integer,Cart> updates = new java.util.LinkedHashMap<>();
+            ArrayList<String> imported = new ArrayList<>();
+            for (int i=0;i<rows.length();i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row==null || row.optInt("restaurant_id")<=0 || row.optInt("id")<=0 || row.optInt("qty")<=0) {
+                    return new ArrayList<>();
+                }
+                int restaurantId = row.optInt("restaurant_id");
+                Cart cart = updates.get(restaurantId);
+                if (cart==null) {
+                    cart = get(restaurantId);
+                    updates.put(restaurantId,cart);
+                }
+                if (cart.name.isEmpty()) cart.name=row.optString("restaurant_name","Restoran");
+                CartItem line=new CartItem();
+                line.id=row.optInt("id");
+                line.qty=row.optInt("qty");
+                line.price=row.optDouble("menu_unit_price",0);
+                line.name=row.optString("name","Menu");
+                line.selectedOptions=row.optJSONArray("selected_options");
+                if (line.selectedOptions==null) line.selectedOptions=new JSONArray();
+                ArrayList<String> options=new ArrayList<>();
+                for (int x=0;x<line.selectedOptions.length();x++) {
+                    JSONObject choice=line.selectedOptions.optJSONObject(x);
+                    if (choice!=null) options.add(choice.optString("name"));
+                }
+                line.optionText=android.text.TextUtils.join(" · ",options);
+                line.image="";
+                line.key=line.id+"|"+line.selectedOptions;
+                cart.items.add(line);
+                imported.add(line.lineId);
+            }
+            return saveAll(new ArrayList<>(updates.values())) ? imported : new ArrayList<>();
+        }
+    }
+
     List<Cart> selectedCarts() {
+        return selectedCarts(java.util.Collections.emptySet());
+    }
+
+    List<Cart> selectedCarts(java.util.Set<String> lineIds) {
         List<Cart> selected = new ArrayList<>();
         for (Cart cart : all()) {
             Cart subset = cart.selectedOnly();
+            if (!lineIds.isEmpty()) {
+                for (java.util.Iterator<CartItem> items=subset.items.iterator();items.hasNext();) {
+                    if (!lineIds.contains(items.next().lineId)) items.remove();
+                }
+            }
             if (!subset.items.isEmpty()) selected.add(subset);
         }
         return selected;

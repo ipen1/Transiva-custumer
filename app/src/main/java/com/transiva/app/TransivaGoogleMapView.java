@@ -86,6 +86,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private float startupZoom = 17f;
     private Listener listener;
     private GestureListener gestureListener;
+    private boolean fullTripGestures;
     private CenterActionListener centerActionListener;
     private Marker pickupMarker;
     private Marker deliveryMarker;
@@ -209,6 +210,14 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         centerLocationCard.animate().alpha(1f).setDuration(180L).start();
     }
 
+    public void enableFullTripGestures() {
+        fullTripGestures = true;
+        if (googleMap != null) {
+            googleMap.getUiSettings().setAllGesturesEnabled(true);
+            googleMap.getUiSettings().setCompassEnabled(true);
+        }
+    }
+
     public void setGestureListener(GestureListener listener) {
         this.gestureListener = listener;
     }
@@ -251,6 +260,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             map.setTrafficEnabled(false);
         } catch (Exception ignored) {}
 
+        if (fullTripGestures) enableFullTripGestures();
         onCustomerThemeChanged(CustomerAppSettings.isDarkMode(getContext()));
 
         map.moveCamera(CameraUpdateFactory.newLatLngZoom(

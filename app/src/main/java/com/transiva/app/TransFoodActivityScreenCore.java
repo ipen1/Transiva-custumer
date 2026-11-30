@@ -74,6 +74,13 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private final java.util.Map<Integer, String> cartPhotos = new java.util.HashMap<>();
     private static final int COMBINED_CHECKOUT = 5;
     private static final int COMBINED_RESULT = 6;
+    static final String EXTRA_SIMPEL_LINES = "trans_simpel_food_lines";
+    private final java.util.Set<String> simpelCheckoutLines = new java.util.HashSet<>();
+
+    private List<Cart> selectedCheckoutCarts() {
+        return cartStore.selectedCarts(simpelCheckoutLines);
+    }
+
     private FoodCombinedCheckout.Plan combinedPlan;
     private String combinedPayment = "cash", combinedSessionId = "";
     private String combinedQuoteError = "";
@@ -202,6 +209,15 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                 }
             }
         }));
+        ArrayList<String> incoming=getIntent().getStringArrayListExtra(EXTRA_SIMPEL_LINES);
+        if (incoming!=null && !incoming.isEmpty()) {
+            simpelCheckoutLines.addAll(incoming);
+            if (!selectedCheckoutCarts().isEmpty()) {
+                openCombinedCheckout();
+                return;
+            }
+            simpelCheckoutLines.clear();
+        }
         int storyRid=getIntent()==null?0:getIntent().getIntExtra("story_restaurant_id",0);
         if(storyRid>0){
             try{activeRestaurant=new JSONObject();activeRestaurant.put("id",storyRid);activeRestaurant.put("name",getIntent().getStringExtra("story_restaurant_name"));}catch(Exception ignored){}
@@ -3211,6 +3227,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void showSavedCarts() {
+        simpelCheckoutLines.clear();
         leaveVirtualFood();
         ++menuLoadGeneration;
         featureRuntime.cancel("food-menus");
@@ -3587,7 +3604,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void openCombinedCheckout() {
-        List<Cart> drafts = cartStore.selectedCarts();
+        List<Cart> drafts = selectedCheckoutCarts();
         if (userId <= 0 || drafts.isEmpty()) return;
         currentScreen = COMBINED_CHECKOUT;
         combinedSessionId = FoodCombinedCheckout.sessionId(this, userId, drafts);
@@ -3600,7 +3617,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void quoteCombinedCheckout() {
         mainHandler.removeCallbacks(requoteCombined);
-        final List<Cart> drafts = cartStore.selectedCarts();
+        final List<Cart> drafts = selectedCheckoutCarts();
         if (drafts.isEmpty()) { showSavedCarts(); return; }
         int generation = ++combinedGeneration;
         String payment = combinedPayment;
@@ -3649,7 +3666,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             DeliveryAddressGate.edit(this, "TransFood");
         }));
 
-        List<Cart> drafts = cartStore.selectedCarts();
+        List<Cart> drafts = selectedCheckoutCarts();
         for (Cart draft : drafts) {
             LinearLayout section = checkoutCard();
             addCheckoutMerchant(section, draft, "");
@@ -3728,8 +3745,8 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private void chooseCombinedPayment(String payment) {
         if (payment.equals(combinedPayment) || foodOrderSubmitting) return;
         if (DuitkuSandboxCheckout.METHOD.equals(payment)) {
-            List<Cart> selected = cartStore.selectedCarts();
-            if (selected.size() == 1) openSavedStoreCheckout(selected.get(0), payment);
+            List<Cart> selected = selectedCheckoutCarts();
+            if (simpelCheckoutLines.isEmpty() && selected.size() == 1) openSavedStoreCheckout(selected.get(0), payment);
             return;
         }
         combinedPayment = payment;
@@ -3743,7 +3760,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         FoodCombinedCheckout.Plan approved = combinedPlan;
         java.util.Map<Integer, String> notes = new java.util.HashMap<>();
         java.util.Map<String, String> itemNotes = new java.util.HashMap<>();
-        for (Cart draft : cartStore.selectedCarts()) {
+        for (Cart draft : selectedCheckoutCarts()) {
             notes.put(draft.restaurantId, checkoutNotes.getString(checkoutNoteKey(draft, true), ""));
             for (CartItem item : draft.items) itemNotes.put(item.lineId, item.note);
         }

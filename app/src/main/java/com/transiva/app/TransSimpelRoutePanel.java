@@ -53,7 +53,8 @@ final class TransSimpelRoutePanel {
     private boolean routeMapResumed;
     private String mapOrder = "";
     private org.json.JSONArray mapPoints;
-    private boolean fitMap, mapHasDriver, liveRouteRunning;
+    private boolean fitMap, mapHasDriver, liveRouteRunning, mapExplored;
+    private final Button refit;
     private org.json.JSONArray liveRoutePoints;
     private long lastLiveRouteRequest;
     private String liveRouteTarget = "";
@@ -127,6 +128,13 @@ final class TransSimpelRoutePanel {
         });
         style(mapToggle,"#EAF1FF","#075BC8");
         mapToggle.setVisibility(View.GONE);
+        refit = button("Lihat semua titik", () -> {
+            mapExplored = false;
+            if (routeMap != null) routeMap.fitAll();
+        });
+        style(refit,"#EAF1FF","#075BC8");
+        refit.setVisibility(View.GONE);
+        view.addView(refit,new LinearLayout.LayoutParams(-1,-2));
         heading.addView(mapToggle,new LinearLayout.LayoutParams(-2,dp(44)));
         view.addView(heading,0,new LinearLayout.LayoutParams(-1,-2));
         waitingView=new SmartWaitingTextView(activity);
@@ -238,6 +246,7 @@ final class TransSimpelRoutePanel {
         liveRouteTarget="";
         mapHasDriver=false;
         mapOrder="";
+        mapExplored=false;
         routeScroll.requestLayout();
     }
 
@@ -271,6 +280,11 @@ final class TransSimpelRoutePanel {
         view.addView(map,1,new LinearLayout.LayoutParams(-1,dp(mapHeight)));
         routeScroll.requestLayout();
         map.useNumberedRideStops();
+        map.enableFullTripGestures();
+        map.setGestureListener(new TransivaGoogleMapView.GestureListener() {
+            @Override public void onGestureStart() { mapExplored=true; }
+            @Override public void onGestureEnd() { }
+        });
         map.initialize(null,new TransivaGoogleMapView.Listener() {
             @Override public void onReady(double lat,double lng) {
                 if (routeMap==map) paintRouteMap();
@@ -322,7 +336,7 @@ final class TransSimpelRoutePanel {
         if (points!=null && points.length()>1) map.drawOsrmRoute(points,status);
         if (fitMap) {
             fitMap=false;
-            map.post(()->{ if(routeMap==map) map.fitAll(); });
+            map.post(()->{ if(routeMap==map && !mapExplored) map.fitAll(); });
         }
     }
 
@@ -512,6 +526,7 @@ final class TransSimpelRoutePanel {
         boolean canShowMap=(waiting || ordered) && route.optJSONObject("pickup")!=null
                 && route.optJSONObject("delivery")!=null;
         mapToggle.setVisibility(canShowMap?View.VISIBLE:View.GONE);
+        refit.setVisibility(canShowMap && mapExpanded ? View.VISIBLE : View.GONE);
         mapToggle.setText(mapExpanded?"Tutup peta":"Tampil peta");
         if (canShowMap && mapExpanded) showRouteMap(route);
         else removeRouteMap();

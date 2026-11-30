@@ -93,6 +93,24 @@ assert items=='Keju',items
 assert db("SELECT JSON_UNQUOTE(JSON_EXTRACT(note,'$.items[1].selected_options[1].name')) FROM orders WHERE id="+str(o['order_db_id']))=='Lemon'
 assert db("SELECT stock FROM merchant_menu_meta WHERE menu_id=5")=='2'
 print('PASS selected driver, real TransFood menu and topping, combined total and merchant publication')
+code,plan=request('tiva_simpel_food_plan.php',{'origin':{**origin,'address':'Sekitar'},
+    'delivery':b,'restaurant_ids':[112,111]})
+assert code==200 and [stop['id'] for stop in plan['stops']]==[111],(code,plan)
+assert plan['unavailable_ids']==[112],plan
+eta=plan['delivery_estimate']
+assert eta['travel_max']>=eta['travel_min']>0 and eta['basis'] in ('road_route','straight_line_estimate'),eta
+db("UPDATE food_restaurants SET is_open=1 WHERE id=112")
+code, plan=request('tiva_simpel_food_plan.php',{'origin':{**origin,'address':'Sekitar'},
+    'delivery':b,'restaurant_ids':[112,111,111]})
+db("UPDATE food_restaurants SET is_open=0 WHERE id=112")
+assert code==200 and [stop['id'] for stop in plan['stops']]==[111,112],(code,plan)
+
+code, alternatives=request('customer_transsend_couriers.php',{**origin,
+    'service':'trans_simpel','idle_only':True,'exclude_driver_id':2})
+assert code==200,(code,alternatives)
+assert all(item['id']!=2 and item['driver_state']=='idle' for item in alternatives['couriers']),alternatives
+print('PASS food route estimates skip closed stores and suggestions exclude the previous driver')
+
 db("UPDATE orders SET status='finished' WHERE id="+str(o['order_db_id'])+"; UPDATE driver_profiles SET is_busy=0 WHERE user_id=2")
 normal={'id':'normal-food-case','restaurant_id':111,'items':[{'id':1,'qty':1,'selected_options':[{'type':'bundle_topping','name':'Keju'}]}],'payment_method':'cash'}
 code,n=request('create_food_order.php',normal)

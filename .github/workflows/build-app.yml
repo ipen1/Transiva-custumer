@@ -4,9 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       require_release_server:
-        description: Require linked server source and cross-app checks
+        description: Run the coordinated checks and produce signed release artifacts
         type: boolean
-        default: false
+        default: true
+      release_server_sha:
+        description: Exact server commit SHA when the server source is in another repository
+        type: string
+      release_driver_sha:
+        description: Exact Driver commit SHA when building a coordinated signed release
+        type: string
   push:
     branches:
       - main
@@ -46,14 +52,57 @@ jobs:
           json_jar="$GITHUB_WORKSPACE/tools/reliability/vendor/json-20240303.jar"
           echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $json_jar" | sha256sum --check --strict
           echo "JSON_JAR=$json_jar" >> "$GITHUB_ENV"
+      - name: Resolve coordinated source revisions
+        if: github.event_name != 'workflow_dispatch' || inputs.require_release_server
+        id: revisions
+        env:
+          SERVER_REPO: ${{ vars.TRANSIVA_SERVER_REPOSITORY }}
+          SERVER_SHA: ${{ inputs.release_server_sha || vars.TRANSIVA_SERVER_SHA }}
+          DRIVER_REPO: ${{ vars.TRANSIVA_DRIVER_REPOSITORY }}
+          DRIVER_SHA: ${{ inputs.release_driver_sha || vars.TRANSIVA_DRIVER_SHA }}
+        run: |
+          set -euo pipefail
+          if [[ -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
+            echo "server_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          else
+            [[ "$SERVER_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$SERVER_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+              echo "::error::Isi TRANSIVA_SERVER_REPOSITORY dan SHA commit server yang akan dipasang."
+              exit 1
+            }
+            echo "checkout_server=true" >> "$GITHUB_OUTPUT"
+            echo "server_sha=$SERVER_SHA" >> "$GITHUB_OUTPUT"
+          fi
+          [[ "$DRIVER_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$DRIVER_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Isi TRANSIVA_DRIVER_REPOSITORY dan SHA commit Driver yang dipasangkan."
+            exit 1
+          }
+          echo "driver_sha=$DRIVER_SHA" >> "$GITHUB_OUTPUT"
+      - name: Checkout the exact server revision
+        if: steps.revisions.outputs.checkout_server == 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ vars.TRANSIVA_SERVER_REPOSITORY }}
+          ref: ${{ steps.revisions.outputs.server_sha }}
+          token: ${{ secrets.TRANSIVA_RELEASE_READ_TOKEN || github.token }}
+          path: server
+          persist-credentials: false
+      - name: Checkout the exact Driver revision
+        if: steps.revisions.outputs.driver_sha != ''
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ vars.TRANSIVA_DRIVER_REPOSITORY }}
+          ref: ${{ steps.revisions.outputs.driver_sha }}
+          token: ${{ secrets.TRANSIVA_RELEASE_READ_TOKEN || github.token }}
+          path: release-driver
+          persist-credentials: false
       - name: Detect full release server source
         id: release_server
         shell: bash
         run: |
-          if [[ -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
+          if [[ -n "${{ steps.revisions.outputs.driver_sha }}" && -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "${{ inputs.require_release_server }}" == "true" ]]; then
+            if [[ "${{ github.event_name }}" != "workflow_dispatch" || "${{ inputs.require_release_server }}" == "true" ]]; then
               echo "::error::Commit ini belum memuat server/ untuk rilis terkoordinasi."
               exit 1
             fi
@@ -68,9 +117,11 @@ jobs:
           set -euo pipefail
           find server -type f -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > server-php-lint.log
           php tools/reliability/release_transpay_checkout_test.php
+          python3 tools/reliability/verify_release_trip_contract.py server release-driver
+          php server/maintenance/tests/release_tariffs_test.php
           (
             cd server
-            zip -qr "$RUNNER_TEMP/transiva-server-${GITHUB_SHA}.zip" . -x "config.php" ".env*" "uploads/*"
+            zip -qr "$RUNNER_TEMP/transiva-server-${GITHUB_SHA}.zip" . -x ".git" ".git/*" "config.php" ".env*" "uploads/*"
           )
           (
             cd "$RUNNER_TEMP"
@@ -82,6 +133,9 @@ jobs:
           TRANSIVA_TEST_DB_PASSWORD: integration-only
         run: |
           bash tools/reliability/trans-simpel-release/run.sh server "$RUNNER_TEMP/transiva-tested-server.txt"
+          printf 'Server commit %s\nDriver commit %s\n' \
+            "${{ steps.revisions.outputs.server_sha }}" "${{ steps.revisions.outputs.driver_sha }}" \
+            >> "$RUNNER_TEMP/transiva-tested-server.txt"
       - name: Upload tested server source manifest
         if: steps.release_server.outputs.present == 'true'
         uses: actions/upload-artifact@v6
@@ -170,9 +224,11 @@ jobs:
           if-no-files-found: warn
 
   release-device-gate:
+    if: github.event_name != 'workflow_dispatch' || inputs.require_release_server
     uses: ./.github/workflows/play-release-smoke.yml
 
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.require_release_server
     needs: [backend-reliability, release-device-gate]
     runs-on: ubuntu-24.04
 

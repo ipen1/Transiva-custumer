@@ -375,8 +375,13 @@ assert code==200 and snapshot['order']['location_proposal'] is None,(code,snapsh
 assert abs(float(snapshot['order']['pickup_lat'])+.904)<1e-7
 assert int(snapshot['order']['price'])==15000 and snapshot['order']['price_change_status']=='none'
 assert db("SELECT state FROM order_location_corrections WHERE point_kind='pickup' ORDER BY id DESC LIMIT 1")=='approved'
-code,replay=request('driver_propose_location.php',proposal,actor='driver')
+code,replay=request('driver_propose_location.php',
+    {**proposal,'expected_location':{'lat':-.9,'lng':119.9,'address':'A'}},actor='driver')
 assert code==200 and replay['idempotent'],(code,replay)
+code, stale=request('driver_propose_location.php',
+    {**proposal,'address':'Perubahan basi','expected_location':{'lat':-.9,'lng':119.9,'address':'A'}},actor='driver')
+assert code==409,(code,stale)
+print('PASS active location edit rejects stale coordinates and safely replays acknowledged changes')
 assert db("SELECT COUNT(*) FROM order_location_corrections WHERE point_kind='pickup'")=='1'
 code, early_delivery=request('driver_propose_location.php',
     {**proposal,'point':'delivery','latitude':-.92,'longitude':119.92,'address':'Tujuan awal dibetulkan'},actor='driver')
@@ -402,9 +407,19 @@ assert code==200 and result['applied'],(code,result)
 assert int(db("SELECT price FROM pickup_orders WHERE order_id='PU-LOCATION-TEST'"))==price_after_stop
 assert abs(float(db("SELECT delivery_lat FROM pickup_orders WHERE order_id='PU-LOCATION-TEST'"))+.923)<1e-7
 assert progress('arrived_delivery',-.923,119.923)[0]==409
-code,result=request('ride_ecosystem_order.php',dict(action='arrive_waypoint',order_id=test_order,source=source,sequence=1,driver_lat=-.915,driver_lng=119.91),actor='driver')
+code,result=request('ride_ecosystem_order.php',dict(action='arrive_waypoint',order_id=test_order,source=source,sequence=1,driver_lat=-.915,driver_lng=119.91,manual_waiting=True),actor='driver')
 assert code==200 and result['ecosystem']['waypoints'][0]['status']=='arrived',(code,result)
-assert result['smart_waiting']['active']['free_seconds']==180
+assert result['smart_waiting']['active'] is None
+control=result['smart_waiting']['control']
+assert control['point_key']=='stop:1' and int(control['free_seconds'])==180
+switch=dict(action='set_waiting',order_id=test_order,source=source,session_id=int(control['id']),driver_lat=-.915,driver_lng=119.91)
+code, started=request('smart_waiting.php',{**switch,'enabled':True},actor='driver')
+assert code==200 and started['smart_waiting']['active']['point_key']=='stop:1',(code,started)
+code, visible=request('smart_waiting.php',action_body)
+assert code==200 and visible['smart_waiting']['active']['point_key']=='stop:1',(code,visible)
+code, stopped=request('smart_waiting.php',{**switch,'enabled':False},actor='driver')
+assert code==200 and stopped['smart_waiting']['active'] is None,(code,stopped)
+print('PASS arrival binds the stop waiting switch, customer sees timer, driver can stop it')
 code,result=progress('arrived_delivery',-.923,119.923)
 assert code==200 and result['success'],(code,result)
 assert progress('finished',-.92,119.92)[0]==409

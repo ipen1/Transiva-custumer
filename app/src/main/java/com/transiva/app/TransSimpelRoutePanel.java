@@ -48,7 +48,9 @@ final class TransSimpelRoutePanel {
     private final SmartWaitingTextView waitingView;
     private boolean mapExpanded = true;
     private boolean checkoutBlocked;
-    private final Button confirmDelivery, approveStop, rejectStop, cancelDraft;
+    private final Button confirmDelivery, approveStop, rejectStop, cancelDraft, cancelFood;
+    private final TextView foodProgress;
+    private boolean cancellingFood;
     private TransivaGoogleMapView routeMap;
     private boolean routeMapResumed;
     private String mapOrder = "";
@@ -117,6 +119,15 @@ final class TransSimpelRoutePanel {
         approveStop=button("Setujui tarif singgah",()->customerAction("approve_price"));
         rejectStop=button("Tolak tarif singgah",()->customerAction("reject_price"));
         cancelDraft=button("Batalkan permintaan",()->send("cancel_draft",null));
+        cancelFood=button("Batalkan pesanan makanan",this::cancelFoodOrder);
+        foodProgress=new TextView(activity);
+        foodProgress.setTextSize(13);
+        foodProgress.setTextColor(CustomerAppSettings.isDarkMode(activity)?0xFFDCEAFF:0xFF1C4166);
+        foodProgress.setPadding(dp(6),dp(4),dp(6),dp(6));
+        foodProgress.setVisibility(View.GONE);
+        view.addView(foodProgress,new LinearLayout.LayoutParams(-1,-2));
+        view.addView(cancelFood,new LinearLayout.LayoutParams(-1,-2));
+        cancelFood.setVisibility(View.GONE);
         for (Button action:new Button[]{confirmDelivery,approveStop,rejectStop,cancelDraft}) {
             action.setVisibility(View.GONE);
             view.addView(action,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -516,6 +527,7 @@ final class TransSimpelRoutePanel {
         routeTitle.setText(ordered?"Rute perjalanan\n"+caption:waiting?"Pesanan dalam antrean":directCheckout()?"Menyiapkan pesanan":"Ringkasan rute");
         briefButton.setVisibility(editable && tivaBrief!=null ? View.VISIBLE : View.GONE);
         trackOrder.setVisibility(View.GONE);
+        renderFoodProgress(ordered,phase);
         confirmDelivery.setVisibility(ordered && "arrived_delivery".equals(phase)
                 && route.optInt("customer_received")==0?View.VISIBLE:View.GONE);
         JSONObject proposal=route.optJSONObject("location_proposal");
@@ -586,6 +598,71 @@ final class TransSimpelRoutePanel {
 
     private String kind() {
         return tivaBrief==null?"":tivaBrief.optString("kind");
+    }
+
+    private void renderFoodProgress(boolean ordered,String phase) {
+        boolean food=ordered && ("food".equals(kind())
+                || "TransFood".equalsIgnoreCase(route.optString("order_type")));
+        foodProgress.setVisibility(food?View.VISIBLE:View.GONE);
+        JSONObject cancellation=route.optJSONObject("food_cancel_request");
+        boolean pending=cancellation!=null && "pending".equals(cancellation.optString("state"));
+        boolean searching=route.optBoolean("food_driver_searching");
+        boolean reassigned=route.optBoolean("food_driver_reassigned");
+        cancelFood.setVisibility(food && route.optBoolean("food_can_cancel") && !pending ? View.VISIBLE:View.GONE);
+        cancelFood.setEnabled(!cancellingFood);
+        trackOrder.setText("Lacak pesanan makanan");
+        trackOrder.setVisibility(food && (reassigned||searching) ? View.VISIBLE:View.GONE);
+        if (!food) return;
+        String line;
+        if ("cancelled".equals(phase) || "canceled".equals(phase) || "merchant_rejected".equals(phase)) {
+            line="Pesanan tidak dilanjutkan";
+            if (!route.optString("food_end_reason").isEmpty()) line+=" · "+route.optString("food_end_reason");
+        } else if (pending) line="Pembatalan menunggu keputusan toko";
+        else if (reassigned) line="Pesanan sudah dialihkan ke driver pengganti";
+        else if (searching) line="Sedang mencari driver pengganti";
+        else {
+            String state=route.optString("merchant_status");
+            line="ready".equals(state)?"Pesanan siap diambil":"preparing".equals(state)?"Toko sedang menyiapkan pesanan":"Menunggu konfirmasi toko";
+            if ("on_delivery".equals(phase)) line="Pesanan sedang diantar";
+            if ("arrived_delivery".equals(phase)) line="Pesanan tiba di tujuan";
+            if ("finished".equals(phase) || "completed".equals(phase)) line="Pesanan selesai";
+            String ready=route.optString("estimated_ready_at");
+            if ("preparing".equals(state) && ready.length()>=16) line+=" · Estimasi siap "+ready.substring(11,16);
+        }
+        foodProgress.setText(line);
+    }
+
+    private void cancelFoodOrder() {
+        if (route==null || cancellingFood || !route.optBoolean("food_can_cancel")) return;
+        SessionManager session=new SessionManager(activity);
+        final int user;
+        try { user=Integer.parseInt(CallPeerIdentity.first(session.getId(),session.getUserId())); }
+        catch (NumberFormatException invalid) { notice("Silakan masuk kembali."); return; }
+        final JSONObject target;
+        try {
+            target=new JSONObject().put("order_id",route.optString("order_id"))
+                    .put("source",route.optString("source")).put("order_type","TransFood");
+        } catch (org.json.JSONException invalid) { return; }
+        new TransivaAlertDialogBuilder(activity).setTitle("Batalkan pesanan makanan?")
+                .setMessage("Jika toko sudah menerima pesanan, pembatalan dikirim untuk persetujuan toko.")
+                .setNegativeButton("Kembali",null)
+                .setPositiveButton("Lanjutkan",(dialog,which)->{
+                    if (cancellingFood) return;
+                    cancellingFood=true;
+                    cancelFood.setEnabled(false);
+                    CustomerActivityOrderAction.cancel(activity,target,user,session.getUsername(),
+                            new CustomerActivityOrderAction.Callback() {
+                                @Override public void onSuccess(String message) { done(message); }
+                                @Override public void onError(String message) { done(message); }
+                                private void done(String message) {
+                                    cancellingFood=false;
+                                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                                    notice(message);
+                                    cancelFood.setEnabled(true);
+                                    refresh();
+                                }
+                            });
+                }).show();
     }
 
     private boolean directCheckout() {

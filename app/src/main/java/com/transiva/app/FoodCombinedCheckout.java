@@ -19,6 +19,11 @@ final class FoodCombinedCheckout {
         final JSONObject payload;
         final JSONObject quote;
 
+        double distance() {
+            JSONObject eta = quote.optJSONObject("delivery_estimate");
+            return eta == null ? Double.POSITIVE_INFINITY : eta.optDouble("distance_km", Double.POSITIVE_INFINITY);
+        }
+
         StoreQuote(FoodCartStore.Cart cart, JSONObject payload, JSONObject quote) {
             this.cart = cart;
             this.payload = payload;
@@ -28,6 +33,14 @@ final class FoodCombinedCheckout {
 
     static final class Plan {
         final List<StoreQuote> stores = new ArrayList<>();
+        final Map<Integer, String> unavailable = new java.util.LinkedHashMap<>();
+
+        double distance(int restaurant) {
+            for (StoreQuote store : stores) if (store.cart.restaurantId == restaurant) {
+                return store.distance();
+            }
+            return Double.POSITIVE_INFINITY;
+        }
         String sessionId = "";
         String address = "";
         String destination = "";
@@ -132,7 +145,9 @@ final class FoodCombinedCheckout {
             try {
                 quote = FoodCheckoutConfirmation.quote(activity, ORDER_URL, payload, TIMEOUT);
             } catch (Exception error) {
-                throw new IllegalStateException(cart.name + " · " + errorMessage(error, "Rincian pesanan belum dapat dimuat."), error);
+                if (error instanceof InterruptedException || Thread.currentThread().isInterrupted()) throw error;
+                plan.unavailable.put(cart.restaurantId,errorMessage(error,"Rincian pesanan belum dapat dimuat."));
+                continue;
             }
             JSONObject destination = quote.optJSONObject("destination");
             if (destination == null || destination.optString("address").isEmpty()
@@ -152,6 +167,10 @@ final class FoodCombinedCheckout {
             plan.total += quote.getLong("total");
             plan.stores.add(new StoreQuote(cart, payload, quote));
         }
+        java.util.Collections.sort(plan.stores, (a,b) -> {
+            int order=Double.compare(a.distance(),b.distance());
+            return order!=0?order:Integer.compare(a.cart.restaurantId,b.cart.restaurantId);
+        });
         return plan;
     }
 

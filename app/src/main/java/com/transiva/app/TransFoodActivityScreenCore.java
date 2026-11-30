@@ -135,6 +135,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private int royaltyVoucherDiscount;
     private String royaltyVoucherNote="",royaltyPreviewKey="";
     private int checkoutQuoteGeneration;
+    private String checkoutEta="";
     private boolean checkoutQuoteReady, checkoutQuoteLoading;
     private Button checkoutSubmitButton;
     private String favoritesError="";
@@ -1964,6 +1965,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         if("hemat".equals(deliveryMode)&&hematRemaining>=hematLimit)coinDiscount=CustomerFinancialRules.foodCoinDiscount(hematRemaining,coinValueRupiah,afterVoucher,coinMinOrderAfterDiscount,coinMaxRedeemPercent,hematLimit);
         addCheckoutAmount(total, "Subtotal makanan", rupiah(foodTotal()));
         addCheckoutAmount(total, "Ongkir", checkoutQuoteReady ? rupiah(standardFee) : "—");
+        if (checkoutQuoteReady && !checkoutEta.isEmpty()) total.addView(checkoutText(checkoutEta,12,"#64748B",false));
         if (royaltyVoucherDiscount > 0) addCheckoutAmount(total, "Potongan voucher", rupiah(-royaltyVoucherDiscount));
         if (coinDiscount > 0) addCheckoutAmount(total, "Potongan Poin Transiva", rupiah(-coinDiscount));
         double amount = Math.max(0, afterVoucher - coinDiscount);
@@ -2669,6 +2671,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                     standardFee=res.optDouble("standard_price",res.optDouble("price",0));
                     // Keep the existing server quote and Coin calculation; commit one response on the UI thread.
                     deliveryFee=hematFee=standardFee;distanceKm=res.optDouble("distance_km",0);
+                    checkoutEta=FoodTripEstimate.checkoutLabel(res);
                     hematRemaining=res.optInt("hemat_remaining",0);hematLimit=res.optInt("hemat_limit",0);
                     hematTier=firstNonEmpty(res.optString("hemat_tier"),"BRONZE");coinValueRupiah=res.optInt("coin_value_rupiah",1);coinMinOrderAfterDiscount=res.optInt("coin_min_order_after_discount",1000);coinMaxRedeemPercent=res.optInt("coin_max_redeem_percent",100);
                     TierBadgeUi.saveActiveTier(this,hematTier);
@@ -3667,6 +3670,8 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         }));
 
         List<Cart> drafts = selectedCheckoutCarts();
+        if (combinedPlan!=null) java.util.Collections.sort(drafts,(a,b) ->
+                Double.compare(combinedPlan.distance(a.restaurantId),combinedPlan.distance(b.restaurantId)));
         for (Cart draft : drafts) {
             LinearLayout section = checkoutCard();
             addCheckoutMerchant(section, draft, "");
@@ -3686,9 +3691,14 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                         quoted == null ? null : quoted.optJSONObject(i), true);
             }
             if (store != null) {
+                String eta=FoodTripEstimate.checkoutLabel(store.quote);
+                if (!eta.isEmpty()) section.addView(text(eta,12,"#64748B",false));
                 section.addView(compactSummary("Subtotal menu", store.quote.optLong("food_total"), false));
                 section.addView(compactSummary("Ongkir toko", store.quote.optLong("delivery_fee"), false));
                 section.addView(compactSummary("Total toko", store.quote.optLong("total"), true));
+            }
+            if (combinedPlan!=null && combinedPlan.unavailable.containsKey(draft.restaurantId)) {
+                section.addView(text(combinedPlan.unavailable.get(draft.restaurantId),13,"#64748B",false));
             }
             addCheckoutNote(section, draft, true);
             addCheckoutCard(section);
@@ -3728,8 +3738,16 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         addCheckoutAmount(totals, "Total ongkir", rupiah(combinedPlan.delivery));
         totals.addView(text("Setiap toko memiliki nomor pesanan dan pengantaran sendiri. Jika satu pesanan terkendala, pesanan yang sudah tercatat tetap berjalan.", 12, "#64748B", false));
         addWithMargin(totals, 0, 0, 0, dp(10));
-        attachCheckoutBar("Total bayar", rupiah(combinedPlan.total),
-                foodOrderSubmitting ? "Memproses…" : "Buat Pesanan", !foodOrderSubmitting, this::submitCombinedCheckout);
+        if (!combinedPlan.unavailable.isEmpty()) {
+            Button retry=checkoutChoice("Periksa kembali toko yang terkendala",false);
+            retry.setEnabled(!foodOrderSubmitting);
+            retry.setOnClickListener(v->quoteCombinedCheckout());
+            addWithMargin(retry,0,0,0,dp(8));
+        }
+        boolean partial=!combinedPlan.unavailable.isEmpty();
+        attachCheckoutBar(partial?"Total toko siap":"Total bayar", rupiah(combinedPlan.total),
+                foodOrderSubmitting ? "Memproses…" : partial?"Pesan toko yang siap":"Buat Pesanan",
+                !foodOrderSubmitting && !combinedPlan.stores.isEmpty(), partial?this::confirmAvailableStores:this::submitCombinedCheckout);
     }
 
     private void openSavedStoreCheckout(Cart draft, String initialMethod) {
@@ -3753,6 +3771,18 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         combinedCheckoutScroll = foodScroll.getScrollY();
         FoodCombinedCheckout.savePayment(this, userId, payment);
         quoteCombinedCheckout();
+    }
+
+    private void confirmAvailableStores() {
+        if (combinedPlan==null || foodOrderSubmitting || combinedPlan.stores.isEmpty()) return;
+        final FoodCombinedCheckout.Plan allowed=combinedPlan;
+        new TransivaAlertDialogBuilder(this).setTitle("Lanjutkan toko yang siap?")
+                .setMessage(allowed.stores.size()+" toko akan diproses dengan total "+rupiah(allowed.total)
+                        +". Item dari toko yang terkendala tetap tersimpan di keranjang.")
+                .setNegativeButton("Kembali",null)
+                .setPositiveButton("Buat pesanan",(dialog,which)->{
+                    if (combinedPlan==allowed) submitCombinedCheckout();
+                }).show();
     }
 
     private void submitCombinedCheckout() {
@@ -3791,7 +3821,8 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         combinedQuoting = false;
         combinedPlan = null;
         removeConfirmedDraftItems(result.recoveredReceipt);
-        if (!result.recoveredPrevious && expected > 0 && result.orderIds.size() == expected) {
+        if (!result.recoveredPrevious && expected > 0 && result.orderIds.size() == expected
+                && selectedCheckoutCarts().isEmpty()) {
             successWasRecovered = false;
             List<String> receipts = FoodCombinedCheckout.confirmed(this, userId, combinedSessionId, true);
             showFoodOrderSuccess(receipts.isEmpty() ? result.orderIds : receipts, 0);
@@ -3829,7 +3860,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         summary.addView(text("Periksa Aktivitas bila hasil pesanan belum pasti. Item yang belum terkonfirmasi masih dapat diperiksa lewat Keranjang.", 12, "#64748B", false));
         addWithMargin(summary, 0, 0, 0, dp(10));
 
-        if (!cartStore.selectedCarts().isEmpty()) {
+        if (!selectedCheckoutCarts().isEmpty()) {
             Button resume = primaryButton("Lanjut checkout yang tersisa");
             resume.setOnClickListener(v -> {
                 currentScreen = COMBINED_CHECKOUT;

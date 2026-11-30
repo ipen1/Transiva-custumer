@@ -45,6 +45,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private int driver, nextOffset;
     private double lat,lng;
     private String driverName;
+    private TextView driverIdentity;
+    private boolean checkingDrivers;
     private boolean more, loading, visible, opened;
 
     @Override protected void onCreate(Bundle state) {
@@ -58,6 +60,9 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         Bundle draft=state==null?getIntent().getBundleExtra(EXTRA_DRAFT):state;
         if (draft!=null) restoreDraft(draft);
         if (state!=null) {
+            driver=state.getInt("tiva.selected_driver",driver);
+            driverName=state.getString("tiva.selected_driver_name",driverName);
+            driverBusy=state.getBoolean("tiva.driver_busy",driverBusy);
             contact=state.getString("tiva.contact","");
             opened=state.getBoolean("tiva.opened");
             acceptedContact=parse(state,"tiva.accepted_contact");
@@ -100,7 +105,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         identity.setOrientation(LinearLayout.VERTICAL);
         identity.setPadding(dp(10),0,0,0);
         identity.addView(label("Tiva AI",19,"#FFFFFF",true));
-        identity.addView(label("Trans Simpel · "+driverName,12,"#E0F0FF",false));
+        driverIdentity=label("Trans Simpel · "+driverName,12,"#E0F0FF",false);
+        identity.addView(driverIdentity);
         header.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
         page.addView(header);
         scroll=new ScrollView(this);
@@ -151,6 +157,9 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         saveDraft(out);
+        out.putInt("tiva.selected_driver",driver);
+        out.putString("tiva.selected_driver_name",driverName);
+        out.putBoolean("tiva.driver_busy",driverBusy);
         out.putString("tiva.contact",contact);
         out.putBoolean("tiva.opened",opened);
         save(out,"tiva.accepted_contact",acceptedContact);
@@ -236,7 +245,10 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             showCart(contact.isEmpty() && !loading);
             if (cartStores().size() > 1 && contact.isEmpty()) {
                 bubble("Food Multi memakai alamat tersimpan di TransFood. Setiap toko punya ongkir serta pengantaran sendiri, dan driver ditentukan oleh TransFood.",false);
-                if (!loading) addPrimary("Checkout semua toko",this::openMultiCheckout);
+                if (!loading) {
+                    if (cartStores().size()<=4) addAction("Lihat saran urutan jemput",this::previewFoodPlan);
+                    addPrimary("Pisah pengantaran",this::confirmSplitDelivery);
+                }
                 addAction("Lanjut pilih menu",this::editCart);
                 return;
             }
@@ -288,7 +300,10 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             }
             if (acceptedContact!=null) addPrimary("Buka chat driver",()->TransSendContactClient.openChat(this,acceptedContact));
             else if (!contact.isEmpty() && !terminal()) addAction("Batalkan permintaan",this::cancel);
-            if (terminal()) addAction("Pilih driver lain",this::chooseAnotherDriver);
+            if (terminal()) {
+                if (!"cancelled".equals(contactState)) addPrimary("Sarankan driver terdekat",this::recommendDrivers);
+                addAction("Lihat semua driver",this::chooseAnotherDriver);
+            }
         }
         scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
@@ -651,6 +666,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         addMoney(card,"Subtotal menu",foodQuote.optLong("food_total"),false);
         addMoney(card,"Ongkir",foodQuote.optLong("delivery_fee"),false);
         addMoney(card,"Total estimasi",foodQuote.optLong("total"),true);
+        String eta=FoodTripEstimate.checkoutLabel(foodQuote);
+        if (!eta.isEmpty()) card.addView(label(eta,12,"#164F40",false));
     }
 
     private void addMoney(LinearLayout card,String title,long amount,boolean bold) {
@@ -829,6 +846,88 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         return stores;
     }
 
+    private void previewFoodPlan() {
+        if (loading || cartStores().size()<2 || cartStores().size()>4) return;
+        if (delivery==null) { pick(DELIVERY); return; }
+        JSONArray ids=new JSONArray(cartStores());
+        perform(()->TransivaHttpRepository.postJson(this,ApiConfig.server("tiva_simpel_food_plan.php"),
+                new JSONObject().put("driver_id",driver).put("restaurant_ids",ids)
+                        .put("origin",new JSONObject().put("lat",lat).put("lng",lng).put("address","Lokasi pencarian"))
+                        .put("delivery",delivery),15000), response->{
+            JSONArray stops=response.optJSONArray("stops");
+            StringBuilder text=new StringBuilder();
+            for (int i=0;stops!=null && i<stops.length();i++) {
+                JSONObject point=stops.optJSONObject(i);
+                if (point!=null) text.append(i+1).append(". ").append(point.optString("name")).append('\n');
+            }
+            text.append("Tujuan akhir: ").append(delivery.optString("address")).append("\n\n")
+                    .append("driver_position".equals(response.optString("starting_point"))
+                            ?"Urutan dari posisi driver pilihan. ":"Urutan dari titik pencarian. ")
+                    .append(FoodTripEstimate.checkoutLabel(response));
+            JSONArray unavailable=response.optJSONArray("unavailable_ids");
+            if (unavailable!=null && unavailable.length()>0) text.append("\nSebagian toko sedang tidak tersedia.");
+            new TransivaAlertDialogBuilder(this).setTitle("Referensi rute satu perjalanan")
+                    .setMessage(text).setPositiveButton("Tutup",null).show();
+        },true);
+    }
+
+    private void confirmSplitDelivery() {
+        new TransivaAlertDialogBuilder(this).setTitle("Pisah pengantaran")
+                .setMessage("Setiap toko akan memiliki ongkir, estimasi waktu, dan driver sendiri. Driver awal tidak otomatis ditugaskan. Periksa semua estimasi di checkout.")
+                .setNegativeButton("Kembali",null)
+                .setPositiveButton("Lihat checkout",(dialog,which)->openMultiCheckout()).show();
+    }
+
+    private void recommendDrivers() {
+        if (!terminal() || checkingDrivers || loading) return;
+        checkingDrivers=true;
+        JSONObject firstPickup=pickup!=null?pickup:restaurant==null?null:restaurant.optJSONObject("pickup");
+        double originLat=firstPickup==null?lat:firstPickup.optDouble("lat",lat);
+        double originLng=firstPickup==null?lng:firstPickup.optDouble("lng",lng);
+        int excluded=driver;
+        String previousContactState=contactState;
+        perform(() -> TransivaHttpRepository.postJson(this,ApiConfig.server("customer_transsend_couriers.php"),
+                new JSONObject().put("service","trans_simpel").put("idle_only",true)
+                        .put("exclude_driver_id",excluded).put("lat",originLat).put("lng",originLng),8000),
+                response -> {
+                    checkingDrivers=false;
+                    if (!terminal() || !previousContactState.equals(contactState)) return;
+                    JSONArray candidates=response.optJSONArray("couriers");
+                    ArrayList<JSONObject> rows=new ArrayList<>();
+                    ArrayList<String> names=new ArrayList<>();
+                    for (int i=0;candidates!=null && i<candidates.length();i++) {
+                        JSONObject row=candidates.optJSONObject(i);
+                        if (row==null || !"idle".equals(row.optString("driver_state")) || row.optInt("id")<=0) continue;
+                        int km=row.optInt("distance_band_km",-1);
+                        rows.add(row);
+                        names.add(row.optString("name")+(km<0?"":km==0?" · < 1 km":" · "+km+"–"+(km+1)+" km"));
+                    }
+                    if (rows.isEmpty()) {
+                        toast("Belum ada driver kosong di dekat titik jemput.");
+                        return;
+                    }
+                    new TransivaAlertDialogBuilder(this).setTitle("Driver tersedia dekat titik jemput")
+                            .setItems(names.toArray(new String[0]),(dialog,index)->switchRecommendedDriver(rows.get(index)))
+                            .setNegativeButton("Tutup",null).show();
+                },true);
+    }
+
+    private void switchRecommendedDriver(JSONObject next) {
+        if (!terminal() || loading) return;
+        driver=next.optInt("id");
+        driverName=next.optString("name");
+        driverBusy=false;
+        contact="";
+        contactState="";
+        acceptedContact=null;
+        opened=false;
+        key=UUID.randomUUID().toString();
+        status="";
+        problem="";
+        driverIdentity.setText("Trans Simpel · "+driverName);
+        render();
+    }
+
     private void openMultiCheckout() {
         if (!contact.isEmpty() || loading || cartStores().size()<2) return;
         if (!DeliveryAddressGate.valid(this)) {
@@ -907,7 +1006,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 if (delivery!=null && !delivery.toString().equals(point.toString())) key=UUID.randomUUID().toString();
                 delivery=point;
                 routeQuote=null;
-                showTyping("food".equals(kind)?this::quoteFood:requiresRouteReview()?this::quoteRoute:this::submit);
+                showTyping("food".equals(kind)?(cartStores().size()==1?this::quoteFood:this::previewFoodPlan):requiresRouteReview()?this::quoteRoute:this::submit);
             }
         } catch (org.json.JSONException error) {
             problem="Titik belum tersimpan. Coba pilih lagi.";
@@ -973,7 +1072,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             return;
         }
         if ("food".equals(kind) && cartStores().size()!=1) {
-            if (cartStores().size()>1) openMultiCheckout();
+            if (cartStores().size()>1) confirmSplitDelivery();
             return;
         }
         if ("food".equals(kind) && (foodQuote==null || android.os.SystemClock.elapsedRealtime()-quotedAt>120000L)) {
@@ -1071,6 +1170,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void completed(Response done,JSONObject result,String error,boolean redraw) {
         if (isFinishing() || isDestroyed()) return;
         loading=false;
+        checkingDrivers=false;
         String before=contactState;
         if (result!=null) done.show(result);
         if (!error.isEmpty() && redraw) {problem=error;if (contact.isEmpty()) status="";}

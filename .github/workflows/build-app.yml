@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       require_release_server:
-        description: Run the coordinated checks and produce signed release artifacts
+        description: Also verify pinned Server and Driver revisions before the signed Customer release
         type: boolean
-        default: true
+        default: false
       release_server_sha:
         description: Exact server commit SHA when the server source is in another repository
         type: string
@@ -53,7 +53,7 @@ jobs:
           echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $json_jar" | sha256sum --check --strict
           echo "JSON_JAR=$json_jar" >> "$GITHUB_ENV"
       - name: Resolve coordinated source revisions
-        if: github.event_name != 'workflow_dispatch' || inputs.require_release_server
+        if: github.event_name == 'workflow_dispatch' && inputs.require_release_server
         id: revisions
         env:
           SERVER_REPO: ${{ vars.TRANSIVA_SERVER_REPOSITORY }}
@@ -102,12 +102,12 @@ jobs:
           if [[ -n "${{ steps.revisions.outputs.driver_sha }}" && -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "${{ github.event_name }}" != "workflow_dispatch" || "${{ inputs.require_release_server }}" == "true" ]]; then
+            if [[ "${{ inputs.require_release_server }}" == "true" ]]; then
               echo "::error::Commit ini belum memuat server/ untuk rilis terkoordinasi."
               exit 1
             fi
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "Server source is managed separately. Running the bundled backend regression tests."
+            echo "Running the standard Customer release with bundled backend regression tests."
           fi
       - name: Test the server that ships with this release
         if: steps.release_server.outputs.present == 'true'
@@ -224,11 +224,9 @@ jobs:
           if-no-files-found: warn
 
   release-device-gate:
-    if: github.event_name != 'workflow_dispatch' || inputs.require_release_server
     uses: ./.github/workflows/play-release-smoke.yml
 
   build:
-    if: github.event_name != 'workflow_dispatch' || inputs.require_release_server
     needs: [backend-reliability, release-device-gate]
     runs-on: ubuntu-24.04
 

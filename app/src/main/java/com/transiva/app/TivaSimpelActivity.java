@@ -5,10 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Editable;
 import android.text.InputFilter;
-import android.text.InputType;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -33,6 +30,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private final JSONArray options=new JSONArray();
     private LinearLayout messages, actions;
     private ScrollView scroll;
+    private Button cartDock;
+    private LinearLayout cartDialogItems;
     private boolean driverBusy;
     private String kind="", detail="", contact="", key=UUID.randomUUID().toString();
     private String status="", problem="", menuSearch="";
@@ -115,6 +114,11 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         body.addView(actions);
         scroll.addView(body);
         page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        cartDock=button("Keranjang",this::openCart);
+        cartDock.setMinHeight(dp(48));
+        LinearLayout.LayoutParams dockParams=new LinearLayout.LayoutParams(-1,-2);
+        dockParams.setMargins(dp(14),dp(4),dp(14),dp(8));
+        page.addView(cartDock,dockParams);
         setContentView(page);
         CustomerAppSettings.apply(this);
     }
@@ -196,6 +200,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void render() {
         messages.removeAllViews();
         actions.removeAllViews();
+        updateCartDock();
         bubble("Hai! Mau kubantu pesan apa?",false);
         if (kind.isEmpty()) {
             TextView info=label("Setelah alamat dipilih, percakapan ini ikut dikirim ke driver.",14,"#194979",false);
@@ -307,14 +312,6 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             addMenuSearch();
             if (!menuSearch.isEmpty()) addAction("Hapus pencarian",()->{menuSearch="";loadFood(0,0);});
         }
-        if (foodCart.length()>0) {
-            showCart(true);
-            addPrimary(delivery==null?"Lanjut ke alamat":"Tinjau pesanan",()->showTyping(()->{
-                reviewFood=true;
-                if (delivery==null) render(); else quoteFood();
-            }));
-        }
-        if (!problem.isEmpty()) bubble(problem,false);
         boolean searching=restaurant==null && !menuSearch.isEmpty();
         if (options.length()==0 && problem.isEmpty()) bubble(searching
                 ? "Belum ada menu yang cocok pada halaman ini."
@@ -437,8 +434,51 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void showCart(boolean editable) {
-        LinearLayout card=detailCard(editable?actions:messages,editable?"Keranjang · "+restaurant.optString("name"):
-                "Ringkasan · "+restaurant.optString("name"),"#FFFFFF");
+        LinearLayout card=detailCard(messages,"Ringkasan · "+restaurant.optString("name"),"#FFFFFF");
+        renderCartRows(card, editable);
+    }
+
+    private void updateCartDock() {
+        if (cartDock == null) return;
+        cartDock.setVisibility("food".equals(kind) && !reviewFood && contact.isEmpty()
+                && restaurant != null ? View.VISIBLE : View.GONE);
+        int portions=0;
+        long subtotal=0;
+        boolean priced=true;
+        for (int i=0;i<foodCart.length();i++) {
+            JSONObject line=foodCart.optJSONObject(i);
+            if (line==null) continue;
+            portions+=line.optInt("qty");
+            subtotal+=line.optInt("qty")*line.optLong("menu_unit_price");
+            priced&=line.has("menu_unit_price");
+        }
+        String price=priced && portions>0?" · "+TivaFoodMenuDialog.money(subtotal):"";
+        cartDock.setText(portions==0?"Keranjang kosong":"Keranjang · "+portions+" porsi"+price);
+        cartDock.setEnabled(portions>0 && !loading);
+    }
+
+    private void openCart() {
+        if (loading || foodCart.length()==0) return;
+        ScrollView list=new ScrollView(this);
+        LinearLayout items=new LinearLayout(this);
+        items.setOrientation(LinearLayout.VERTICAL);
+        items.setPadding(dp(16),dp(6),dp(16),dp(10));
+        list.addView(items);
+        cartDialogItems=items;
+        renderCartRows(items,true);
+        AlertDialog dialog=new TransivaAlertDialogBuilder(this).setTitle("Keranjang")
+                .setView(list).setNegativeButton("Pilih menu",null)
+                .setPositiveButton("Lanjut",(d,w)->{
+                    if (loading || foodCart.length()==0) return;
+                    reviewFood=true;
+                    if (delivery==null) render(); else quoteFood();
+                }).create();
+        dialog.setOnDismissListener(d->cartDialogItems=null);
+        dialog.show();
+    }
+
+    private void renderCartRows(LinearLayout card, boolean editable) {
+        if (foodCart.length()==0) card.addView(label("Belum ada menu.",14,"#173A60",false));
         for (int i=0;i<foodCart.length();i++) {
             JSONObject line=foodCart.optJSONObject(i);
             if (line==null) continue;
@@ -446,7 +486,10 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             LinearLayout row=new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0,dp(4),0,dp(3));
-            row.addView(label(cartLabel(line),14,"#173A60",true),new LinearLayout.LayoutParams(0,-2,1));
+            String copy=cartLabel(line);
+            if (line.has("menu_unit_price")) copy+="\n"+TivaFoodMenuDialog.money(
+                    line.optLong("menu_unit_price")*line.optInt("qty"));
+            row.addView(label(copy,14,"#173A60",true),new LinearLayout.LayoutParams(0,-2,1));
             if (editable) {
                 Button minus=button("−",()->changeQuantity(position,-1));
                 minus.setContentDescription((line.optInt("qty")==1?"Hapus ":"Kurangi ")+line.optString("name"));
@@ -491,7 +534,11 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         foodQuote=null;
         routeQuote=null;
         key=UUID.randomUUID().toString();
-        render();
+        if (cartDialogItems!=null) {
+            cartDialogItems.removeAllViews();
+            renderCartRows(cartDialogItems,true);
+        }
+        updateCartDock();
     }
 
     private String cartLabel(JSONObject line) {
@@ -712,183 +759,36 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void startMenu(JSONObject item) {
-        if (foodCart.length()>=MAX_CART_LINES) {
-            toast("Keranjang maksimal 10 pilihan menu. Hapus salah satu untuk menambah lagi.");
+        int linesLeft=MAX_CART_LINES-foodCart.length();
+        if (linesLeft<1) {
+            toast("Keranjang maksimal 10 pilihan menu.");
             return;
         }
-        java.util.ArrayList<JSONObject> groups=new java.util.ArrayList<>();
-        JSONArray raw=item.optJSONArray("options");
-        if (raw!=null) for (int i=0;i<raw.length();i++) {
-            JSONObject group=raw.optJSONObject(i);
-            if (group!=null) groups.add(group);
-        }
-        java.util.Collections.sort(groups, (first, second) -> Boolean.compare(
-                !"bundle_topping".equals(first.optString("type")),
-                !"bundle_topping".equals(second.optString("type"))));
-        chooseOptions(item,groups,0,new JSONArray(),false);
-    }
-
-    private void chooseOptions(JSONObject item,java.util.List<JSONObject> groups,int position,
-                               JSONArray selected,boolean bundleChosen) {
-        if (position>=groups.size()) {
-            pickQuantity(item,selected);
-            return;
-        }
-        JSONObject group=groups.get(position);
-        String type=group.optString("type");
-        boolean bundle="bundle_topping".equals(type);
-        boolean single=bundle || "variant".equals(type);
-        boolean required=bundle && item.optBoolean("requires_topping");
-        java.util.ArrayList<String> names=new java.util.ArrayList<>();
-        JSONArray entries=group.optJSONArray("items");
-        if (entries!=null) for (int i=0;i<entries.length();i++) {
-            JSONObject option=entries.optJSONObject(i);
-            if (option==null || (bundleChosen && option.optInt("price")>0)) continue;
-            String name=option.optString("name");
-            if (!name.isEmpty()) names.add(name);
-        }
-        if (names.isEmpty()) {
-            if (required) toast("Topping sedang habis.");
-            else chooseOptions(item,groups,position+1,selected,bundleChosen);
-            return;
-        }
-        TransivaAlertDialogBuilder dialog=new TransivaAlertDialogBuilder(this);
-        dialog.setTitle(group.optString("label",bundle?"Pilih topping":"Pilih tambahan"))
-                .setNegativeButton("Batal",null);
-        if (single) {
-            if (!required) names.add(0,"Lewati");
-            dialog.setItems(names.toArray(new String[0]),(d,index)->{
-                boolean chosen=required || index>0;
-                if (chosen) addOption(selected,type,names.get(index));
-                chooseOptions(item,groups,position+1,selected,bundleChosen || (bundle && chosen));
-            });
-        } else {
-            boolean[] checked=new boolean[names.size()];
-            dialog.setMultiChoiceItems(names.toArray(new String[0]),checked,(d,index,value)->checked[index]=value);
-            dialog.setPositiveButton("Lanjut",(d,w)->{
-                for (int i=0;i<checked.length;i++) if (checked[i]) addOption(selected,type,names.get(i));
-                chooseOptions(item,groups,position+1,selected,bundleChosen);
-            });
-        }
-        dialog.show();
-    }
-
-    private static void addOption(JSONArray selected,String type,String name) {
-        try { selected.put(new JSONObject().put("type",type).put("name",name)); }
-        catch (org.json.JSONException error) { throw new IllegalStateException(error); }
-    }
-
-    private void pickQuantity(JSONObject item,JSONArray selected) {
-        int remaining=item.isNull("stock")?Integer.MAX_VALUE:item.optInt("stock",0);
-        for (int i=0;!item.isNull("stock") && i<foodCart.length();i++) {
+        long remaining=item.optLong("stock", Integer.MAX_VALUE);
+        for (int i=0;i<foodCart.length();i++) {
             JSONObject line=foodCart.optJSONObject(i);
             if (line!=null && line.optInt("id")==item.optInt("id")) remaining-=line.optInt("qty");
         }
-        int limit=Math.min(20,remaining);
-        if (limit<1) {
+        if (remaining<1) {
             toast("Stok menu ini sudah masuk keranjang semua.");
             return;
         }
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setGravity(Gravity.CENTER_HORIZONTAL);
-        panel.setPadding(dp(14), dp(4), dp(14), dp(6));
-        panel.setFocusableInTouchMode(true);
-
-        LinearLayout stepper = new LinearLayout(this);
-        stepper.setGravity(Gravity.CENTER);
-        panel.addView(stepper, new LinearLayout.LayoutParams(-1, -2));
-
-        EditText quantity = new EditText(this);
-        quantity.setInputType(InputType.TYPE_CLASS_NUMBER);
-        quantity.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
-        quantity.setText("1");
-        quantity.setSelectAllOnFocus(true);
-        quantity.setSingleLine();
-        quantity.setTextSize(24);
-        quantity.setTextColor(0xFF252A34);
-        quantity.setGravity(Gravity.CENTER);
-        quantity.setPadding(dp(6), dp(6), dp(6), dp(6));
-        quantity.setContentDescription("Jumlah porsi");
-        quantity.setBackground(CustomerUiPrimitives.roundStroke(this, "#EDF5FF", "#B9D3EF", dp(12), 1));
-
-        Button minus = button("−", () -> quantity.setText(String.valueOf(
-                Math.max(1, Math.min(limit, portionValue(quantity) - 1)))));
-        minus.setContentDescription("Kurangi porsi");
-        Button plus = button("+", () -> quantity.setText(String.valueOf(
-                Math.min(limit, portionValue(quantity) + 1))));
-        plus.setContentDescription("Tambah porsi");
-        minus.setTextSize(20);
-        plus.setTextSize(20);
-        stepper.addView(minus, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(dp(76), -2);
-        valueParams.setMargins(dp(8), 0, dp(8), 0);
-        quantity.setMinHeight(dp(54));
-        stepper.addView(quantity, valueParams);
-        stepper.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
-
-        TextView hint = label("Maksimal " + limit + " porsi", 13, "#52647C", false);
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(0, dp(6), 0, 0);
-        panel.addView(hint);
-        Runnable updateControls = () -> {
-            int count = portionValue(quantity);
-            minus.setEnabled(count > 1);
-            plus.setEnabled(count < limit);
-            minus.setAlpha(minus.isEnabled() ? 1f : .45f);
-            plus.setAlpha(plus.isEnabled() ? 1f : .45f);
-        };
-        quantity.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
-                updateControls.run();
-            }
-            @Override public void afterTextChanged(Editable text) {}
-        });
-        updateControls.run();
-
-        AlertDialog dialog = new TransivaAlertDialogBuilder(this)
-                .setTitle("Jumlah porsi · " + item.optString("name"))
-                .setView(panel).setNegativeButton("Batal", null)
-                .setPositiveButton("Tambah ke keranjang", null).create();
-        dialog.setOnShowListener(ignored -> {
-            panel.requestFocus();
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                int count = portionValue(quantity);
-                if (count < 1 || count > limit) {
-                    quantity.requestFocus();
-                    quantity.setError("Isi 1 sampai " + limit + " porsi");
-                    return;
-                }
-                dialog.dismiss();
-                addCartLine(item, selected, count);
-            });
-        });
-        dialog.show();
+        new TivaFoodMenuDialog(this,item,linesLeft,remaining,this::addCartLines).show();
     }
 
-    private static int portionValue(EditText field) {
-        try {
-            return Integer.parseInt(field.getText().toString());
-        } catch (NumberFormatException ignored) {
-            return 0;
-        }
-    }
-
-    private void addCartLine(JSONObject item,JSONArray selected,int quantity) {
-        try {
-            JSONObject line=new JSONObject().put("id",item.optInt("id")).put("name",item.optString("name"))
-                    .put("qty",quantity).put("selected_options",selected);
-            if (!item.isNull("stock")) line.put("stock",item.optInt("stock"));
-            foodCart.put(line.put("label",cartLabel(line)));
-        } catch (org.json.JSONException error) {
-            throw new IllegalStateException(error);
+    private void addCartLines(JSONArray lines) {
+        for (int i=0;i<lines.length();i++) {
+            JSONObject line=lines.optJSONObject(i);
+            if (line==null) continue;
+            try { foodCart.put(line.put("label",cartLabel(line))); }
+            catch (org.json.JSONException error) { throw new IllegalStateException(error); }
         }
         foodQuote=null;
         routeQuote=null;
         key=UUID.randomUUID().toString();
         problem="";
-        showTyping(this::render);
+        // Keep the customer on the current menu as the dock updates.
+        updateCartDock();
     }
 
     private void toast(String text) {

@@ -174,7 +174,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         updateModeUI();
     }
 
-    private String shopTariffLabel(){if(shoppingStopRule==null)return "Ongkir dan singgah mengikuti tarif admin. Harga barang dikonfirmasi dengan driver lewat chat.";return "Singgah Rp"+formatMoney(shoppingStopRule.optInt("stop_fee"))+"/titik · tunggu gratis "+(shoppingStopRule.optInt("free_seconds")/60)+" menit, lalu Rp"+formatMoney(shoppingStopRule.optInt("rate_per_minute"))+"/menit dimulai. Harga barang di luar ongkir.";}
+    private String shopTariffLabel(){if(shoppingStopRule==null)return "Ongkir dan singgah mengikuti tarif admin. Harga barang dikonfirmasi dengan driver lewat chat.";return "Singgah Rp"+formatMoney(shoppingStopRule.optInt("stop_fee"))+"/titik · tunggu gratis "+CustomerStopPricing.freeTime(shoppingStopRule)+", lalu Rp"+formatMoney(shoppingStopRule.optInt("rate_per_minute"))+"/menit dimulai. Harga barang di luar ongkir.";}
     private void addShoppingStop(){
         if (ordering || !mapReady || catalogPickup || shoppingStops.length() >= allowedShoppingStops) return;
         com.google.android.gms.maps.model.LatLng point = mapView.getCenter();
@@ -276,7 +276,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         String claimedVoucher=savedInstanceState==null?getIntent().getStringExtra("royalty_voucher_code"):savedInstanceState.getString("shop_voucher","");
         if(claimedVoucher!=null&&voucherInput!=null){voucherInput.setText(claimedVoucher);voucherChoiceBtn.setText(claimedVoucher.trim().isEmpty()?"🏷 Voucher":"🏷 Voucher dipilih");}
         renderShoppingPlan();
-        featureRuntime.execute(()->{try{JSONObject r=postJson(BASE_URL+"server/ride_stop_config.php",new JSONObject().put("service_type","Transbike"));JSONObject rule=r.optJSONObject("stop_pricing");if(r.optBoolean("success")&&rule!=null)featureRuntime.post(mainHandler,()->{shoppingStopRule=rule;allowedShoppingStops=Math.max(0,Math.min(2,rule.optInt("max_stops",2)));renderShoppingPlan();});}catch(Exception ignored){}},()->{});
+        featureRuntime.execute(()->{try{JSONObject r=postJson(BASE_URL+"server/ride_stop_config.php",new JSONObject().put("service_type","Transbike"));JSONObject rule=r.optJSONObject("stop_pricing");if(r.optBoolean("success")&&rule!=null)featureRuntime.post(mainHandler,()->{shoppingStopRule=rule;allowedShoppingStops=CustomerStopPricing.maxStops(rule);renderShoppingPlan();});}catch(Exception ignored){}},()->{});
         if (savedInstanceState != null && savedInstanceState.getBoolean("shop_delivery_override")) {
             deliveryOverride = true;
             deliveryLat = savedInstanceState.getDouble("shop_delivery_lat");
@@ -1451,7 +1451,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                         return;
                     }
 
-                    JSONObject currentStopRule=res.optJSONObject("stop_pricing");if(currentStopRule!=null){shoppingStopRule=currentStopRule;allowedShoppingStops=Math.max(0,Math.min(2,currentStopRule.optInt("max_stops",2)));if(shoppingTariffText!=null)shoppingTariffText.setText(shopTariffLabel());updateShoppingStopButton();}
+                    JSONObject currentStopRule=res.optJSONObject("stop_pricing");if(currentStopRule!=null){shoppingStopRule=currentStopRule;allowedShoppingStops=CustomerStopPricing.maxStops(currentStopRule);if(shoppingTariffText!=null)shoppingTariffText.setText(shopTariffLabel());updateShoppingStopButton();}
                     int original = jsonInt(
                             res,
                             "original_price",

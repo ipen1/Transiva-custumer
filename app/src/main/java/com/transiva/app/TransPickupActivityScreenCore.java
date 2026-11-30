@@ -315,10 +315,10 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                         new JSONObject().put("service_type","Transbike"),10000);
                 JSONObject config=response.optJSONObject("stop_pricing");
                 if (config==null) config=response.optJSONObject("data");
-                int limit=(config==null?response:config).optInt("max_stops",2);
+                int limit=CustomerStopPricing.maxStops(config==null?response:config);
                 runOnUiThread(()->{
                     if (pickupScreenClosed) return;
-                    maxStops=Math.max(0,Math.min(2,limit));
+                    maxStops=limit;
                     updateStopButton();
                 });
             } catch (Exception ignored) { }

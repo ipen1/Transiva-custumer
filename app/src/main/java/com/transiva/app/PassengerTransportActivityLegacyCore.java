@@ -72,7 +72,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     private JSONObject stopPricing;
     private TextView stopPricingText;
-    private int maxStopCount() { return stopPricing==null?2:Math.max(0,Math.min(2,stopPricing.optInt("max_stops",2))); }
+    private int maxStopCount() { return CustomerStopPricing.maxStops(stopPricing); }
     private void applyStopPricing(JSONObject rule) {
         if(rule==null)return;
         stopPricing=rule;
@@ -85,15 +85,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
     private JSONObject finalFareQuote;
     private String freeStopTime() {
-        int seconds=stopPricing.optInt("free_seconds");
-        return seconds%60==0?(seconds/60)+" menit":(seconds/60)+" menit "+(seconds%60)+" detik";
+        return CustomerStopPricing.freeTime(stopPricing);
     }
     private void updateStopSummary() {
         if(stopPricingText==null)return;
         int count=ecosystemFeatures.waypoints.length();
         stopPricingText.setVisibility(count>0 && stopPricing!=null?View.VISIBLE:View.GONE);
         if(count>0 && stopPricing!=null){
-            int fee=finalFareQuote==null?(stopPricing==null?0:stopPricing.optInt("stop_fee")*count):finalFareQuote.optInt("stop_fee");
+            int fee=CustomerStopPricing.stopFee(stopPricing, finalFareQuote, count);
             stopPricingText.setText(count+" singgah"+(fee>0?" · Rp"+formatMoney(fee):"")+"\nTunggu gratis "+freeStopTime()+(stopPricing==null?"":" · lalu Rp"+formatMoney(stopPricing.optInt("rate_per_minute"))+"/menit"));
         }
     }

@@ -1142,7 +1142,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             View placeholder=new View(this);IncrementalLinearRenderer.mark(placeholder,key,fingerprint);addWithMargin(placeholder,0,0,0,dp(12));return;
         }
         JSONArray options = m.optJSONArray("options");
-        JSONArray toppings = bundleToppings(options);
+        JSONArray toppings = FoodToppingSelection.bundleToppings(options);
         boolean required = FoodToppingSelection.required(m);
         boolean active = m.optInt("is_active", 1) == 1 && (!required || toppings != null);
         boolean trackStock = m.optInt("track_stock", 0) == 1;
@@ -1440,16 +1440,6 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                 .show();
     }
 
-    private JSONArray bundleToppings(JSONArray groups) {
-        if (groups == null) return null;
-        for (int i=0;i<groups.length();i++) {
-            JSONObject group=groups.optJSONObject(i);
-            JSONArray items=group==null?null:group.optJSONArray("items");
-            if (group!=null && "bundle_topping".equals(group.optString("type")) && items!=null && items.length()>0) return items;
-        }
-        return null;
-    }
-
     private void syncToppingCards() {
         if (currentScreen!=1) return;
         if (root!=null) syncToppingCards(root);
@@ -1533,7 +1523,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                 photoUrl=firstNonEmpty(latest.image,photoUrl);
                 shownPrice=latest.price;
                 JSONObject option=latest.selectedOptions.optJSONObject(0);
-                if (option!=null && "bundle_topping".equals(option.optString("type"))) {
+                if (option!=null && FoodToppingSelection.isBundle(option.optString("type"))) {
                     for (int i=0;i<options.length();i++) {
                         JSONObject candidate=options.optJSONObject(i);
                         if (candidate==null || !option.optString("name").equals(candidate.optString("name"))) continue;
@@ -1588,7 +1578,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             JSONArray groups=menu.optJSONArray("options");
             if (groups!=null) for (int i=0;i<groups.length();i++) {
                 JSONObject group=groups.optJSONObject(i);
-                if (group!=null && !"bundle_topping".equals(group.optString("type"))) legacy.put(group);
+                if (group!=null && !FoodToppingSelection.isBundle(group.optString("type"))) legacy.put(group);
             }
             if (!required && hasSelectableOptions(legacy)) {
                 Button other=choiceButton("Varian dan tambahan lain",false);

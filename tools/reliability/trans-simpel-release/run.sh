@@ -30,6 +30,8 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test < web/migrations/trans_simpel_ride.sql
 "${client[@]}" courier_test < web/migrations/tiva_simpel_handoff.sql
 "${client[@]}" courier_test < web/migrations/upgrade_order_location_corrections.sql
+"${client[@]}" courier_test < web/migrations/upgrade_ride_stop_pricing_20261129.sql
+"${client[@]}" courier_test < web/migrations/upgrade_driver_order_timeline.sql
 "$TRANSIVA_TEST_PHP" routecache.php
 
 "$TRANSIVA_TEST_PHP" -d "sys_temp_dir=$workspace/tmp" -d "auto_prepend_file=$workspace/media-mime.php" \

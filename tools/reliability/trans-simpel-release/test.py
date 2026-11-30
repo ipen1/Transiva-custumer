@@ -171,6 +171,19 @@ http,ready=request('updateMerchantOrder.php',{'id':nid,'restaurant_id':111,'stat
 assert http==200 and ready.get('success'),(http,ready)
 http,started=request('driverStartDelivery.php',{'id':nid},actor='driver')
 assert http==200 and started.get('success'),(http,started)
+# The driver who received the dispatch can replay the same diagnostic receipt safely.
+import hashlib
+import time
+offer_token=db(f"SELECT action_token FROM driver_dispatch_offers WHERE source_table='orders' AND order_id={nid} AND driver_username='anna_private' ORDER BY id DESC LIMIT 1")
+assert offer_token
+receipt={'source':'orders','order_id':str(nid),'event':'offer_shown',
+    'key':hashlib.sha256(offer_token.encode()).hexdigest(),'client_at_ms':int(time.time()*1000),
+    'device_context':'wifi.open.front','remaining_ms':5000}
+assert request('driver_order_timeline_receipt.php',receipt,actor='other-driver')[0]==404
+assert request('driver_order_timeline_receipt.php',receipt,actor='driver')[0]==200
+assert request('driver_order_timeline_receipt.php',receipt,actor='driver')[0]==200
+assert db(f"SELECT COUNT(*) FROM driver_order_timeline_receipts WHERE order_id={nid}")=='1'
+print('PASS order diagnostics are isolated by driver and record one receipt per event')
 print('PASS real driver dispatch, merchant visibility gate, one-tap acceptance, pickup/merchant status isolation')
 db("UPDATE orders SET status='finished' WHERE id="+str(nid)+"; UPDATE driver_profiles SET is_busy=0 WHERE user_id=2")
 for number,kind,service in [(1,'ride','Transbike'),(2,'shop','TransShop')]:
@@ -198,7 +211,8 @@ for number,kind,service in [(1,'ride','Transbike'),(2,'shop','TransShop')]:
         v=initial['revision']
         pa={'lat':-.904,'lng':119.903,'address':'Jemput baru'}
         pb={'lat':-.923,'lng':119.923,'address':'Antar baru'}
-        assert route(gid,'set',point='pickup',revision=v,previous=initial['pickup'],location=pa)[0]==200
+        assert route(gid,'set',point='pickup',revision=v,previous=initial['pickup'],location=pa)[0]==403
+        assert route(gid,'set',actor='driver',point='pickup',revision=v,previous=initial['pickup'],location=pa)[0]==200
         assert route(gid,'set',actor='driver',point='delivery',revision=v,previous=initial['delivery'],location=pb)[0]==200
         assert route(gid,'set',actor='driver',point='pickup',revision=v,previous=initial['pickup'],location=a)[0]==409
         _,r=route(gid,'get')
@@ -364,7 +378,9 @@ assert db("SELECT state FROM order_location_corrections WHERE point_kind='pickup
 code,replay=request('driver_propose_location.php',proposal,actor='driver')
 assert code==200 and replay['idempotent'],(code,replay)
 assert db("SELECT COUNT(*) FROM order_location_corrections WHERE point_kind='pickup'")=='1'
-assert request('driver_propose_location.php',{**proposal,'point':'delivery'},actor='driver')[0]==409
+code, early_delivery=request('driver_propose_location.php',
+    {**proposal,'point':'delivery','latitude':-.92,'longitude':119.92,'address':'Tujuan awal dibetulkan'},actor='driver')
+assert code==200 and early_delivery['applied'], (code,early_delivery)
 action_body=dict(order_id=test_order,source=source)
 pk=int(db("SELECT id FROM pickup_orders WHERE order_id='PU-LOCATION-TEST'"))
 def progress(new_status,lat,lng):

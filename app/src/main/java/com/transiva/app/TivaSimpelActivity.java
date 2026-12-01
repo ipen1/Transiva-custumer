@@ -246,11 +246,17 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 return;
             }
             showCart(contact.isEmpty() && !loading);
-            if (cartStores().size() > 1 && contact.isEmpty()) {
-                bubble("Pilih cara mengantar pesanan dari beberapa toko.",false);
+            int selectedStores = cartStores().size();
+            if (selectedStores > 1 && contact.isEmpty()) {
+                boolean groupAvailable = FoodDeliveryChoice.supportsGroup(selectedStores);
+                bubble(groupAvailable ? "Pilih cara mengantar pesanan dari beberapa toko."
+                        : FoodDeliveryChoice.STORE_LIMIT_HINT,false);
                 if (!loading) {
-                    if (cartStores().size()<=4) addPrimary("Bandingkan pengantaran",this::compareGroupFood);
-                    else addPrimary("Pisah pengantaran",this::confirmSplitDelivery);
+                    if (groupAvailable) {
+                        addPrimary(FoodDeliveryChoice.GROUP_LABEL,this::openGroupFood);
+                        addAction(FoodDeliveryChoice.SPLIT_LABEL,this::confirmSplitDelivery);
+                        addAction("Bandingkan pengantaran",this::compareGroupFood);
+                    } else addPrimary(FoodDeliveryChoice.SPLIT_LABEL,this::confirmSplitDelivery);
                     addAction("Lacak pesanan gabungan",()->startActivity(new Intent(this,FoodGroupActivity.class)));
                 }
                 addAction("Lanjut pilih menu",this::editCart);
@@ -964,7 +970,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void openGroupFood() {
-        if (loading || !contact.isEmpty() || cartStores().size()<2 || cartStores().size()>4) return;
+        if (loading || !contact.isEmpty() || !FoodDeliveryChoice.supportsGroup(cartStores().size())) return;
+        if (delivery==null) delivery=DeliveryAddressGate.point(this);
         if (delivery==null) {
             choosingGroupPoint=true;
             pick(DELIVERY);
@@ -994,8 +1001,12 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         reviewFood=false;
         foodQuote=null;
         render();
-        startActivity(new Intent(this,TransFoodActivity.class)
-                .putStringArrayListExtra(TransFoodActivityScreenCore.EXTRA_SIMPEL_LINES,lines));
+        Intent checkout=new Intent(this,TransFoodActivity.class)
+                .putStringArrayListExtra(TransFoodActivityScreenCore.EXTRA_SIMPEL_LINES,lines)
+                .putExtra(TransFoodActivityScreenCore.EXTRA_SIMPEL_DRIVER_ID,driver)
+                .putExtra(TransFoodActivityScreenCore.EXTRA_SIMPEL_DRIVER_NAME,driverName);
+        if (delivery!=null) checkout.putExtra(TransFoodActivityScreenCore.EXTRA_SIMPEL_DELIVERY,delivery.toString());
+        startActivity(checkout);
     }
 
     private void toast(String text) {
@@ -1128,16 +1139,20 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void submit() {
-        if (delivery==null || loading || !contact.isEmpty()) return;
+        if (loading || !contact.isEmpty()) return;
+        int stores = "food".equals(kind) ? cartStores().size() : 0;
+        if (stores > 1) {
+            if (FoodDeliveryChoice.supportsGroup(stores)) compareGroupFood();
+            else confirmSplitDelivery();
+            return;
+        }
+        if (delivery==null) return;
         if (driverBusy && ("food".equals(kind) || "send".equals(kind))) {
             problem="Pilih driver yang siap menerima untuk layanan ini.";
             render();
             return;
         }
-        if ("food".equals(kind) && cartStores().size()!=1) {
-            if (cartStores().size()>1) confirmSplitDelivery();
-            return;
-        }
+        if ("food".equals(kind) && stores!=1) return;
         if ("food".equals(kind) && (foodQuote==null || android.os.SystemClock.elapsedRealtime()-quotedAt>120000L)) {
             quoteFood();
             return;

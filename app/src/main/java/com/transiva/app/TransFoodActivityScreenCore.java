@@ -76,6 +76,9 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private static final int COMBINED_CHECKOUT = 5;
     private static final int COMBINED_RESULT = 6;
     static final String EXTRA_SIMPEL_LINES = "trans_simpel_food_lines";
+    static final String EXTRA_SIMPEL_DRIVER_ID = "trans_simpel_food_driver_id";
+    static final String EXTRA_SIMPEL_DRIVER_NAME = "trans_simpel_food_driver_name";
+    static final String EXTRA_SIMPEL_DELIVERY = "trans_simpel_food_delivery";
     private final java.util.Set<String> simpelCheckoutLines = new java.util.HashSet<>();
 
     private List<Cart> selectedCheckoutCarts() {
@@ -3510,14 +3513,19 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             addStatus("Keranjang masih kosong. Pilih makanan atau minuman dari toko favoritmu.");
             return;
         }
-        int selectedLines = 0, allLines = 0, selectedQuantity = 0;
+        int selectedLines = 0, allLines = 0, selectedQuantity = 0, selectedStores = 0;
         double total = 0;
         for (Cart draft : drafts) {
             Cart chosen = draft.selectedOnly();
             allLines += draft.items.size();
             selectedLines += chosen.items.size();
+            if (!chosen.items.isEmpty()) selectedStores++;
             selectedQuantity += chosen.quantity();
             total += chosen.subtotal();
+        }
+        if (drafts.size() > 1 && selectedStores < 2) {
+            addWithMargin(text("Centang menu dari minimal 2 toko untuk Satu driver.", 12, "#64748B", false),
+                    0, 0, 0, dp(6));
         }
         LinearLayout selectAll = compactCartCard();
         CheckBox all = cartCheck("Pilih semua menu", selectedLines, allLines);
@@ -3585,14 +3593,23 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             store.addView(actions);
             addWithMargin(store, 0, 0, 0, dp(7));
         }
+        boolean groupAvailable = FoodDeliveryChoice.supportsGroup(selectedStores);
+        if (groupAvailable) {
+            Button compare = checkoutChoice("Bandingkan pengantaran", false);
+            compare.setOnClickListener(view -> chooseDeliveryMode());
+            addWithMargin(compare, 0, 0, 0, dp(6));
+        }
         showCombinedBar("Subtotal · belum termasuk ongkir", total,
-                "Checkout (" + selectedQuantity + ")", selectedLines == 0 ? null : this::chooseDeliveryMode);
+                selectedStores == 0 ? "Checkout" : selectedStores == 1 ? "Checkout (" + selectedQuantity + ")"
+                        : FoodDeliveryChoice.SPLIT_LABEL,
+                selectedLines == 0 ? null : this::openCombinedCheckout, groupAvailable, selectedStores > 4);
         foodScroll.post(() -> { if (currentScreen == 4) foodScroll.scrollTo(0, scrollY); });
     }
 
-    private void showCombinedBar(String label, double amount, String action, Runnable run) {
+    private void showCombinedBar(String label, double amount, String action, Runnable run,
+                                 boolean groupAvailable, boolean groupLimitExceeded) {
         LinearLayout bar = compactCartCard();
-        boolean narrow = getResources().getConfiguration().screenWidthDp < 360
+        boolean narrow = groupAvailable || groupLimitExceeded || getResources().getConfiguration().screenWidthDp < 360
                 || getResources().getConfiguration().fontScale > 1.2f;
         bar.setOrientation(narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -3603,16 +3620,36 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         words.addView(text(rupiah(amount), 19, "#0B3A78", true));
         bar.addView(words, narrow ? new LinearLayout.LayoutParams(-1, -2)
                 : new LinearLayout.LayoutParams(0, -2, 1));
-        Button button = primaryButton(action);
-        button.setTextSize(13);
-        button.setPadding(dp(10), 0, dp(10), 0);
-        button.setEnabled(run != null);
-        button.setAlpha(run == null ? .55f : 1f);
-        if (run != null) button.setOnClickListener(v -> run.run());
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(narrow ? -1 : -2, dp(48));
-        if (narrow) actionParams.topMargin = dp(6);
-        else actionParams.leftMargin = dp(8);
-        bar.addView(button, actionParams);
+        if (groupLimitExceeded) words.addView(text(FoodDeliveryChoice.STORE_LIMIT_HINT, 12, "#64748B", false));
+        if (groupAvailable) {
+            LinearLayout options = new LinearLayout(this);
+            Button group = primaryButton(FoodDeliveryChoice.GROUP_LABEL);
+            group.setTextSize(14);
+            group.setOnClickListener(view -> openSelectedGroupCheckout());
+            Button split = checkoutChoice(FoodDeliveryChoice.SPLIT_LABEL, false);
+            split.setOnClickListener(view -> run.run());
+            boolean stacked = getResources().getConfiguration().screenWidthDp < 320
+                    || getResources().getConfiguration().fontScale > 1.2f;
+            if (stacked) {
+                options.setOrientation(LinearLayout.VERTICAL);
+                options.addView(group, new LinearLayout.LayoutParams(-1, -2));
+                options.addView(split, new LinearLayout.LayoutParams(-1, -2));
+            } else addCheckoutPair(options, group, split, 48);
+            LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(-1, -2);
+            optionParams.topMargin = dp(6);
+            bar.addView(options, optionParams);
+        } else {
+            Button button = primaryButton(action);
+            button.setTextSize(13);
+            button.setPadding(dp(10), 0, dp(10), 0);
+            button.setEnabled(run != null);
+            button.setAlpha(run == null ? .55f : 1f);
+            if (run != null) button.setOnClickListener(v -> run.run());
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(narrow ? -1 : -2, dp(48));
+            if (narrow) actionParams.topMargin = dp(6);
+            else actionParams.leftMargin = dp(8);
+            bar.addView(button, actionParams);
+        }
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         lp.setMargins(dp(12), 0, dp(12), dp(10));
         page.addView(bar, lp);
@@ -3625,20 +3662,24 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void chooseDeliveryMode() {
         List<Cart> carts = selectedCheckoutCarts();
-        if (carts.size() < 2) {
-            openCombinedCheckout();
-            return;
-        }
-        if (carts.size() > 4) {
-            openCombinedCheckout();
-            return;
-        }
+        if (!FoodDeliveryChoice.supportsGroup(carts.size())) return;
         try {
             JSONArray stores = groupStores(carts);
             FoodDeliveryChoice.show(this, stores, DeliveryAddressGate.point(this), 0, true,
                     () -> startGroupCheckout(stores), this::openCombinedCheckout);
         } catch (JSONException invalid) {
             android.widget.Toast.makeText(this, "Keranjang belum dapat dibuka.", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openSelectedGroupCheckout() {
+        if (foodOrderSubmitting || (currentScreen == COMBINED_CHECKOUT && combinedQuoting)) return;
+        List<Cart> carts = selectedCheckoutCarts();
+        if (!FoodDeliveryChoice.supportsGroup(carts.size())) return;
+        try {
+            startGroupCheckout(groupStores(carts));
+        } catch (JSONException invalid) {
+            showInfo("Checkout", "Keranjang belum dapat dibuka.");
         }
     }
 
@@ -3653,8 +3694,15 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void startGroupCheckout(JSONArray stores) {
-        startActivityForResult(new Intent(this, FoodGroupActivity.class).putExtra("stores", stores.toString()),
-                FoodGroupActivity.REQUEST);
+        Intent checkout = new Intent(this, FoodGroupActivity.class).putExtra("stores", stores.toString());
+        if (!simpelCheckoutLines.isEmpty()) {
+            checkout.putExtra("trans_simpel", true)
+                    .putExtra("driver_id", getIntent().getIntExtra(EXTRA_SIMPEL_DRIVER_ID, 0))
+                    .putExtra("driver_name", getIntent().getStringExtra(EXTRA_SIMPEL_DRIVER_NAME));
+            String point = getIntent().getStringExtra(EXTRA_SIMPEL_DELIVERY);
+            if (point != null && !point.isEmpty()) checkout.putExtra("delivery", point);
+        }
+        startActivityForResult(checkout, FoodGroupActivity.REQUEST);
     }
 
     private void openCombinedCheckout() {
@@ -3721,6 +3769,15 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         }));
 
         List<Cart> drafts = selectedCheckoutCarts();
+        if (FoodDeliveryChoice.supportsGroup(drafts.size())) {
+            LinearLayout mode = checkoutCard();
+            mode.addView(checkoutHeading("Pisah pengantaran"));
+            Button change = checkoutChoice("Ganti ke Satu driver", false);
+            change.setEnabled(!foodOrderSubmitting && !combinedQuoting);
+            change.setOnClickListener(view -> openSelectedGroupCheckout());
+            mode.addView(change);
+            addCheckoutCard(mode);
+        }
         if (combinedPlan!=null) java.util.Collections.sort(drafts,(a,b) ->
                 Double.compare(combinedPlan.distance(a.restaurantId),combinedPlan.distance(b.restaurantId)));
         for (Cart draft : drafts) {

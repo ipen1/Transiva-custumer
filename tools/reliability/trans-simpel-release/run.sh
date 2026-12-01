@@ -14,7 +14,7 @@ export MYSQL_PWD="${TRANSIVA_TEST_DB_PASSWORD:-}"
 client=("$TRANSIVA_TEST_MYSQL" --no-defaults -h127.0.0.1 --port="$TRANSIVA_TEST_DB_PORT" -uroot)
 
 mkdir -p "$workspace/web" "$workspace/tmp/transiva_route_v2"
-for file in schema.sql test.py worker.php media-mime.php routecache.php; do
+for file in schema.sql test.py worker.php media-mime.php routecache.php group_food_test.py; do
     cp "$fixture_dir/$file" "$workspace/$file"
 done
 cp -a "$source_dir/." "$workspace/web/"
@@ -32,6 +32,7 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test < web/migrations/upgrade_order_location_corrections.sql
 "${client[@]}" courier_test < web/migrations/upgrade_ride_stop_pricing_20261129.sql
 "${client[@]}" courier_test < web/migrations/upgrade_driver_order_timeline.sql
+"${client[@]}" courier_test < web/migrations/upgrade_food_group_checkout.sql
 "$TRANSIVA_TEST_PHP" routecache.php
 
 "$TRANSIVA_TEST_PHP" -d "sys_temp_dir=$workspace/tmp" -d "auto_prepend_file=$workspace/media-mime.php" \

@@ -463,3 +463,6 @@ assert abs(float(db(f"SELECT user_lat FROM orders WHERE id={ride_id}"))+.904)<1e
 assert db(f"SELECT COUNT(*) FROM ride_server_routes WHERE order_db_id={ride_id} AND version=1")=='1'
 assert int(db("SELECT balance FROM users WHERE id=1"))==prior_cash
 print('PASS ride correction writes the road route and preserves held TransPay')
+
+from group_food_test import verify_grouped_food
+verify_grouped_food(request, db, tokens)

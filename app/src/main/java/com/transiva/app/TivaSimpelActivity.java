@@ -249,8 +249,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             if (cartStores().size() > 1 && contact.isEmpty()) {
                 bubble("Pilih cara mengantar pesanan dari beberapa toko.",false);
                 if (!loading) {
-                    if (cartStores().size()<=4) addPrimary("Satu driver, satu perjalanan",this::openGroupFood);
-                    addAction("Pisah pengantaran",this::confirmSplitDelivery);
+                    if (cartStores().size()<=4) addPrimary("Bandingkan pengantaran",this::compareGroupFood);
+                    else addPrimary("Pisah pengantaran",this::confirmSplitDelivery);
                     addAction("Lacak pesanan gabungan",()->startActivity(new Intent(this,FoodGroupActivity.class)));
                 }
                 addAction("Lanjut pilih menu",this::editCart);
@@ -932,6 +932,37 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         render();
     }
 
+    private JSONArray groupedStores() throws org.json.JSONException {
+        java.util.Map<Integer,JSONObject> stores=new java.util.LinkedHashMap<>();
+        for(int i=0;i<foodCart.length();i++) {
+            JSONObject item=foodCart.getJSONObject(i);
+            int restaurantId=item.optInt("restaurant_id");
+            JSONObject store=stores.get(restaurantId);
+            if (store==null) {
+                store=new JSONObject().put("restaurant_id",restaurantId)
+                        .put("name",item.optString("restaurant_name","Toko")).put("items",new JSONArray());
+                stores.put(restaurantId,store);
+            }
+            store.getJSONArray("items").put(item);
+        }
+        return new JSONArray(stores.values());
+    }
+
+    private void compareGroupFood() {
+        if (loading || !contact.isEmpty()) return;
+        JSONObject saved = DeliveryAddressGate.point(this);
+        JSONObject point = delivery == null ? saved : delivery;
+        boolean sameAddress = point != null && saved != null
+                && Math.abs(point.optDouble("lat") - saved.optDouble("lat")) < 0.00001
+                && Math.abs(point.optDouble("lng") - saved.optDouble("lng")) < 0.00001;
+        try {
+            FoodDeliveryChoice.show(this, groupedStores(), point, driver, sameAddress, () -> {
+                if (delivery == null && sameAddress) delivery = point;
+                openGroupFood();
+            }, this::confirmSplitDelivery);
+        } catch (org.json.JSONException invalid) { toast("Keranjang belum dapat dibuka."); }
+    }
+
     private void openGroupFood() {
         if (loading || !contact.isEmpty() || cartStores().size()<2 || cartStores().size()>4) return;
         if (delivery==null) {
@@ -940,20 +971,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             return;
         }
         try {
-            java.util.Map<Integer,JSONObject> stores=new java.util.LinkedHashMap<>();
-            for(int i=0;i<foodCart.length();i++) {
-                JSONObject item=foodCart.getJSONObject(i);
-                int restaurantId=item.optInt("restaurant_id");
-                JSONObject store=stores.get(restaurantId);
-                if (store==null) {
-                    store=new JSONObject().put("restaurant_id",restaurantId)
-                            .put("name",item.optString("restaurant_name","Toko")).put("items",new JSONArray());
-                    stores.put(restaurantId,store);
-                }
-                store.getJSONArray("items").put(item);
-            }
             startActivityForResult(new Intent(this,FoodGroupActivity.class)
-                    .putExtra("stores",new JSONArray(stores.values()).toString()).putExtra("trans_simpel",true)
+                    .putExtra("stores",groupedStores().toString()).putExtra("trans_simpel",true)
                     .putExtra("delivery",delivery.toString()).putExtra("driver_id",driver)
                     .putExtra("driver_name",driverName),FoodGroupActivity.REQUEST);
         } catch (org.json.JSONException invalid) { toast("Keranjang belum dapat dibuka."); }

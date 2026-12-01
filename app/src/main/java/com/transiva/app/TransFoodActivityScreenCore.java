@@ -3629,29 +3629,32 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             openCombinedCheckout();
             return;
         }
-        String[] choices = carts.size() <= 4
-                ? new String[]{"Satu driver, satu perjalanan", "Pisah pengantaran"}
-                : new String[]{"Pisah pengantaran"};
-        new TransivaAlertDialogBuilder(this).setTitle("Pilih pengantaran")
-                .setItems(choices, (dialog, index) -> {
-                    if (choices.length == 1 || index == 1) openCombinedCheckout();
-                    else startGroupCheckout(carts);
-                }).setNegativeButton("Kembali", null).show();
-    }
-
-    private void startGroupCheckout(List<Cart> carts) {
+        if (carts.size() > 4) {
+            openCombinedCheckout();
+            return;
+        }
         try {
-            JSONArray stores = new JSONArray();
-            for (Cart cart : carts) {
-                JSONArray items = FoodCombinedCheckout.items(cart.items, true);
-                for (int i = 0; i < items.length(); i++) items.getJSONObject(i).put("name", cart.items.get(i).name);
-                stores.put(new JSONObject().put("restaurant_id", cart.restaurantId).put("name", cart.name).put("items", items));
-            }
-            startActivityForResult(new Intent(this, FoodGroupActivity.class).putExtra("stores", stores.toString()),
-                    FoodGroupActivity.REQUEST);
+            JSONArray stores = groupStores(carts);
+            FoodDeliveryChoice.show(this, stores, DeliveryAddressGate.point(this), 0, true,
+                    () -> startGroupCheckout(stores), this::openCombinedCheckout);
         } catch (JSONException invalid) {
             android.widget.Toast.makeText(this, "Keranjang belum dapat dibuka.", android.widget.Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private JSONArray groupStores(List<Cart> carts) throws JSONException {
+        JSONArray stores = new JSONArray();
+        for (Cart cart : carts) {
+            JSONArray items = FoodCombinedCheckout.items(cart.items, true);
+            for (int i = 0; i < items.length(); i++) items.getJSONObject(i).put("name", cart.items.get(i).name);
+            stores.put(new JSONObject().put("restaurant_id", cart.restaurantId).put("name", cart.name).put("items", items));
+        }
+        return stores;
+    }
+
+    private void startGroupCheckout(JSONArray stores) {
+        startActivityForResult(new Intent(this, FoodGroupActivity.class).putExtra("stores", stores.toString()),
+                FoodGroupActivity.REQUEST);
     }
 
     private void openCombinedCheckout() {

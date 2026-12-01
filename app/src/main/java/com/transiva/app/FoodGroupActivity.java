@@ -5,10 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -20,7 +17,10 @@ public final class FoodGroupActivity extends Activity {
     static final int REQUEST = 7301;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable poll = () -> refresh(false);
-    private LinearLayout content;
+    private FoodGroupUi ui;
+    private LinearLayout section;
+    private boolean polling;
+    private Runnable deferredAction;
     private CustomerTransportSession owner;
     private JSONObject delivery, quote, trip;
     private JSONArray stores, trips, drivers;
@@ -51,31 +51,23 @@ public final class FoodGroupActivity extends Activity {
         } catch (JSONException invalid) {
             error = "Rincian checkout belum tersedia.";
         }
-        ScrollView scroll = new ScrollView(this);
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int inset = Math.round(16 * getResources().getDisplayMetrics().density);
-        content.setPadding(inset, inset, inset, inset);
-        scroll.addView(content);
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll, (view, insets) -> {
-            androidx.core.graphics.Insets bars = insets.getInsets(
-                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
-                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return insets;
-        });
-        setContentView(scroll);
-        androidx.core.view.ViewCompat.requestApplyInsets(scroll);
+        ui = new FoodGroupUi(this, "Pengantaran gabungan", this::finish);
         render();
     }
 
     @Override protected void onResume() {
         super.onResume();
         visible = true;
-        if (delivery == null && stores != null) {
-            delivery = DeliveryAddressGate.point(this);
-            render();
+        if (id.isEmpty() && stores != null && !getIntent().hasExtra("delivery")) {
+            JSONObject saved = DeliveryAddressGate.point(this);
+            if (saved != null && !saved.toString().equals(String.valueOf(delivery))) {
+                delivery = saved;
+                quote = null;
+                drivers = null;
+                key = UUID.randomUUID().toString();
+            }
         }
+        render();
         if (!id.isEmpty() || stores == null) refresh(true);
         else if (driverId > 0 && quote == null && delivery != null) quote();
     }
@@ -113,7 +105,12 @@ public final class FoodGroupActivity extends Activity {
     private interface Result { void apply(JSONObject data); }
 
     private void send(String endpoint, JSONObject request, boolean interactive, Result result) {
-        if (busy) return;
+        if (busy) {
+            if (interactive && polling && deferredAction == null)
+                deferredAction = () -> send(endpoint, request, true, result);
+            return;
+        }
+        polling = !interactive;
         busy = true;
         main.removeCallbacks(poll);
         if (interactive) { error = ""; render(); }
@@ -132,12 +129,21 @@ public final class FoodGroupActivity extends Activity {
     private void complete(JSONObject response, String failure, Result result) {
         if (isFinishing() || isDestroyed()) return;
         if (!owner.matches(this)) { finish(); return; }
+        boolean silent = polling;
+        String previous = snapshot();
         busy = false;
+        polling = false;
         error = failure;
         if (failure.isEmpty()) result.apply(response);
-        render();
-        if (visible && (!id.isEmpty() || stores == null)) main.postDelayed(poll, 6000);
+        Runnable next = deferredAction;
+        deferredAction = null;
+        if (!visible) return;
+        if (!silent || !previous.equals(snapshot())) render();
+        if (next != null) { next.run(); return; }
+        if (!id.isEmpty() || stores == null) main.postDelayed(poll, 6000);
     }
+
+    private String snapshot() { return String.valueOf(trip) + trips + error; }
 
     private void refresh(boolean interactive) {
         if (!visible) return;
@@ -194,44 +200,72 @@ public final class FoodGroupActivity extends Activity {
     }
 
     private void line(String value, int size) {
-        if (value == null || value.isEmpty()) return;
-        TextView label = new TextView(this);
-        label.setText(value);
-        label.setTextSize(size);
-        label.setPadding(0, 10, 0, 10);
-        content.addView(label);
+        ui.label(section, value, size, size >= 16);
     }
 
     private void button(String value, Runnable click) {
-        Button button = new Button(this);
-        button.setAllCaps(false);
-        button.setText(value);
-        button.setEnabled(!busy);
-        button.setOnClickListener(view -> click.run());
-        content.addView(button, new LinearLayout.LayoutParams(-1, -2));
+        ui.button(section, value, !busy || polling, click);
     }
 
-    private void details(JSONObject data) {
-        line("Driver: " + data.optString("driver_name", "Driver pilihan"), 17);
-        JSONObject destination = data.optJSONObject("delivery");
-        if (destination != null) line("Tujuan: " + destination.optString("address"), 15);
+    private String total(JSONObject data) {
+        return "Total tunai  " + TivaFoodMenuDialog.money(data.optLong("total"));
+    }
+
+    private void details(JSONObject data, boolean confirm) {
+        section = ui.card();
+        line(data.optString("driver_name", "Driver pilihan"), 17);
+        if (confirm) button("Ganti driver", this::loadDrivers);
+        section = ui.card();
+        line("Rute pengambilan", 16);
         JSONArray ordered = data.optJSONArray("stores");
         if (ordered != null) for (int i = 0; i < ordered.length(); i++) {
             JSONObject store = ordered.optJSONObject(i);
             if (store == null) continue;
-            line((i + 1) + ". " + store.optString("name") + pickupStatus(store), 17);
+            StringBuilder details = new StringBuilder();
             String ready = store.optString("estimated_ready_at");
-            if (!ready.isEmpty() && "preparing".equals(store.optString("status"))) line("Perkiraan siap: " + ready, 14);
+            if (!ready.isEmpty() && "preparing".equals(store.optString("status"))) {
+                details.append("Perkiraan siap ").append(ready);
+            }
             JSONArray items = store.optJSONArray("items");
             if (items != null) for (int j = 0; j < items.length(); j++) {
                 JSONObject item = items.optJSONObject(j);
-                if (item != null) line(item.optInt("qty") + " × " + item.optString("name") + " " + item.optString("options"), 14);
+                if (item == null) continue;
+                if (details.length() > 0) details.append('\n');
+                details.append(item.optInt("qty")).append(" × ").append(item.optString("name"));
+                String options = item.optString("options");
+                if (!options.isEmpty()) details.append(" · ").append(options);
             }
+            ui.step(section, String.valueOf(i + 1), store.optString("name") + pickupStatus(store), details.toString());
         }
-        line("Makanan " + TivaFoodMenuDialog.money(data.optLong("food_total"))
-                + " · Ongkir " + TivaFoodMenuDialog.money(data.optLong("delivery_fee")), 16);
-        line("Total tunai " + TivaFoodMenuDialog.money(data.optLong("total")), 19);
-        line(FoodTripEstimate.checkoutLabel(data), 15);
+        JSONObject destination = data.optJSONObject("delivery");
+        if (destination != null) {
+            String address = destination.optString("address");
+            String shortAddress = address.length() > 68 ? address.substring(0, 65).trim() + "…" : address;
+            ui.step(section, "•", "Tujuan pengantaran", shortAddress);
+            if (!shortAddress.equals(address)) button("Lihat alamat lengkap", () ->
+                    new TransivaAlertDialogBuilder(this).setTitle("Alamat pengantaran")
+                            .setMessage(address).setPositiveButton("Tutup",null).show());
+        }
+        if (data.optBoolean("estimate_revised")) line("Rute disesuaikan. Estimasi awal tidak berlaku.", 13);
+        else line(FoodTripEstimate.checkoutLabel(data), 13);
+        section = ui.card();
+        line("Makanan  " + TivaFoodMenuDialog.money(data.optLong("food_total"))
+                + "   ·   Ongkir  " + TivaFoodMenuDialog.money(data.optLong("delivery_fee")), 14);
+        if (confirm) button("Hitung ulang", this::quote);
+        else line(total(data), 17);
+    }
+
+    private void report() {
+        android.widget.EditText reason = new android.widget.EditText(this);
+        reason.setHint("Ceritakan kendalanya");
+        reason.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(240)});
+        new TransivaAlertDialogBuilder(this).setTitle("Laporkan kendala").setView(reason)
+                .setNegativeButton("Kembali", null).setPositiveButton("Kirim laporan", (d, w) -> {
+                    JSONObject request = payload("report_issue");
+                    try { request.put("reason", reason.getText().toString().trim()); }
+                    catch (JSONException invalid) { return; }
+                    send("food_group_trip.php", request, true, data -> setTrip(data.optJSONObject("trip")));
+                }).show();
     }
 
     private String pickupStatus(JSONObject store) {
@@ -261,21 +295,29 @@ public final class FoodGroupActivity extends Activity {
     }
 
     private void render() {
-        content.removeAllViews();
-        line("Pengantaran gabungan", 24);
-        if (busy) line("Memuat…", 15);
-        line(error, 15);
+        int scrollY = ui.scroll.getScrollY();
+        ui.clear();
+        if ((busy && !polling) || !error.isEmpty()) {
+            section = ui.card();
+            if (busy && !polling) line("Memuat…", 14);
+            line(error, 14);
+        }
+        section = ui.card();
         if (!id.isEmpty()) {
             if (trip != null) {
                 String state = trip.optString("state");
                 line(status(state), 20);
                 line(trip.optString("reason"), 15);
-                details(trip);
+                JSONObject issue = trip.optJSONObject("issue");
+                if (issue != null && "open".equals(issue.optString("status"))) line("Laporan #" + issue.optInt("id") + " menunggu Admin", 14);
+                if (issue != null && "resolved".equals(issue.optString("status"))) line(issue.optString("resolution"), 14);
+                details(trip, false);
+                if (isAssigned(state) && !"finished".equals(state)) button("Laporkan kendala", this::report);
                 if (trip.optBoolean("can_cancel")) button("Batalkan pesanan", () ->
                         new TransivaAlertDialogBuilder(this).setMessage("Batalkan seluruh pesanan gabungan?")
                                 .setNegativeButton("Kembali", null).setPositiveButton("Batalkan", (d, w) -> action("cancel")).show());
                 if ("arrived_delivery".equals(state) && !trip.optBoolean("customer_received"))
-                    button("Terima pesanan", () -> action("received"));
+                    ui.primary(total(trip), "Terima pesanan", !busy || polling, () -> action("received"));
                 if (stores != null && ("expired".equals(state) || "rejected".equals(state) || "cancelled".equals(state))) {
                     button("Pilih driver lain", () -> {
                         trip = null;
@@ -302,18 +344,23 @@ public final class FoodGroupActivity extends Activity {
             line("Simpan titik alamat pengantaran untuk melanjutkan.", 16);
             button("Atur alamat", () -> DeliveryAddressGate.edit(this, "TransFood"));
         } else {
-            line("Satu driver mengambil pesanan sesuai urutan dan mengantar semuanya sekaligus.", 16);
-            if (quote != null) {
-                details(quote);
-                button("Kirim ke " + driverName, () -> checkout(true));
+            line(stores.length() + " toko · 1 pengantaran", 17);
+            line("Bayar tunai · 1 ongkir untuk seluruh rute", 13);
+            if (!getIntent().hasExtra("delivery")) button("Ubah alamat", () -> DeliveryAddressGate.edit(this, "TransFood"));
+            if (quote != null && drivers == null) {
+                details(quote, true);
+                ui.primary(total(quote), "Kirim ke " + driverName, !busy || polling, () -> checkout(true));
+            } else {
+                if (driverId > 0 && drivers == null) button("Hitung rute dan total", this::quote);
+                button(drivers != null ? "Muat ulang driver" : "Cari driver tersedia", this::loadDrivers);
             }
-            if (driverId > 0) button("Hitung ulang rute dan total", this::quote);
-            button(driverId > 0 ? "Cari driver lain" : "Cari driver tersedia", this::loadDrivers);
-            if (drivers != null && drivers.length() == 0) line("Belum ada driver lain yang tersedia di area ini.", 15);
+            if (drivers != null && drivers.length() == 0) line("Belum ada driver lain yang tersedia di area ini.", 14);
             if (drivers != null) for (int i = 0; i < drivers.length(); i++) {
                 JSONObject driver = drivers.optJSONObject(i);
                 if (driver == null) continue;
-                button(driver.optString("name"), () -> {
+                section = ui.card();
+                line("Tersedia", 13);
+                button(driver.optString("name") + "  ›", () -> {
                     driverId = driver.optInt("id");
                     driverName = driver.optString("name");
                     drivers = null;
@@ -323,7 +370,6 @@ public final class FoodGroupActivity extends Activity {
                 });
             }
         }
-        button("Kembali", this::finish);
-        CustomerAppSettings.applyToView(this, content);
+        ui.scroll.post(() -> ui.scroll.scrollTo(0, scrollY));
     }
 }

@@ -1,4 +1,7 @@
 from uuid import uuid4
+from hashlib import sha256
+from pathlib import Path
+import json
 
 
 def verify_grouped_food(request, db, tokens):
@@ -33,7 +36,7 @@ def verify_grouped_food(request, db, tokens):
     def offer(service='transfood'):
         data['service'] = service
         quote = ok(group('quote', **data), 'quote')
-        assert [s['restaurant_id'] for s in quote['stores']] == [111, 112], quote
+        assert [s['restaurant_id'] for s in quote['stores']] == sorted(s['restaurant_id'] for s in data['stores']), quote
         assert quote['food_total'] > 0 and quote['delivery_fee'] > 0
         assert quote['total'] == quote['food_total'] + quote['delivery_fee']
         body = dict(data, request_key=str(uuid4()), fingerprint=quote['fingerprint'])
@@ -95,3 +98,77 @@ def verify_grouped_food(request, db, tokens):
     assert ok(group('get', id=group_id))['state'] == 'expired'
     assert group('accept', 'driver', id=group_id)[0] == 409
     print('PASS grouped expiry releases stock and driver fee hold; an expired offer cannot be accepted')
+
+    db("""UPDATE food_restaurants SET latitude=-.916,longitude=119.914,is_open=1 WHERE id=113;
+        DELETE FROM merchant_operations WHERE restaurant_id=113;
+        INSERT INTO users(id,username,name,role,restaurant_id) VALUES(104,'m4','M4','merchant',114);
+        INSERT INTO food_restaurants(id,name,latitude,longitude,is_open) VALUES(114,'Toko Empat',-.917,119.917,1);
+        INSERT INTO merchant_account_meta(user_id,is_verified) VALUES(104,1);
+        INSERT INTO food_menus(id,restaurant_id,name,price,is_active) VALUES(16,113,'Nasi',9000,1),(17,114,'Mie',14000,1);
+        INSERT INTO merchant_menu_meta(menu_id,restaurant_id,track_stock,stock) VALUES(16,113,1,2),(17,114,1,2);
+        INSERT INTO native_api_tokens VALUES(78,103,'merchant',NULL,NULL,SHA2('merchant-three-token',256),
+            'Test','android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY),NULL),
+            (79,104,'merchant',NULL,NULL,SHA2('merchant-four-token',256),
+            'Test','android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY),NULL)""")
+    tokens['third-merchant']='merchant-three-token'
+    tokens['fourth-merchant']='merchant-four-token'
+    data['stores'].append({'restaurant_id': 113, 'items': [{'id':16,'qty':1}]})
+    group_id = offer()
+    assert len(ok(group('accept','driver',id=group_id))['stores']) == 3
+    assert ok(group('cancel',id=group_id))['state'] == 'cancelled'
+    assert db("SELECT stock FROM merchant_menu_meta WHERE menu_id=16") == '2'
+    print('PASS three-store quote, acceptance and reservation rollback')
+
+    data['stores'].append({'restaurant_id': 114, 'items': [{'id':17,'qty':1}]})
+    coords="119.920000,-0.920000;119.900000,-0.900000;119.910000,-0.915000;119.914000,-0.916000;119.917000,-0.917000;119.920000,-0.920000"
+    matrix_cache=Path("tmp/transiva_food_matrix_"+sha256(coords.encode()).hexdigest()+".json")
+    matrix_cache.write_text(json.dumps({'code':'Ok',
+        'durations':[[abs(j-i)*240 for j in range(6)] for i in range(6)],
+        'distances':[[abs(j-i)*1200 for j in range(6)] for i in range(6)]}))
+    try:
+        comparison=ok(group('compare',**dict(data,driver_id=0)),'comparison')
+        assert comparison['group']['fee'] > 0 and comparison['split']['road_minutes'] > 0
+        assert comparison['group']['driver_selected'] is False
+    finally:
+        matrix_cache.unlink()
+    print('PASS indicative road price comparison for one driver and separate deliveries')
+
+    group_id = offer()
+    assigned = ok(group('accept','driver',id=group_id))
+    assert len(assigned['stores']) == 4
+    for outlet, store, actor in zip([111,112,113,114],assigned['stores'],['merchant','other-merchant','third-merchant','fourth-merchant']):
+        ok(merchant(store['order_id'],outlet,'merchant_accepted',actor),'merchant_status')
+        ok(merchant(store['order_id'],outlet,'ready',actor),'merchant_status')
+    ok(nearby('arrive_store',1,-.9,119.9))
+    ok(nearby('pick_store',1,-.9,119.9))
+    reported=ok(group('report_issue','driver',id=group_id,reason='Toko kedua tidak dapat memenuhi pesanan.'))
+    case_id=int(reported['issue']['id'])
+    assert int(ok(group('report_issue',id=group_id,reason='Toko kedua tidak dapat memenuhi pesanan.'))['issue']['id']) == case_id
+    endpoint='admin_food_group_recovery.php'
+    adjustment=dict(action='resolve',id=group_id,case_id=case_id,decision='skip_store',sequence=2,
+                    expected_total=assigned['total']-assigned['stores'][1]['store_total'],
+                    customer_agreed=True,verified_unpaid_store=True,resolution='Customer setuju tanpa pesanan toko kedua dan total baru.')
+    assert request(endpoint,adjustment,actor='customer')[0] == 403
+    assert request(endpoint,dict(adjustment,expected_total=1),actor='admin')[0] == 409
+    revised=ok(request(endpoint,adjustment,actor='admin'))
+    assert revised['total'] == adjustment['expected_total'] and revised['estimate_revised']
+    assert revised['stores'][1]['skipped'] and revised['state'] == 'arrived_pickup'
+    assert ok(request(endpoint,adjustment,actor='admin'))['total'] == revised['total']
+    assert nearby('arrive_store',2,-.915,119.91)[0] == 404
+    ok(nearby('arrive_store',3,-.916,119.914))
+    ok(nearby('pick_store',3,-.916,119.914))
+    ok(nearby('arrive_store',4,-.917,119.917))
+    assert ok(nearby('pick_store',4,-.917,119.917))['state'] == 'on_delivery'
+    ok(nearby('arrive_delivery',0,-.92,119.92))
+    handover=ok(group('report_issue','driver',id=group_id,reason='Customer perlu bantuan konfirmasi penerimaan.'))
+    assert int(handover['issue']['id']) != case_id
+    confirmation=dict(action='resolve',id=group_id,case_id=int(handover['issue']['id']),decision='confirm_delivery',
+                      expected_total=revised['total'],resolution='Bukti serah terima dan pembayaran tunai terverifikasi.')
+    assert request(endpoint,confirmation,actor='admin')[0] == 409
+    assert ok(request(endpoint,dict(confirmation,verified_handover=True),actor='admin'))['customer_received']
+    assert ok(group('finish','driver',id=group_id))['state'] == 'finished'
+    parent=int(db(f"SELECT order_db_id FROM food_group_trips WHERE id='{group_id}'"))
+    assert int(db(f"SELECT price FROM orders WHERE id={parent}")) == revised['total']
+    assert db(f"SELECT COUNT(*) FROM driver_transaction_receipts WHERE order_id={parent}") == '1'
+    assert db(f"SELECT COUNT(*) FROM orders WHERE order_id='{assigned['stores'][1]['order_id']}' AND status='cancelled'") == '1'
+    print('PASS four stores, audited skipped outlet, revised hold, verified handover and one receipt')

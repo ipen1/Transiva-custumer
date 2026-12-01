@@ -33,6 +33,7 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test < web/migrations/upgrade_ride_stop_pricing_20261129.sql
 "${client[@]}" courier_test < web/migrations/upgrade_driver_order_timeline.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_checkout.sql
+"${client[@]}" courier_test < web/migrations/upgrade_food_group_recovery.sql
 "$TRANSIVA_TEST_PHP" routecache.php
 
 "$TRANSIVA_TEST_PHP" -d "sys_temp_dir=$workspace/tmp" -d "auto_prepend_file=$workspace/media-mime.php" \

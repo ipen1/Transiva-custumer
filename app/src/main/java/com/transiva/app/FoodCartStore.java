@@ -297,6 +297,19 @@ final class FoodCartStore {
     }
 
     /** Called under the same lock as save, in the commit that acknowledges the order attempt. */
+    boolean consumeGroup(String tripId, JSONArray stores) throws JSONException {
+        if (prefix.isEmpty() || tripId.isEmpty() || stores == null) return false;
+        synchronized (FoodCartStore.class) {
+            String marker = "food_group_consumed:" + prefix + tripId;
+            if (prefs.getBoolean(marker, false)) return true;
+            SharedPreferences.Editor edit = prefs.edit();
+            for (int i = 0; i < stores.length(); i++) {
+                consume(prefs, edit, prefix.substring("food_cart:".length(), prefix.length() - 1), stores.getJSONObject(i));
+            }
+            return edit.putBoolean(marker, true).commit();
+        }
+    }
+
     static void consume(SharedPreferences prefs, SharedPreferences.Editor edit, String user,
                         JSONObject payload) throws JSONException {
         int restaurantId = payload.optInt("restaurant_id");

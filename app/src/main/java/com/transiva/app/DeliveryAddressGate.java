@@ -39,6 +39,14 @@ public final class DeliveryAddressGate {
   String local=id.equals(session.get("delivery_owner_id")) ? session.get("delivery_address") : "";
   return local==null?"":local.trim();
  }
+ static JSONObject point(Activity a) {
+  android.content.SharedPreferences p=a.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+  if(!user(a).equals(p.getString("user",""))) return null;
+  double lat=Double.longBitsToDouble(p.getLong("lat",0)), lng=Double.longBitsToDouble(p.getLong("lng",0));
+  if(!Double.isFinite(lat) || !Double.isFinite(lng) || lat==0 || lng==0) return null;
+  try {return new JSONObject().put("lat",lat).put("lng",lng).put("address",address(a));}
+  catch(org.json.JSONException invalid) {return null;}
+ }
  public static boolean valid(Activity a) {return !address(a).isEmpty();}
  private static void profile(Activity a,String service) {
   Intent i=new Intent(a,ProfileActivity.class);

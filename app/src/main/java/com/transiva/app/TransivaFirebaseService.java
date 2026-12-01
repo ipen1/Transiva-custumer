@@ -515,6 +515,9 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             String url,
             Map<String, String> data
     ) {
+        if ("food_group_trip".equals(type) && data != null) {
+            return new Intent(this, FoodGroupActivity.class).putExtra("group_trip_id", data.get("group_trip_id"));
+        }
         if ("transsend_contact".equals(type) && data != null) {
             return new Intent(this, TransSendCourierDirectoryActivity.class)
                     .putExtra(TransSendContactClient.EXTRA_CONTACT, data.get("contact_id"));

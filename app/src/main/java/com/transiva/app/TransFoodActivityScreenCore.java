@@ -34,6 +34,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.net.URL;
@@ -2858,6 +2859,17 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FoodGroupActivity.REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                try {
+                    cartStore.consumeGroup(data.getStringExtra("group_trip_id"), new JSONArray(data.getStringExtra("stores")));
+                    showSavedCarts();
+                } catch (JSONException invalid) {
+                    android.widget.Toast.makeText(this, "Periksa isi keranjang sebelum checkout lagi.", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            }
+            return;
+        }
         if (requestCode != DuitkuSandboxCheckout.REQUEST_PAYMENT || resultCode != RESULT_OK || data == null) return;
         try {
             completeCartCheckout(new JSONObject(data.getStringExtra("order_receipt")));
@@ -3488,6 +3500,11 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         int scrollY = foodScroll.getScrollY();
         root.removeAllViews();
         clearStickyCartBar();
+        android.widget.Button groupTracking = new android.widget.Button(this);
+        groupTracking.setText("Lacak pesanan gabungan");
+        groupTracking.setAllCaps(false);
+        groupTracking.setOnClickListener(view -> startActivity(new Intent(this, FoodGroupActivity.class)));
+        addWithMargin(groupTracking, 0, 0, 0, dp(6));
         List<Cart> drafts = cartStore.all();
         if (drafts.isEmpty()) {
             addStatus("Keranjang masih kosong. Pilih makanan atau minuman dari toko favoritmu.");
@@ -3569,7 +3586,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             addWithMargin(store, 0, 0, 0, dp(7));
         }
         showCombinedBar("Subtotal · belum termasuk ongkir", total,
-                "Checkout (" + selectedQuantity + ")", selectedLines == 0 ? null : this::openCombinedCheckout);
+                "Checkout (" + selectedQuantity + ")", selectedLines == 0 ? null : this::chooseDeliveryMode);
         foodScroll.post(() -> { if (currentScreen == 4) foodScroll.scrollTo(0, scrollY); });
     }
 
@@ -3604,6 +3621,37 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (stickyCartBar == bar) setFoodPadding(dp(16), dp(14), dp(16), bar.getHeight() + dp(24));
         });
+    }
+
+    private void chooseDeliveryMode() {
+        List<Cart> carts = selectedCheckoutCarts();
+        if (carts.size() < 2) {
+            openCombinedCheckout();
+            return;
+        }
+        String[] choices = carts.size() <= 4
+                ? new String[]{"Satu driver, satu perjalanan", "Pisah pengantaran"}
+                : new String[]{"Pisah pengantaran"};
+        new TransivaAlertDialogBuilder(this).setTitle("Pilih pengantaran")
+                .setItems(choices, (dialog, index) -> {
+                    if (choices.length == 1 || index == 1) openCombinedCheckout();
+                    else startGroupCheckout(carts);
+                }).setNegativeButton("Kembali", null).show();
+    }
+
+    private void startGroupCheckout(List<Cart> carts) {
+        try {
+            JSONArray stores = new JSONArray();
+            for (Cart cart : carts) {
+                JSONArray items = FoodCombinedCheckout.items(cart.items, true);
+                for (int i = 0; i < items.length(); i++) items.getJSONObject(i).put("name", cart.items.get(i).name);
+                stores.put(new JSONObject().put("restaurant_id", cart.restaurantId).put("name", cart.name).put("items", items));
+            }
+            startActivityForResult(new Intent(this, FoodGroupActivity.class).putExtra("stores", stores.toString()),
+                    FoodGroupActivity.REQUEST);
+        } catch (JSONException invalid) {
+            android.widget.Toast.makeText(this, "Keranjang belum dapat dibuka.", android.widget.Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void openCombinedCheckout() {

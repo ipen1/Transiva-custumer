@@ -151,6 +151,12 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        String groupId = getIntent().getStringExtra("order_id");
+        if (groupId != null && groupId.startsWith("FG-")) {
+            startActivity(new Intent(this, FoodGroupActivity.class).putExtra("group_trip_id", groupId));
+            finish();
+            return;
+        }
         registerCustomBackNavigation();
 
         try {
@@ -1443,6 +1449,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
         resumed = true;
         if (entertainment != null) entertainment.setForeground(true);
         featureRuntime.onResume();

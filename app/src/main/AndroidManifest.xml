@@ -67,6 +67,7 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <!-- The ride/car screens use PlacesClient and their own search interface. -->
+        <activity android:name=".FoodGroupActivity" android:exported="false" />
         <activity android:name=".CustomerQueuedOrderActivity" android:exported="false" />
         <activity android:name="com.google.android.libraries.places.widget.AutocompleteActivity"
             tools:node="remove" />

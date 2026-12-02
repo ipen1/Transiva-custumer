@@ -106,6 +106,12 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private boolean numberedRideStops;
     private final Map<String, BitmapDescriptor> iconCache = new HashMap<>();
 
+    private static final int PICKER_PIN_WIDTH_DP = 42;
+    private static final int PICKER_PIN_HEIGHT_DP = 54;
+    private static final int SHOP_PIN_WIDTH_DP = 30;
+    private static final int SHOP_PIN_HEIGHT_DP = 39;
+    private static final int SHOP_PICKER_ACTION_HEIGHT_DP = 44;
+
     private static final LatLng DEFAULT_CENTER = new LatLng(-0.018137, 120.087380);
 
     public TransivaGoogleMapView(Context context, Mode mode) {
@@ -161,7 +167,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             centerPin = new ImageView(context);
             centerPin.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             centerPin.setImageResource(R.drawable.map_pickup_pin);
-            int w = dp(42), h = dp(54);
+            int w = dp(PICKER_PIN_WIDTH_DP), h = dp(PICKER_PIN_HEIGHT_DP);
             LayoutParams lp = new LayoutParams(w, h);
             lp.gravity = Gravity.CENTER;
             // Pin foot and its shadow meet at the camera target.
@@ -306,7 +312,17 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     /** Enables TransShop pins and delivery editing for this picker instance. */
     public void enableShopPicker(Runnable deliveryClick) {
         shopDeliveryClick = deliveryClick;
+        if (centerPin != null && deliveryClick != null) {
+            LayoutParams pin = (LayoutParams) centerPin.getLayoutParams();
+            pin.width = dp(SHOP_PIN_WIDTH_DP);
+            pin.height = dp(SHOP_PIN_HEIGHT_DP);
+            centerPin.setLayoutParams(pin);
+            LayoutParams action = (LayoutParams) centerAction.getLayoutParams();
+            action.height = dp(SHOP_PICKER_ACTION_HEIGHT_DP);
+            centerAction.setLayoutParams(action);
+        }
         setSelectionMode("pickup");
+        refreshPinHover();
         if (isReady()) bindPickerMarkerClick();
     }
 
@@ -420,8 +436,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL);
         ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(2), "pickup".equals(selectionMode) ? 0xff08995a
-                : "waypoint".equals(selectionMode) ? 0xffeb9c25 : 0xffe64639);
+        ring.setStroke(dp(2), pinLandingColor());
         landingRing.setBackground(ring);
         landingRing.setAlpha(0f);
         landingRing.setVisibility(VISIBLE);
@@ -452,6 +467,13 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         });
         pinLanding = animation;
         animation.start();
+    }
+
+    private int pinLandingColor() {
+        if ("waypoint".equals(selectionMode)) return 0xffeb9c25;
+        boolean pickup = "pickup".equals(selectionMode);
+        if (shopDeliveryClick != null) return pickup ? 0xff8b2cc4 : 0xff0b7cff;
+        return pickup ? 0xff08995a : 0xffe64639;
     }
 
     private void dispatchPickerSelection(LatLng selected) {
@@ -495,7 +517,9 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         centerPin.setTranslationY(ground - dp(9));
         pinShadow.setScaleX(1f);
         pinShadow.setAlpha(.75f);
-        if (!externalPickerAction || !pickerAnimationsEnabled()) return;
+
+        // Shop uses the same hover as Ride while its confirmation button stays inside the map.
+        if ((!externalPickerAction && shopDeliveryClick == null) || !pickerAnimationsEnabled()) return;
         pinHover = ValueAnimator.ofFloat(0f, 1f);
         pinHover.setDuration(880);
         pinHover.setRepeatMode(ValueAnimator.REVERSE);
@@ -586,7 +610,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) rawParams;
         params.gravity = Gravity.CENTER;
-        params.bottomMargin = orderMode ? 0 : dp(54) + dp(34);
+        int pickerGap = shopDeliveryClick == null ? PICKER_PIN_HEIGHT_DP + 34 : SHOP_PIN_HEIGHT_DP + 40;
+        params.bottomMargin = orderMode ? 0 : dp(pickerGap);
         centerAction.setLayoutParams(params);
     }
 
@@ -688,7 +713,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             pickupMarker = googleMap.addMarker(new MarkerOptions()
                     .position(p)
                     .anchor(0.5f, 1f)
-                    .icon(icon(shopDeliveryClick != null ? R.drawable.map_shop_pickup_pin : R.drawable.map_pickup_pin, 42, 54))
+                    .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_pickup_pin)
+                            : icon(R.drawable.map_pickup_pin, PICKER_PIN_WIDTH_DP, PICKER_PIN_HEIGHT_DP))
                     .title(shopDeliveryClick != null ? "Lokasi Belanja" : "Lokasi Jemput"));
         } else if (!p.equals(pickupMarker.getPosition())) {
             if (checkoutPreviewRunning() && checkoutAnimation.anchorsPickup(p)) {
@@ -709,7 +735,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             deliveryMarker = googleMap.addMarker(new MarkerOptions()
                     .position(p)
                     .anchor(0.5f, 1f)
-                    .icon(icon(shopDeliveryClick != null ? R.drawable.map_shop_delivery_pin : R.drawable.map_destination_pin, 42, 54))
+                    .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_delivery_pin)
+                            : icon(R.drawable.map_destination_pin, PICKER_PIN_WIDTH_DP, PICKER_PIN_HEIGHT_DP))
                     .title("Lokasi Pengantaran"));
         } else if (!p.equals(deliveryMarker.getPosition())) {
             if (checkoutPreviewRunning() && checkoutAnimation.anchorsDelivery(p)) {
@@ -793,7 +820,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             Marker marker = googleMap.addMarker(new MarkerOptions()
                     .position(new LatLng(lat, lng))
                     .anchor(0.5f, numberedRideStops ? 0.5f : 1f)
-                    .icon(shopDeliveryClick != null ? icon(R.drawable.map_shop_stop_pin, 42, 54)
+                    .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_stop_pin)
                             : numberedRideStops ? numberedRideStop(seq)
                             : BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE))
                     .title("Stop " + seq)
@@ -1138,6 +1165,10 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
     public void onLowMemoryMap() { try { nativeMapView.onLowMemory(); } catch (Exception ignored) {} }
     public void onSaveInstanceStateMap(Bundle out) { try { nativeMapView.onSaveInstanceState(out); } catch (Exception ignored) {} }
+
+    private BitmapDescriptor shopPin(int resId) {
+        return icon(resId, SHOP_PIN_WIDTH_DP, SHOP_PIN_HEIGHT_DP);
+    }
 
     private BitmapDescriptor icon(int resId, int widthDp, int heightDp) {
         String key = resId + ":" + widthDp + "x" + heightDp;

@@ -1,15 +1,25 @@
 package com.transiva.app;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 
+import java.util.WeakHashMap;
+
 /** A square tile uses either finished Home artwork or an inset standard icon. */
 final class CustomerServiceArtworkView extends View {
+    private static final double TARGET_SOLID_COVERAGE = .53;
+    private static final float MAX_VISIBLE_SPAN = .94f;
+    // BitmapDrawable instances for the same resource share their underlying bitmap.
+    private static final WeakHashMap<Bitmap, VisibleArt> ART_BOUNDS = new WeakHashMap<>();
     private final Drawable artwork;
+    private final VisibleArt visibleArt;
     private final int preferred;
     private final boolean fullTile;
     private final float density;
@@ -18,6 +28,13 @@ final class CustomerServiceArtworkView extends View {
     CustomerServiceArtworkView(Context context,int resource,int preferredPixels,boolean fullTile){
         super(context);this.fullTile=fullTile;preferred=preferredPixels;density=getResources().getDisplayMetrics().density;
         artwork=resource==0?null:context.getDrawable(resource).mutate();
+        if (fullTile && artwork instanceof BitmapDrawable) {
+            BitmapDrawable bitmap = (BitmapDrawable) artwork;
+            bitmap.setFilterBitmap(true);
+            visibleArt = measureVisibleArt(bitmap.getBitmap());
+        } else {
+            visibleArt = null;
+        }
         CustomerAppSettings.preserveArtwork(this);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
@@ -31,7 +48,16 @@ final class CustomerServiceArtworkView extends View {
         super.onDraw(canvas);
         float side=Math.min(getWidth(),getHeight());if(side<=0)return;
         if (fullTile && artwork != null) {
-            artwork.setBounds(0,0,getWidth(),getHeight());
+            if (visibleArt == null) {
+                artwork.setBounds(0, 0, getWidth(), getHeight());
+            } else {
+                // Balance the visible silhouette, including its pastel tile, without stretching the artwork.
+                float factor = side * visibleArt.scale;
+                int left = Math.round(getWidth() / 2f - visibleArt.bounds.exactCenterX() * factor);
+                int top = Math.round(getHeight() / 2f - visibleArt.bounds.exactCenterY() * factor);
+                artwork.setBounds(left, top, left + Math.round(visibleArt.width * factor),
+                        top + Math.round(visibleArt.height * factor));
+            }
             artwork.draw(canvas);
             return;
         }
@@ -51,5 +77,48 @@ final class CustomerServiceArtworkView extends View {
         }
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setColor(0xffc9d9ec);
         canvas.drawRoundRect(outer,radius,radius,paint);
+    }
+
+    private static VisibleArt measureVisibleArt(Bitmap bitmap) {
+        if (bitmap == null || (android.os.Build.VERSION.SDK_INT >= 26
+                && bitmap.getConfig() == Bitmap.Config.HARDWARE)) return null;
+        VisibleArt cached = ART_BOUNDS.get(bitmap);
+        if (cached != null) return cached;
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        int left = width, top = height, right = 0, bottom = 0, solid = 0;
+        int[] row = new int[width];
+        for (int y = 0; y < height; y++) {
+            bitmap.getPixels(row, 0, width, 0, y, width, 1);
+            for (int x = 0; x < width; x++) {
+                // Ignore soft shadows and isolated semi-transparent pixels around the art.
+                if ((row[x] >>> 24) < 128) continue;
+                solid++;
+                left = Math.min(left, x);
+                top = Math.min(top, y);
+                right = Math.max(right, x + 1);
+                bottom = y + 1;
+            }
+        }
+        if (solid == 0) return null;
+        Rect bounds = new Rect(left, top, right, bottom);
+        float scale = Math.min((float) Math.sqrt(TARGET_SOLID_COVERAGE / solid),
+                MAX_VISIBLE_SPAN / Math.max(bounds.width(), bounds.height()));
+        VisibleArt result = new VisibleArt(width, height, bounds, scale);
+        ART_BOUNDS.put(bitmap, result);
+        return result;
+    }
+
+    private static final class VisibleArt {
+        final int width, height;
+        final Rect bounds;
+        final float scale;
+
+        VisibleArt(int width, int height, Rect bounds, float scale) {
+            this.width = width;
+            this.height = height;
+            this.bounds = bounds;
+            this.scale = scale;
+        }
     }
 }

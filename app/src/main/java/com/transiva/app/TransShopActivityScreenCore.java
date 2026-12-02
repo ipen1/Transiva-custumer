@@ -426,7 +426,9 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
         LinearLayout pointRow = new LinearLayout(this);
         pointRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams pointRowLp = new LinearLayout.LayoutParams(-1, dp(44));
+        float fontScale = getResources().getConfiguration().fontScale;
+        int pointHeight = Math.max(44, (int) Math.ceil(30 * fontScale));
+        LinearLayout.LayoutParams pointRowLp = new LinearLayout.LayoutParams(-1, dp(pointHeight));
         pointRowLp.setMargins(0, dp(4), 0, 0);
         topCard.addView(pointRow, pointRowLp);
 
@@ -1696,7 +1698,9 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private Button compactPointButton(String title, String sub, String color) {
         Button b = new Button(this);
         b.setText(title + "\n" + sub);
-        b.setAllCaps(false);compactShopButton(b);
+        b.setAllCaps(false);
+        compactShopButton(b);
+        b.setSingleLine(false);
         b.setTextSize(11);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setPadding(dp(10), 0, dp(8), 0);

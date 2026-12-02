@@ -81,6 +81,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     protected TextView statusText;
     protected TextView driverNameText;
     protected TextView driverPlateText;
+    private TextView driverVehicleText;
     protected TextView tripInfoText;
     protected ImageView driverPhotoView;
     private ImageView vehiclePhotoView;
@@ -420,14 +421,21 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         ilp.setMargins(dp(10), 0, 0, 0);
         driverBox.addView(info, ilp);
 
-        driverNameText = text("Driver", 13, "#0B3A78", true);
-        driverPlateText = text("Plat —", 11, "#64748B", false);
+        driverNameText = text("Driver", 15, "#0B3A78", true);
+        driverVehicleText = text("", 12, "#334F72", true);
+        driverPlateText = text("", 13, "#244C77", true);
+        driverPlateText.setBackground(round("#E5F0FE", dp(6)));
+        driverPlateText.setPadding(dp(7), dp(2), dp(7), dp(2));
+        driverPlateText.setVisibility(View.GONE);
         driverPlateText.setMaxLines(2);
         driverPlateText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         driverNameText.setMaxLines(2);
         driverNameText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(driverNameText);
-        info.addView(driverPlateText);
+        info.addView(driverVehicleText);
+        LinearLayout.LayoutParams plateParams = new LinearLayout.LayoutParams(-2, -2);
+        plateParams.topMargin = dp(2);
+        info.addView(driverPlateText, plateParams);
         vehiclePhotoView = new ImageView(this);
         vehiclePhotoView.setBackground(round("#EAF4FF", dp(10)));
         vehiclePhotoView.setClipToOutline(true);
@@ -626,6 +634,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                 driver.optString("vehicle_plate", ""),
                 driver.optString("plat", ""),
                 order.optString("driver_plate", ""),
+                res.optString("driver_plate", ""),
                 "-"
         );
 
@@ -680,8 +689,11 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         driverNameText.setText(driverName);
         String vehicle = CustomerDriverIdentity.vehicleLabel(driver, order, res, "car".equals(activeDriverType));
-        String plateLabel = "-".equals(plate) ? "Plat belum tersedia" : "Plat " + plate;
-        driverPlateText.setText(vehicle + " · " + plateLabel);
+        driverVehicleText.setText(vehicle);
+        boolean hasPlate = !"-".equals(plate);
+        driverPlateText.setText(hasPlate ? plate.trim().toUpperCase(Locale.ROOT) : "Plat belum tersedia");
+        driverPlateText.setContentDescription(hasPlate ? "Nomor plat " + driverPlateText.getText() : "Plat belum tersedia");
+        driverPlateText.setVisibility(View.VISIBLE);
         setStatusText(status, driverName, hasDriverLocation);
         // Data driver dan tombol aksi berubah dari polling server; pastikan view baru/
         // yang diperbarui tetap menggunakan tema customer yang sedang aktif.

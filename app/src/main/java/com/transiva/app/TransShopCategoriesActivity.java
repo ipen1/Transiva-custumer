@@ -68,9 +68,9 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
         back.setContentDescription("Kembali");
         back.setOnClickListener(v -> finish());
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(text("Belanja Bebas", 23, true, dark ? 0xffeaf4ff : 0xff143459));
+        header.addView(text("Toko Terdaftar", 23, true, dark ? 0xffeaf4ff : 0xff143459));
         page.addView(header);
-        TextView instruction = text("Pilih kategori barang yang ingin kamu beli.", 14, false,
+        TextView instruction = text("Pilih kategori untuk melihat toko dan produk.", 14, false,
                 dark ? 0xffb7cce5 : 0xff4c6480);
         instruction.setPadding(dp(4), dp(8), dp(4), dp(8));
         page.addView(instruction);
@@ -85,6 +85,19 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
             right.setMarginStart(dp(10));
             row.addView(i + 1 < CODES.length ? tile(i + 1) : new View(this), right);
         }
+
+        // Keep registered stores with uncategorized products reachable through the full catalog.
+        TextView allStores = text("Lihat semua toko  ›", 14, true, dark ? 0xff8dc4ff : BLUE);
+        allStores.setMinHeight(dp(48));
+        allStores.setGravity(Gravity.CENTER);
+        allStores.setBackground(shape(dark ? 0xff162741 : Color.WHITE, 14));
+        allStores.setForeground(new RippleDrawable(ColorStateList.valueOf(0x250c6cea),
+                null, shape(Color.WHITE, 14)));
+        allStores.setFocusable(true);
+        allStores.setOnClickListener(v -> startActivity(new Intent(this, TransShopCatalogActivity.class)));
+        LinearLayout.LayoutParams allStoresParams = new LinearLayout.LayoutParams(-1, -2);
+        allStoresParams.topMargin = dp(12);
+        page.addView(allStores, allStoresParams);
     }
 
     private View tile(int index) {

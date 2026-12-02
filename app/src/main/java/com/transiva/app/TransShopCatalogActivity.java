@@ -78,14 +78,7 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         map.setBackground(mapBackground);
         pad(map, 16);
         add(root, map, 10);
-        map.setOnClickListener(view -> {
-            if (label.isEmpty()) {
-                startActivity(new Intent(this, TransShopCategoriesActivity.class));
-            } else {
-                startActivity(new Intent(this, TransShopLegacyActivity.class)
-                        .putExtra(TransShopCategoriesActivity.CATEGORY, category));
-            }
-        });
+        map.setOnClickListener(view -> startActivity(new Intent(this, TransShopLegacyActivity.class)));
         add(root, text(label.isEmpty() ? "Pilihan toko" : "Toko dengan produk " + label, 18, true), 18);
         search = new EditText(this);
         search.setSingleLine(true);

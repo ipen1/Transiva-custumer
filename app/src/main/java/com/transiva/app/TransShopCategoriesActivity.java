@@ -11,7 +11,6 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -19,13 +18,13 @@ import android.widget.TextView;
 public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity {
     static final String CATEGORY = "transshop_category";
     private static final int BLUE = 0xff0c6cea;
-    private static final String[] CODES = {"fashion", "beauty", "retail", "elektronik", "otomotif", "atk", "sport"};
-    private static final String[] LABELS = {"Fashion", "Beauty", "Retail", "Elektronik", "Otomotif", "ATK", "Sport"};
+    private static final String[] CODES = {"fashion", "beauty", "retail", "elektronik", "otomotif", "atk", "sport", "kesehatan"};
+    private static final String[] LABELS = {"Fashion", "Beauty", "Retail", "Elektronik", "Otomotif", "ATK", "Sport", "Kesehatan"};
     private static final String[] SUBTITLES = {"Pakaian & sepatu", "Rias & perawatan", "Kebutuhan harian",
-            "Gawai & aksesori", "Suku cadang & aksesori", "Alat tulis & kantor", "Perlengkapan olahraga"};
+            "Gawai & aksesori", "Suku cadang & aksesori", "Alat tulis & kantor", "Perlengkapan olahraga", "Perlengkapan kesehatan"};
     private static final int[] ART = {R.drawable.transshop_fashion, R.drawable.transshop_beauty,
             R.drawable.transshop_retail, R.drawable.transshop_elektronik, R.drawable.transshop_otomotif,
-            R.drawable.transshop_atk, R.drawable.transshop_sport};
+            R.drawable.transshop_atk, R.drawable.transshop_sport, R.drawable.transshop_kesehatan};
     private boolean dark;
 
     static String label(String code) {
@@ -68,22 +67,19 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
         back.setContentDescription("Kembali");
         back.setOnClickListener(v -> finish());
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(text("Toko Terdaftar", 23, true, dark ? 0xffeaf4ff : 0xff143459));
+        header.addView(text("Toko Terdaftar", 21, true, dark ? 0xffeaf4ff : 0xff143459),
+                new LinearLayout.LayoutParams(0, -2, 1));
         page.addView(header);
-        TextView instruction = text("Pilih kategori untuk melihat toko dan produk.", 14, false,
-                dark ? 0xffb7cce5 : 0xff4c6480);
-        instruction.setPadding(dp(4), dp(8), dp(4), dp(8));
-        page.addView(instruction);
-
-        for (int i = 0; i < CODES.length; i += 2) {
+        for (int i = 0; i < CODES.length; i += 4) {
             LinearLayout row = new LinearLayout(this);
             LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, -2);
-            line.topMargin = dp(10);
+            line.topMargin = dp(7);
             page.addView(row, line);
-            row.addView(tile(i), new LinearLayout.LayoutParams(0, -1, 1));
-            LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -1, 1);
-            right.setMarginStart(dp(10));
-            row.addView(i + 1 < CODES.length ? tile(i + 1) : new View(this), right);
+            for (int column = 0; column < 4; column++) {
+                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+                if (column != 0) cell.setMarginStart(dp(4));
+                row.addView(tile(i + column), cell);
+            }
         }
 
         // Keep registered stores with uncategorized products reachable through the full catalog.
@@ -103,10 +99,9 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
     private View tile(int index) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(9), dp(9), dp(9), dp(12));
-        card.setBackground(shape(dark ? 0xff162741 : Color.WHITE, 16));
-        card.setForeground(new RippleDrawable(ColorStateList.valueOf(0x250c6cea), null, shape(Color.WHITE, 16)));
-        card.setElevation(dp(2));
+        card.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        card.setPadding(0, dp(3), 0, dp(5));
+        card.setForeground(new RippleDrawable(ColorStateList.valueOf(0x250c6cea), null, shape(Color.WHITE, 12)));
         card.setFocusable(true);
         card.setContentDescription(LABELS[index] + ", " + SUBTITLES[index]);
         card.setOnClickListener(v -> {
@@ -114,21 +109,13 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         });
 
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(ART[index]);
-        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        icon.setBackground(shape(new int[]{0xffcdd0f8,0xfffbd7c8,0xffb8f1f9,0xffc3ddf9,0xffcce5f9,0xfffaecbf,0xffb9f7e3}[index], 12));
-        icon.setClipToOutline(true);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(icon, new LinearLayout.LayoutParams(-1, dp(96)));
-        TextView title = text(LABELS[index], 17, true, dark ? 0xffeaf4ff : 0xff143459);
-        title.setPadding(dp(2), dp(8), dp(2), 0);
+        CustomerServiceArtworkView icon = new CustomerServiceArtworkView(this, ART[index], dp(70), true);
+        card.addView(icon, new LinearLayout.LayoutParams(-2, -2));
+        TextView title = text(LABELS[index], 12, true, dark ? 0xffeaf4ff : 0xff143459);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(3), 0, 0);
         title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(title);
-        TextView subtitle = text(SUBTITLES[index], 12, false, dark ? 0xffb7cce5 : 0xff4c6480);
-        subtitle.setPadding(dp(2), dp(2), dp(2), 0);
-        subtitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(subtitle);
+        card.addView(title, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
 

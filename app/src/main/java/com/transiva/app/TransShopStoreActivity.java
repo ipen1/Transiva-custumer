@@ -1,65 +1,491 @@
 package com.transiva.app;
 
-import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.*;
-import org.json.*;
-import java.util.*;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
-/** Detail toko dan pilihan barang. Checkout tetap memakai alur TransShop yang sudah ada. */
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/** Products arrive in pages; selections are keyed by product ID across pages and searches. */
 public class TransShopStoreActivity extends CustomerAdaptiveActivity {
- private JSONObject store; private JSONArray items; private final LinkedHashMap<Integer,Integer> quantities=new LinkedHashMap<>();
- private LinearLayout products; private final Map<Integer,TextView> quantityLabels=new HashMap<>(); private static final int PRODUCT_REQUEST=202; private TextView summary; private Button checkout; private final int blue=Color.rgb(12,108,234); private final int green=Color.rgb(25,132,94);
- private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
- private GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
- private TextView text(String s,int size,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.rgb(24,53,87));if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
- private void add(LinearLayout p,View v,int top){LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(-1,-2);l.topMargin=dp(top);p.addView(v,l);}
- private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
- private int limit(JSONObject item){if(item==null)return 0; int max=99; if(item.has("stock")&&!item.isNull("stock"))max=Math.min(max,Math.max(0,item.optInt("stock",0)));return max;}
- private String money(double value){return "Rp "+String.format(new Locale("id","ID"),"%,.0f",value);}
- private TextView action(String symbol,boolean primary){TextView v=text(symbol,22,true);v.setGravity(Gravity.CENTER);v.setTextColor(primary?Color.WHITE:blue);v.setBackground(bg(primary?blue:Color.rgb(235,243,255),10));v.setContentDescription(primary?"Tambah jumlah":"Kurangi jumlah");return v;}
- @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);for(Map.Entry<Integer,Integer> e:quantities.entrySet())out.putInt("cart_"+e.getKey(),e.getValue());}
- private void pad(View v,int n){v.setPadding(dp(n),dp(n),dp(n),dp(n));}
- @Override public void onCreate(Bundle state){super.onCreate(state);try{store=new JSONObject(getIntent().getStringExtra("store_json"));}catch(Exception e){finish();return;}items=store.optJSONArray("items");if(items==null)items=new JSONArray();if(state!=null)for(int i=0;i<items.length();i++){int q=state.getInt("cart_"+i,0);if(q>0)quantities.put(i,Math.min(limit(items.optJSONObject(i)),q));}CustomerWindowPolicy.status(getWindow(), blue);CustomerWindowPolicy.navigation(getWindow(), Color.rgb(5,16,29));LinearLayout page=col();page.setBackgroundColor(Color.rgb(246,249,255));setContentView(page);
- ScrollView sc=new ScrollView(this);LinearLayout root=col();pad(root,16);sc.addView(root);sc.setClipToPadding(false);sc.setPadding(0,0,0,dp(20));page.addView(sc,new LinearLayout.LayoutParams(-1,0,1));TextView back=text("‹  Detail Toko",23,true);pad(back,5);add(root,back,0);back.setOnClickListener(v->finish());
- LinearLayout profile=col();pad(profile,17);profile.setBackground(bg(Color.WHITE,18));LinearLayout shopHead=new LinearLayout(this);shopHead.setGravity(Gravity.CENTER_VERTICAL);ImageView logo=new ImageView(this);TransShopImages.load(logo,TransShopImages.shop(store));shopHead.addView(logo,new LinearLayout.LayoutParams(dp(76),dp(76)));TextView shopName=text(store.optString("name","Toko TransShop"),22,true);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(12);shopHead.addView(shopName,titleLp);add(profile,shopHead,0);add(profile,text("📍  "+store.optString("location","Alamat toko belum tersedia"),14,false),9);String desc=store.optString("description","");if(!desc.isEmpty())add(profile,text(desc,14,false),7);boolean isVerified=store.optBoolean("verified",false)||store.optInt("verified",0)==1||"verified".equalsIgnoreCase(store.optString("status"));TextView verified=text(isVerified?"✓ Merchant Terverifikasi TransShop":"Toko terdaftar di TransShop",13,true);verified.setTextColor(isVerified?green:Color.rgb(91,108,126));add(profile,verified,10);add(root,profile,14);
- TextView heading=text("Produk toko",20,true);add(root,heading,19);
- if(store.optString("id").startsWith("pos:"))add(root,text("Harga dan stok bisa berubah saat driver berbelanja.",12,false),4);products=col();add(root,products,4);for(int i=0;i<items.length();i++)renderItem(i);if(getIntent().hasExtra("selected_index")){int selected=getIntent().getIntExtra("selected_index",-1);if(selected>=0&&selected<items.length())quantities.put(selected,Math.min(limit(items.optJSONObject(selected)),Math.max(1,getIntent().getIntExtra("selected_quantity",1))));}if(items.length()==0)add(products,text("Belum ada produk yang tersedia.",14,false),10);
- TextView wa=text("Hubungi toko via WhatsApp  ›",15,true);wa.setTextColor(blue);wa.setGravity(Gravity.CENTER);wa.setBackground(bg(Color.WHITE,14));pad(wa,15);if(!store.optString("whatsapp").trim().isEmpty()){add(root,wa,18);wa.setOnClickListener(v->whatsapp());}
- LinearLayout bottom=col();pad(bottom,12);bottom.setBackground(bg(Color.WHITE,16));summary=text("Pilih produk untuk dipesan",13,false);add(bottom,summary,0);checkout=new Button(this);checkout.setTextColor(Color.WHITE);checkout.setBackground(bg(blue,13));add(bottom,checkout,6);page.addView(bottom);checkout.setOnClickListener(v->order());update();}
- private void renderItem(int index){
- JSONObject item=items.optJSONObject(index);if(item==null)return;
- LinearLayout card=col();pad(card,13);card.setBackground(bg(Color.WHITE,16));
- LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
- ImageView photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);TransShopImages.load(photo,TransShopImages.product(item));
- head.addView(photo,new LinearLayout.LayoutParams(dp(88),dp(88)));
- LinearLayout info=col();LinearLayout.LayoutParams il=new LinearLayout.LayoutParams(0,-2,1);il.leftMargin=dp(12);head.addView(info,il);
- add(info,text(item.optString("name","Produk"),17,true),0);
- String desc=item.optString("description","");if(!desc.isEmpty()){TextView d=text(desc,13,false);d.setMaxLines(2);d.setEllipsize(android.text.TextUtils.TruncateAt.END);add(info,d,4);}
- add(info,text(money(item.optDouble("price",0)),16,true),6);
- if(item.has("stock")&&!item.isNull("stock")){TextView stock=text(limit(item)==0?"Stok habis":"Stok: "+item.optInt("stock"),12,true);stock.setTextColor(limit(item)==0?Color.rgb(180,55,55):green);add(info,stock,4);}
- add(card,head,0);
- View.OnClickListener detailClick=v->{Intent detail=new Intent(this,TransShopProductActivity.class);detail.putExtra("store_json",store.toString());detail.putExtra("product_json",item.toString());detail.putExtra("product_index",index);detail.putExtra("selected_quantity",CustomerApi23Compat.getOrDefault(quantities,index,0));startActivityForResult(detail,PRODUCT_REQUEST);};
- head.setOnClickListener(detailClick);
- LinearLayout foot=new LinearLayout(this);foot.setGravity(Gravity.CENTER_VERTICAL);
- TextView see=text("Lihat detail produk ›",12,true);see.setTextColor(blue);see.setOnClickListener(detailClick);foot.addView(see,new LinearLayout.LayoutParams(0,dp(44),1));see.setGravity(Gravity.CENTER_VERTICAL);
- TextView minus=action("−",false),plus=action("+",true),qty=text("0",16,true);qty.setGravity(Gravity.CENTER);quantityLabels.put(index,qty);
- foot.addView(minus,new LinearLayout.LayoutParams(dp(40),dp(40)));foot.addView(qty,new LinearLayout.LayoutParams(dp(34),dp(40)));foot.addView(plus,new LinearLayout.LayoutParams(dp(40),dp(40)));
- add(card,foot,8);
- minus.setOnClickListener(v->{int q=Math.max(0,CustomerApi23Compat.getOrDefault(quantities,index,0)-1);quantities.put(index,q);update();});
- plus.setOnClickListener(v->{int q=Math.min(limit(item),CustomerApi23Compat.getOrDefault(quantities,index,0)+1);quantities.put(index,q);update();});
- plus.setEnabled(limit(item)>0);plus.setAlpha(limit(item)>0?1f:.4f);
- add(products,card,10);
- }
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==PRODUCT_REQUEST&&result==RESULT_OK&&data!=null){int index=data.getIntExtra("product_index",-1);if(index>=0&&index<items.length()){int q=Math.max(0,Math.min(limit(items.optJSONObject(index)),data.getIntExtra("selected_quantity",0)));quantities.put(index,q);TextView label=quantityLabels.get(index);if(label!=null)label.setText(String.valueOf(q));update();}}}
- private void update(){int count=0;double total=0;for(Map.Entry<Integer,Integer> e:quantities.entrySet()){JSONObject item=items.optJSONObject(e.getKey());if(item!=null){int q=Math.max(0,Math.min(limit(item),e.getValue()));count+=q;total+=item.optDouble("price",0)*q;TextView label=quantityLabels.get(e.getKey());if(label!=null)label.setText(String.valueOf(q));}}summary.setText(count==0?"Pilih produk untuk dipesan":count+" barang  •  "+money(total)+"\\nBelum termasuk biaya layanan/antar");checkout.setEnabled(count>0);checkout.setAlpha(count>0?1f:.55f);checkout.setAllCaps(false);checkout.setText(count>0?"Lanjut pemesanan  →":"Pilih produk dahulu");}
- private void order(){StringBuilder list=new StringBuilder("Belanja di ").append(store.optString("name")).append("\nAlamat toko: ").append(store.optString("location"));double total=0;for(Map.Entry<Integer,Integer> e:quantities.entrySet()){int q=Math.min(limit(items.optJSONObject(e.getKey())),e.getValue());if(q<=0)continue;JSONObject item=items.optJSONObject(e.getKey());if(item==null)continue;list.append("\n").append(q).append("x ").append(item.optString("name")).append(" @ Rp ").append(String.format(new Locale("id","ID"),"%,.0f",item.optDouble("price",0)));total+=q*item.optDouble("price",0);}list.append("\nSubtotal referensi produk: Rp ").append(String.format(new Locale("id","ID"),"%,.0f",total));Intent intent=new Intent(this,TransShopLegacyActivity.class);intent.putExtra("transshop_catalog_list",list.toString());intent.putExtra("transshop_store_json",store.toString());JSONArray cart=new JSONArray();for(Map.Entry<Integer,Integer> e:quantities.entrySet()){if(e.getValue()<=0)continue;JSONObject product=items.optJSONObject(e.getKey());if(product==null)continue;JSONObject line=new JSONObject();try{line.put("name",product.optString("name"));line.put("quantity",Math.min(limit(product),e.getValue()));line.put("price",product.optDouble("price",0));cart.put(line);}catch(JSONException ignored){}}intent.putExtra("transshop_cart_json",cart.toString());startActivity(intent);}
- private void whatsapp(){String p=store.optString("whatsapp","").replaceAll("[^0-9]","");if(p.startsWith("0"))p="62"+p.substring(1);if(!p.matches("[1-9][0-9]{7,14}")){Toast.makeText(this,"Nomor WhatsApp toko belum valid",Toast.LENGTH_SHORT).show();return;}Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/"+p+"?text="+Uri.encode("Halo, saya melihat "+store.optString("name")+" di Transiva TransShop.")));try{startActivity(i);}catch(Exception e){Toast.makeText(this,"Tidak dapat membuka WhatsApp",Toast.LENGTH_SHORT).show();}}
+    private static final int BLUE = 0xff0c6cea;
+    private static final int PRODUCT_REQUEST = 202;
+    private final TransShopPageRequest request = new TransShopPageRequest();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable searchChange = this::startSearch;
+    private final ArrayList<JSONObject> items = new ArrayList<>();
+    private final Map<String, Integer> positions = new HashMap<>();
+    private final Map<String, JSONObject> cart = new LinkedHashMap<>();
+    private JSONObject store, pendingProduct;
+    private JSONArray legacyProducts;
+    private String category, query = "", cursor = "";
+    private boolean paged, loading, failed;
+    private RecyclerView list;
+    private ProductAdapter adapter;
+    private EditText search;
+    private TextView summary;
+    private Button checkout;
+    private int surface, background, ink, link, muted, accent;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        try {
+            store = new JSONObject(getIntent().getStringExtra("store_json"));
+        } catch (Exception invalid) {
+            finish();
+            return;
+        }
+        paged = getIntent().getBooleanExtra("paged_catalog", false);
+        category = getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY);
+        legacyProducts = store.optJSONArray("items");
+        if (legacyProducts == null) legacyProducts = new JSONArray();
+        if (state == null) {
+            JSONObject selected = legacyProducts.optJSONObject(getIntent().getIntExtra("selected_index", -1));
+            if (selected != null) setQuantity(selected, getIntent().getIntExtra("selected_quantity", 1));
+        } else {
+            try {
+                JSONArray saved = new JSONArray(state.getString("cart", "[]"));
+                for (int i = 0; i < saved.length(); i++) {
+                    JSONObject row = saved.getJSONObject(i);
+                    cart.put(row.optString("id"), row);
+                }
+                String pending = state.getString("pending_product");
+                if (pending != null) pendingProduct = new JSONObject(pending);
+            } catch (JSONException ignored) { }
+        }
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        background = dark ? 0xff0c182a : 0xffeef6ff;
+        surface = dark ? 0xff162741 : Color.WHITE;
+        ink = dark ? 0xffedf5ff : 0xff143459;
+        muted = dark ? 0xffb7cce5 : 0xff536d87;
+        accent = dark ? 0xff203957 : 0xffdfedff;
+        link = dark ? 0xff98cbff : 0xff075ec9;
+        CustomerWindowPolicy.status(getWindow(), dark ? 0xff102d5c : BLUE);
+        CustomerWindowPolicy.navigation(getWindow(), 0xff05101d);
+
+        LinearLayout root = column();
+        root.setPadding(dp(12), dp(5), dp(12), dp(6));
+        root.setBackgroundColor(background);
+        root.setFocusableInTouchMode(true);
+        setContentView(root);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("‹", 30, true);
+        back.setGravity(Gravity.CENTER);
+        back.setContentDescription("Kembali");
+        header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(46)));
+        back.setOnClickListener(v -> finish());
+        LinearLayout title = column();
+        add(title, text(store.optString("name", "Detail toko"), 18, true), 0);
+        TextView location = text(store.optString("location"), 11, false);
+        location.setTextColor(muted);
+        add(title, location, 1);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!TransShopImages.field(store, "whatsapp").isEmpty()) {
+            TextView contact = text("WhatsApp", 12, true);
+            contact.setTextColor(link);
+            contact.setPadding(dp(6), dp(10), dp(4), dp(10));
+            contact.setOnClickListener(v -> whatsapp());
+            header.addView(contact);
+        }
+        add(root, header, 0);
+        String description = TransShopImages.field(store, "description");
+        if (!description.isEmpty()) {
+            TextView detail = text(description, 12, false);
+            detail.setTextColor(muted);
+            detail.setMaxLines(2);
+            detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            add(root, detail, 4);
+            detail.setOnClickListener(v -> new TransivaAlertDialogBuilder(this)
+                    .setTitle(store.optString("name")).setMessage(description).setPositiveButton("Tutup", null).show());
+        }
+        search = new EditText(this);
+        search.setSingleLine();
+        search.setTextSize(14);
+        search.setTextColor(ink);
+        search.setHintTextColor(muted);
+        search.setHint("Cari produk di toko ini");
+        search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+        search.setMinHeight(dp(44));
+        search.setPadding(dp(12), dp(7), dp(12), dp(7));
+        search.setBackground(shape(surface, 12));
+        if (state != null) search.setText(state.getString("query", ""));
+        add(root, search, 6);
+
+        list = new RecyclerView(this);
+        list.setLayoutManager(new LinearLayoutManager(this));
+        adapter = new ProductAdapter();
+        list.setAdapter(adapter);
+        LinearLayout.LayoutParams listSize = new LinearLayout.LayoutParams(-1, 0, 1);
+        listSize.topMargin = dp(7);
+        root.addView(list, listSize);
+
+        LinearLayout footer = column();
+        footer.setPadding(dp(10), dp(6), dp(10), dp(6));
+        footer.setBackground(shape(surface, 12));
+        summary = text("", 12, true);
+        summary.setPadding(0, dp(4), 0, dp(3));
+        summary.setOnClickListener(v -> showCart());
+        add(footer, summary, 0);
+        checkout = new Button(this);
+        checkout.setAllCaps(false);
+        checkout.setTextColor(Color.WHITE);
+        checkout.setBackground(shape(BLUE, 11));
+        checkout.setMinHeight(dp(44));
+        checkout.setOnClickListener(v -> order());
+        add(footer, checkout, 2);
+        add(root, footer, 5);
+        updateCart();
+        root.requestFocus();
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                request.cancel();
+                loading = true;
+                failed = false;
+                items.clear();
+                positions.clear();
+                cursor = "";
+                adapter.notifyDataSetChanged();
+                main.removeCallbacks(searchChange);
+                main.postDelayed(searchChange, 400);
+            }
+            @Override public void afterTextChanged(Editable e) {}
+        });
+        startSearch();
+    }
+
+    private void startSearch() {
+        query = search.getText().toString().trim();
+        cursor = "";
+        loading = false;
+        failed = false;
+        items.clear();
+        positions.clear();
+        list.scrollToPosition(0);
+        if (paged) {
+            adapter.notifyDataSetChanged();
+            load();
+        } else {
+            String term = query.toLowerCase(Locale.ROOT);
+            for (int i = 0; i < legacyProducts.length(); i++) {
+                JSONObject row = legacyProducts.optJSONObject(i);
+                if (row != null && row.optString("name").toLowerCase(Locale.ROOT).contains(term)) appendProduct(row);
+            }
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    private void load() {
+        if (loading) return;
+        loading = true;
+        failed = false;
+        adapter.notifyItemChanged(items.size());
+        Uri url = TransShopPageRequest.url("items", category, query, cursor)
+                .appendQueryParameter("store", store.optString("id")).build();
+        request.load(url, "items", page -> {
+            loading = false;
+            failed = page == null;
+            if (!failed) {
+                int first = items.size();
+                JSONArray rows = page.optJSONArray("items");
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+                    if (row == null || !appendProduct(row)) continue;
+                    if (cart.containsKey(row.optString("id"))) setQuantity(row, quantity(row));
+                }
+                cursor = page.optString("next_cursor", "");
+                adapter.notifyItemRangeInserted(first, items.size() - first);
+                updateCart();
+            }
+            adapter.notifyItemChanged(items.size());
+        });
+    }
+
+    private View product(JSONObject item) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), dp(6), dp(8), dp(6));
+        row.setBackground(shape(surface, 12));
+        ImageView photo = new ImageView(this);
+        TransShopImages.load(photo, TransShopImages.product(item));
+        photo.setBackground(shape(accent, 8));
+        photo.setClipToOutline(true);
+        row.addView(photo, new LinearLayout.LayoutParams(dp(51), dp(51)));
+        LinearLayout copy = column();
+        LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(0, -2, 1);
+        fill.setMarginStart(dp(8));
+        row.addView(copy, fill);
+        add(copy, text(item.optString("name"), 14, true), 0);
+        TextView price = text(money(item.optDouble("price",0)), 12, true);
+        price.setTextColor(link);
+        add(copy, price, 2);
+        if (limit(item) == 0) {
+            TextView sold = text("Stok habis", 11, false);
+            sold.setTextColor(muted);
+            add(copy, sold, 2);
+        }
+        row.setOnClickListener(v -> openProduct(item));
+        int selected = quantity(item);
+        if (selected > 0) {
+            TextView minus = control("−", "Kurangi jumlah");
+            row.addView(minus);
+            minus.setOnClickListener(v -> change(item, -1));
+            TextView count = text(String.valueOf(selected), 13, true);
+            count.setGravity(Gravity.CENTER);
+            count.setMinWidth(dp(22));
+            row.addView(count);
+        }
+        TextView plus = control("+", "Tambah jumlah");
+        row.addView(plus);
+        plus.setEnabled(selected < limit(item));
+        plus.setAlpha(plus.isEnabled() ? 1f : .45f);
+        plus.setOnClickListener(v -> change(item, 1));
+        return row;
+    }
+
+    private TextView control(String symbol, String meaning) {
+        TextView view = text(symbol, 20, true);
+        view.setTextColor(link);
+        view.setContentDescription(meaning);
+        view.setGravity(Gravity.CENTER);
+        view.setBackground(shape(accent, 8));
+        view.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return view;
+    }
+
+    private void openProduct(JSONObject product) {
+        pendingProduct = product;
+        startActivityForResult(new Intent(this, TransShopProductActivity.class)
+                .putExtra("store_json", store.toString())
+                .putExtra("product_json", product.toString())
+                .putExtra("product_index", indexOf(product.optString("id")))
+                .putExtra("selected_quantity", quantity(product)), PRODUCT_REQUEST);
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PRODUCT_REQUEST) return;
+        if (result == RESULT_OK && data != null && pendingProduct != null) {
+            int index = indexOf(pendingProduct.optString("id"));
+            setQuantity(index >= 0 ? items.get(index) : pendingProduct, data.getIntExtra("selected_quantity",0));
+            if (index >= 0) adapter.notifyItemChanged(index);
+            updateCart();
+        }
+        pendingProduct = null;
+    }
+
+    private boolean appendProduct(JSONObject item) {
+        String id = item.optString("id");
+        if (id.isEmpty() || positions.containsKey(id)) return false;
+        positions.put(id, items.size());
+        items.add(item);
+        return true;
+    }
+
+    private int indexOf(String id) {
+        Integer position = positions.get(id);
+        return position == null ? -1 : position;
+    }
+
+    private int quantity(JSONObject item) {
+        JSONObject row = cart.get(item.optString("id"));
+        return row == null ? 0 : row.optInt("quantity");
+    }
+
+    private void setQuantity(JSONObject item, int count) {
+        String id = item.optString("id");
+        if (id.isEmpty()) return;
+        int qty = Math.max(0, Math.min(limit(item), count));
+        if (qty == 0) {
+            cart.remove(id);
+            return;
+        }
+        try {
+            JSONObject line = new JSONObject().put("id", id).put("name", item.optString("name"))
+                    .put("price", item.optDouble("price",0)).put("quantity",qty);
+            if (item.has("stock")) line.put("stock",item.opt("stock"));
+            cart.put(id, line);
+        } catch (JSONException ignored) { }
+    }
+
+    private int limit(JSONObject item) {
+        return item.isNull("stock") ? 99 : Math.min(99, Math.max(0,item.optInt("stock")));
+    }
+
+    private void change(JSONObject item, int amount) {
+        setQuantity(item, quantity(item) + amount);
+        int position = indexOf(item.optString("id"));
+        if (position >= 0) adapter.notifyItemChanged(position);
+        updateCart();
+    }
+
+    private void updateCart() {
+        double total = 0;
+        int count = 0;
+        for (JSONObject line : cart.values()) {
+            count += line.optInt("quantity");
+            total += line.optDouble("price",0) * line.optInt("quantity");
+        }
+        summary.setText(count == 0 ? "Pilih produk untuk dipesan"
+                : count + " barang  ·  " + money(total) + "  ›\nBelum termasuk biaya layanan/antar");
+        summary.setClickable(count > 0);
+        checkout.setEnabled(count > 0);
+        checkout.setAlpha(count > 0 ? 1f : .5f);
+        checkout.setText(count > 0 ? "Lanjut pemesanan  ›" : "Pilih produk dahulu");
+    }
+
+    private void showCart() {
+        ArrayList<JSONObject> selected = new ArrayList<>(cart.values());
+        String[] labels = new String[selected.size()];
+        for (int i = 0; i < labels.length; i++) {
+            JSONObject line = selected.get(i);
+            labels[i] = line.optInt("quantity") + " × " + line.optString("name");
+        }
+        new TransivaAlertDialogBuilder(this).setTitle("Daftar belanja")
+                .setItems(labels, (dialog, index) -> {
+                    JSONObject line = selected.get(index);
+                    new TransivaAlertDialogBuilder(this).setTitle(line.optString("name"))
+                            .setMessage("Hapus produk ini dari daftar belanja?")
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton("Hapus", (confirm, button) -> change(line, -quantity(line))).show();
+                }).setNegativeButton("Tutup", null).show();
+    }
+
+    private void order() {
+        if (cart.isEmpty()) return;
+        StringBuilder note = new StringBuilder("Belanja di ").append(store.optString("name"))
+                .append("\nAlamat toko: ").append(store.optString("location"));
+        double total = 0;
+        for (JSONObject line : cart.values()) {
+            int qty = line.optInt("quantity");
+            double price = line.optDouble("price",0);
+            note.append("\n").append(qty).append("x ").append(line.optString("name")).append(" @ ").append(money(price));
+            total += qty * price;
+        }
+        note.append("\nSubtotal referensi produk: ").append(money(total));
+        if (note.length() > 2000) {
+            Toast.makeText(this, "Daftar belanja terlalu panjang. Kurangi beberapa produk.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        startActivity(new Intent(this, TransShopLegacyActivity.class)
+                .putExtra("transshop_catalog_list", note.toString())
+                .putExtra("transshop_store_json", store.toString())
+                .putExtra("transshop_cart_json", new JSONArray(cart.values()).toString()));
+    }
+
+    private void whatsapp() {
+        String phone = store.optString("whatsapp").replaceAll("[^0-9]", "");
+        if (phone.startsWith("0")) phone = "62" + phone.substring(1);
+        if (phone.matches("[1-9][0-9]{7,14}")) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + phone + "?text="
+                        + Uri.encode("Halo, saya melihat " + store.optString("name") + " di Transiva TransShop."))));
+                return;
+            } catch (Exception ignored) { }
+        }
+        Toast.makeText(this, "WhatsApp toko belum dapat dibuka.", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("cart", new JSONArray(cart.values()).toString());
+        if (search != null) state.putString("query", search.getText().toString());
+        if (pendingProduct != null) state.putString("pending_product", pendingProduct.toString());
+    }
+
+    @Override protected void onDestroy() {
+        main.removeCallbacks(searchChange);
+        request.close();
+        super.onDestroy();
+    }
+
+    private final class ProductAdapter extends RecyclerView.Adapter<ProductHolder> {
+        @Override public int getItemCount() { return items.size() + 1; }
+        @Override public ProductHolder onCreateViewHolder(ViewGroup parent, int type) {
+            FrameLayout frame = new FrameLayout(TransShopStoreActivity.this);
+            frame.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));
+            return new ProductHolder(frame);
+        }
+        @Override public void onBindViewHolder(ProductHolder holder, int position) {
+            FrameLayout frame = holder.frame;
+            frame.removeAllViews();
+            frame.setPadding(0,0,0,dp(6));
+            if (position < items.size()) {
+                frame.addView(product(items.get(position)),new FrameLayout.LayoutParams(-1,-2));
+                return;
+            }
+            if (!loading && !failed && cursor.isEmpty() && !items.isEmpty()) return;
+            TextView status = text(loading ? "Memuat produk…" : failed ? "Produk belum dapat dimuat. Coba lagi"
+                    : !cursor.isEmpty() ? "Muat lebih banyak produk" : "Tidak ada produk yang tampil.", 13, true);
+            status.setGravity(Gravity.CENTER);
+            status.setTextColor(link);
+            status.setMinHeight(dp(44));
+            if (!loading && (failed || !cursor.isEmpty())) status.setOnClickListener(view -> load());
+            frame.addView(status,new FrameLayout.LayoutParams(-1,-2));
+        }
+    }
+
+    private static final class ProductHolder extends RecyclerView.ViewHolder {
+        private final FrameLayout frame;
+        ProductHolder(FrameLayout frame) { super(frame); this.frame = frame; }
+    }
+
+    private String money(double value) { return "Rp " + String.format(new Locale("id","ID"),"%,.0f",value); }
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+    private TextView text(String value, int size, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(ink);
+        if (bold) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return view;
+    }
+    private void add(LinearLayout parent, View child, int margin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin = dp(margin);
+        parent.addView(child, params);
+    }
 }

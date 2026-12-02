@@ -12,7 +12,6 @@ final class CustomerServiceArtworkView extends View {
     private final Drawable artwork;
     private final int preferred;
     private final boolean fullTile;
-    private final android.graphics.Path clip = new android.graphics.Path();
     private final float density;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF outer=new RectF();
@@ -32,15 +31,8 @@ final class CustomerServiceArtworkView extends View {
         super.onDraw(canvas);
         float side=Math.min(getWidth(),getHeight());if(side<=0)return;
         if (fullTile && artwork != null) {
-            outer.set(0,0,getWidth(),getHeight());
-            clip.reset();
-            float radius=Math.min(9*density,side/6f);
-            clip.addRoundRect(outer,radius,radius,android.graphics.Path.Direction.CW);
-            int saved=canvas.save();
-            canvas.clipPath(clip);
             artwork.setBounds(0,0,getWidth(),getHeight());
             artwork.draw(canvas);
-            canvas.restoreToCount(saved);
             return;
         }
         float stroke=Math.max(1,density),radius=Math.min(12*density,side/5f);

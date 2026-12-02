@@ -102,15 +102,6 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         add(root, search, 2);
         if (state != null) search.setText(state.getString("query", ""));
 
-        TextView map = text("Titip belanja lewat peta  ›", 13, true);
-        map.setMinHeight(dp(44));
-        map.setGravity(Gravity.CENTER_VERTICAL);
-        map.setPadding(dp(13), dp(4), dp(13), dp(4));
-        map.setTextColor(link);
-        map.setBackground(shape(accentSurface, 12));
-        add(root, map, 7);
-        map.setOnClickListener(view -> startActivity(new Intent(this, TransShopLegacyActivity.class)));
-
         status = text("", 13, false);
         status.setPadding(dp(2), dp(4), dp(2), 0);
         add(root, status, 6);
@@ -213,8 +204,19 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         card.setBackground(shape(surface, 14));
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo = image(TransShopImages.shop(shop), R.drawable.ic_food_home_store);
-        head.addView(logo, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        FrameLayout avatar = new FrameLayout(this);
+        avatar.setBackground(shape(accentSurface, 9));
+        avatar.setClipToOutline(true);
+        String shopName = shop.optString("name", "Toko");
+        TextView initials = text(initials(shopName), 14, true);
+        initials.setTextColor(link);
+        initials.setGravity(Gravity.CENTER);
+        initials.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        avatar.addView(initials, new FrameLayout.LayoutParams(-1,-1));
+        ImageView logo = new ImageView(this);
+        RemoteImageLoader.loadCenterCrop(logo, TransShopImages.url(TransShopImages.shop(shop)), 0);
+        avatar.addView(logo, new FrameLayout.LayoutParams(-1,-1));
+        head.addView(avatar, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout info = column();
         LinearLayout.LayoutParams growing = new LinearLayout.LayoutParams(0, -2, 1);
         growing.setMarginStart(dp(8));
@@ -241,6 +243,14 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
             preview.addView(product == null ? new View(this) : productTile(shop, product), cell);
         }
         add(card, preview, 6);
+        if (shop.optBoolean("has_more_products")) {
+            TextView more = text("Lihat semua produk  ›", 12, true);
+            more.setTextColor(link);
+            more.setGravity(Gravity.CENTER);
+            more.setMinHeight(dp(44));
+            more.setOnClickListener(v -> open(shop, null));
+            add(card, more, 2);
+        }
         return card;
     }
 
@@ -250,7 +260,7 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         tile.setBackground(shape(background, 10));
         tile.addView(image(TransShopImages.product(item), R.drawable.ic_food_home_store),
                 new LinearLayout.LayoutParams(-1, dp(63)));
-        TextView name = text(item.optString("name"), 12, true);
+        TextView name = text(displayName(item.optString("name")), 12, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         add(tile, name, 4);
@@ -259,6 +269,38 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         add(tile, price, 2);
         tile.setOnClickListener(view -> open(shop, item));
         return tile;
+    }
+
+    private String initials(String name) {
+        StringBuilder initials = new StringBuilder();
+        for (String word : name.trim().split("\\s+")) {
+            if (!word.isEmpty()) initials.appendCodePoint(word.codePointAt(0));
+            if (initials.codePointCount(0, initials.length()) == 2) break;
+        }
+        return initials.length() == 0 ? "T" : initials.toString().toUpperCase(new Locale("id","ID"));
+    }
+
+    private String displayName(String name) {
+        if (!name.equals(name.toLowerCase(Locale.ROOT))) return name;
+        StringBuilder text = new StringBuilder(name.length());
+        boolean start = true;
+        for (int i=0; i<name.length();) {
+            int point=name.codePointAt(i);
+            text.appendCodePoint(start ? Character.toTitleCase(point) : point);
+            start=Character.isWhitespace(point);
+            i+=Character.charCount(point);
+        }
+        return text.toString();
+    }
+
+    private TextView mapAction() {
+        TextView map = text("Titip belanja lewat peta  ›", 12, true);
+        map.setMinHeight(dp(44));
+        map.setGravity(Gravity.CENTER);
+        map.setTextColor(link);
+        map.setBackground(shape(accentSurface, 11));
+        map.setOnClickListener(view -> startActivity(new Intent(this, TransShopLegacyActivity.class)));
+        return map;
     }
 
     private ImageView image(String url, int placeholder) {
@@ -304,15 +346,21 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
             if (position < stores.size()) {
                 frame.setPadding(0, 0, 0, dp(7));
                 frame.addView(shopCard(stores.get(position)), new FrameLayout.LayoutParams(-1, -2));
-            } else if (!cursor.isEmpty() || failed && !stores.isEmpty()) {
-                TextView more = text(loading ? "Memuat…" : failed ? "Coba lagi" : "Muat lebih banyak toko", 13, true);
-                more.setGravity(Gravity.CENTER);
-                more.setMinHeight(dp(44));
-                more.setTextColor(link);
-                more.setBackground(shape(surface, 12));
-                more.setEnabled(!loading);
-                more.setOnClickListener(v -> load());
-                frame.addView(more, new FrameLayout.LayoutParams(-1, -2));
+            } else {
+                LinearLayout footer = column();
+                if (!cursor.isEmpty() || failed && !stores.isEmpty()) {
+                    TextView more = text(loading ? "Memuat…" : failed ? "Coba lagi" : "Muat lebih banyak toko", 13, true);
+                    more.setGravity(Gravity.CENTER);
+                    more.setMinHeight(dp(44));
+                    more.setTextColor(link);
+                    more.setBackground(shape(surface, 12));
+                    more.setEnabled(!loading);
+                    more.setOnClickListener(v -> load());
+                    add(footer,more,0);
+                }
+                if (!loading || !stores.isEmpty()) add(footer,mapAction(),footer.getChildCount()==0?0:6);
+                frame.setPadding(0,0,0,dp(6));
+                frame.addView(footer, new FrameLayout.LayoutParams(-1, -2));
             }
         }
     }

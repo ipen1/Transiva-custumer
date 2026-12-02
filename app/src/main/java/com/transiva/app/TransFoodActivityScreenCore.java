@@ -106,6 +106,21 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     protected Runnable homeSearchRunnable;
     protected int currentScreen = 0; // 0=home, 1=menu, 2=checkout, 3=success, 4=saved carts
     protected String homeMode = "nearby";
+    private String homeFoodCategory = "";
+    private boolean categorySearchFailed;
+    private LinearLayout foodCategoryGrid;
+    private static final String[] FOOD_CATEGORY_CODES = {
+            "makanan", "minuman", "snack", "dessert", "fastfood", "mie", "kopi", "daerah", "seafood"
+    };
+    private static final String[] FOOD_CATEGORY_LABELS = {
+            "Makanan", "Minuman", "Snack & Jajanan", "Roti & Dessert", "Fast Food", "Mie & Bakso",
+            "Kopi & Kafe", "Khas Daerah", "Ikan & Seafood"
+    };
+    private static final int[] FOOD_CATEGORY_ART = {
+            R.drawable.transfood_category_makanan, R.drawable.transfood_category_minuman, R.drawable.transfood_category_snack,
+            R.drawable.transfood_category_dessert, R.drawable.transfood_category_fastfood, R.drawable.transfood_category_mie,
+            R.drawable.transfood_category_kopi, R.drawable.transfood_category_daerah, R.drawable.transfood_category_seafood
+    };
     protected volatile boolean restaurantsLoadFinished = false;
     protected boolean restaurantsLoading = false;
     protected String foodLoadError = "";
@@ -285,7 +300,9 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         scroll.refresh = () -> {
             kabarNextFetch=0;
             refreshMerchantStories(scroll::finishRefresh);
-            catalogRefreshEpoch=System.currentTimeMillis();loadRestaurants(false);
+            catalogRefreshEpoch=System.currentTimeMillis();
+            if (!homeFoodCategory.isEmpty()) lastMenuIndexAt=0;
+            loadRestaurants(false);
             if("favorites".equals(homeMode))loadFavoriteIds();
         };
         root = new LinearLayout(this);
@@ -354,6 +371,12 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         addHomeSearchBar();
         addQuickMenus();
         if ("favorites".equals(homeMode)) addHomeSectionHeader();
+        else {
+            foodCategoryGrid = new LinearLayout(this);
+            foodCategoryGrid.setOrientation(LinearLayout.VERTICAL);
+            addWithMargin(foodCategoryGrid,0,dp(2),0,dp(10));
+            renderFoodCategoryGrid();
+        }
 
         homeResultsBox = new LinearLayout(this);
         homeResultsBox.setOrientation(LinearLayout.VERTICAL);
@@ -426,6 +449,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     protected void addQuickMenus() {
         foodStoryRail=new FoodStoryRail(this,()->{
             homeMode="favorites".equals(homeMode)?"nearby":"favorites";
+            clearFoodCategorySearch("");
             if(foodScroll!=null)savedHomeScroll=foodScroll.getScrollY();
             showRestaurantList();loadRestaurants(true);loadMenuSearch(homeSearchQuery);
             if("favorites".equals(homeMode))loadFavoriteIds();
@@ -433,6 +457,104 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         addWithMargin(foodStoryRail,0,0,0,dp(8));
         updateFoodStoryRail();
     }
+    private void renderFoodCategoryGrid() {
+        foodCategoryGrid.removeAllViews();
+        boolean dark = CustomerAppSettings.isDarkMode(this);
+        LinearLayout title = new LinearLayout(this);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.addView(text("Pilih kategori",17,dark ? "#EDF5FF" : "#123B6B",true),
+                new LinearLayout.LayoutParams(0,-2,1));
+        if (!homeFoodCategory.isEmpty()) {
+            TextView clear = text("Lihat semua",12,dark ? "#9BCCFF" : "#075EC9",true);
+            clear.setGravity(Gravity.CENTER_VERTICAL);
+            clear.setMinHeight(dp(44));
+            clear.setPadding(dp(8),0,dp(6),0);
+            clear.setOnClickListener(v -> selectFoodCategory(""));
+            title.addView(clear);
+        }
+        foodCategoryGrid.addView(title);
+        for (int row=0;row<3;row++) {
+            LinearLayout line = new LinearLayout(this);
+            LinearLayout.LayoutParams span = new LinearLayout.LayoutParams(-1,-2);
+            span.topMargin=dp(6);
+            foodCategoryGrid.addView(line,span);
+            for(int col=0;col<3;col++) {
+                int index=row*3+col;
+                boolean selected=FOOD_CATEGORY_CODES[index].equals(homeFoodCategory);
+                LinearLayout tile=new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+                tile.setPadding(dp(4),dp(5),dp(4),dp(5));
+                tile.setBackground(roundStroke(dark ? selected ? "#23466B" : "#182B43" : selected ? "#E3F0FF" : "#FFFFFF",
+                        selected ? "#2283EB" : dark ? "#304760" : "#DAE7F3",dp(12),1));
+                tile.setSelected(selected);
+                tile.setFocusable(true);
+                tile.setContentDescription(FOOD_CATEGORY_LABELS[index]);
+                tile.setOnClickListener(v -> selectFoodCategory(selected ? "" : FOOD_CATEGORY_CODES[index]));
+                ImageView art=new ImageView(this);
+                CustomerAppSettings.preserveArtwork(art);
+                art.setImageResource(FOOD_CATEGORY_ART[index]);
+                art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                art.setBackground(round("#FFFFFF",dp(10)));
+                art.setClipToOutline(true);
+                art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                tile.addView(art,new LinearLayout.LayoutParams(dp(55),dp(55)));
+                TextView label=text(FOOD_CATEGORY_LABELS[index],12,dark ? "#EDF5FF" : "#173452",true);
+                label.setGravity(Gravity.CENTER);
+                label.setPadding(0,dp(3),0,0);
+                label.setMinLines(2);
+                label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                tile.addView(label,new LinearLayout.LayoutParams(-1,-2));
+                LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-1,1);
+                if(col>0) cell.setMarginStart(dp(6));
+                line.addView(tile,cell);
+            }
+        }
+    }
+
+    private void clearFoodCategorySearch(String category) {
+        if (homeFoodCategory.equals(category)) return;
+        homeFoodCategory = category;
+        ++menuSearchGeneration;
+        featureRuntime.cancel("food-search");
+        allMenuSearchItems.clear();
+        menuIndexSignature="";
+        lastMenuIndexAt=0;
+        menuIndexLoading=false;
+        menuSearchOffset=0;
+        menuSearchHasMore=false;
+        categorySearchFailed=false;
+    }
+
+    private void selectFoodCategory(String category) {
+        if (homeSearchRunnable != null) mainHandler.removeCallbacks(homeSearchRunnable);
+        clearFoodCategorySearch(category);
+        renderFoodCategoryGrid();
+        loadMenuSearch(homeSearchQuery);
+        if (category.isEmpty()) loadRestaurants(false);
+        else if (virtualFood != null && virtualFood.isPresented()) virtualFood.post(() -> {
+            if (currentScreen==0 && category.equals(homeFoodCategory)) virtualFood.scrollToPosition(1);
+        });
+    }
+
+    private void renderFoodCategoryResults() {
+        int index=java.util.Arrays.asList(FOOD_CATEGORY_CODES).indexOf(homeFoodCategory);
+        if (index<0) return;
+        addWithMarginTo(homeResultsBox,text(FOOD_CATEGORY_LABELS[index],17,"#0B3A78",true),0,0,0,dp(7));
+        for(MenuSearchItem item:allMenuSearchItems) addMenuSearchCard(homeResultsBox,item);
+        if(allMenuSearchItems.isEmpty()) addStatusTo(homeResultsBox,menuIndexLoading
+                ? "Memuat menu…" : categorySearchFailed ? "Menu belum dapat dimuat." : "Belum ada menu yang cocok di kategori ini.");
+        if(menuSearchHasMore || categorySearchFailed) {
+            TextView more=text(menuIndexLoading?"Memuat menu…":categorySearchFailed?"Coba lagi":"Lihat menu berikutnya",
+                    13,"#087BFF",true);
+            more.setGravity(Gravity.CENTER);
+            more.setMinHeight(dp(44));
+            more.setEnabled(!menuIndexLoading);
+            more.setOnClickListener(v->loadMenuSearchPage(homeSearchQuery, menuSearchOffset));
+            homeResultsBox.addView(more);
+        }
+    }
+
     private void updateFoodStoryRail(){
         if(foodStoryRail!=null && currentScreen==0)foodStoryRail.update(kabarFeed,storyNow(),"favorites".equals(homeMode),storyHasMore,kabarFetching,this::loadMoreStories);
     }
@@ -499,9 +621,19 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                 homeSearchQuery = s == null ? "" : s.toString();
                 ++menuSearchGeneration;featureRuntime.cancel("food-search");menuIndexLoading=false;lastMenuIndexAt=0;menuSearchOffset=0;menuSearchHasMore=false;
+                if (!homeFoodCategory.isEmpty()) {
+                    allMenuSearchItems.clear();
+                    menuIndexSignature="";
+                    categorySearchFailed=false;
+                    menuIndexLoading=true;
+                    renderHomeResults();
+                }
                 if (homeSearchRunnable != null) mainHandler.removeCallbacks(homeSearchRunnable);
                 ++restaurantGeneration;featureRuntime.cancel("food-merchants");restaurantsLoading=false;
-                homeSearchRunnable = () -> { renderHomeResults(); loadMenuSearch(homeSearchQuery); loadRestaurants(false); };
+                homeSearchRunnable = () -> {
+                    loadMenuSearch(homeSearchQuery);
+                    if (homeFoodCategory.isEmpty()) loadRestaurants(false);
+                };
                 mainHandler.postDelayed(homeSearchRunnable, 280);
             }
             @Override public void afterTextChanged(Editable e) {}
@@ -515,6 +647,10 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         homeResultsBox=new LinearLayout(this);homeResultsBox.setOrientation(LinearLayout.VERTICAL);
         try {
 
+        if (!homeFoodCategory.isEmpty()) {
+            renderFoodCategoryResults();
+            return;
+        }
         if (restaurants.isEmpty() && homeSearchQuery.trim().isEmpty() && !"favorites".equals(homeMode)) {
             String msg = !restaurantsLoadFinished ? "Menyiapkan merchant di sekitarmu..."
                     : !foodLoadError.isEmpty() ? "Koneksi terganggu. Merchant belum berhasil dimuat."
@@ -606,7 +742,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void loadNextCatalogPage() {
         if (!foodForeground || isFinishing()) return;
-        if (currentScreen == 0 && restaurantHasMore && !restaurantsLoading && foodLoadError.isEmpty()
+        if (currentScreen == 0 && homeFoodCategory.isEmpty() && restaurantHasMore && !restaurantsLoading && foodLoadError.isEmpty()
                 && restaurantOffset > 0 && restaurantRequestContext().equals(acceptedRestaurantContext)) {
             loadRestaurantPage(restaurantOffset);
         } else if (currentScreen == 1 && activeRestaurant != null && menusHasMore && !menusRequestLoading
@@ -1046,7 +1182,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         if (virtualFood == null || currentScreen != 0) return;
         int inset = foodHomeInset();
         virtualFood.present(foodScroll, root, FoodVirtualList.take(homeResultsBox, 0),
-                "home:" + homeMode + ":" + homeSearchQuery, inset, dp(9), inset, dp(20));
+                "home:" + homeMode + ":" + homeFoodCategory + ":" + homeSearchQuery, inset, dp(9), inset, dp(20));
     }
     private void presentMenuList(){if(virtualFood!=null&&currentScreen==1&&activeRestaurant!=null)virtualFood.present(foodScroll,root,FoodVirtualList.take(root,0),"menu:"+activeRestaurant.optInt("id")+":"+menuSearchQuery,dp(16),dp(18),dp(16),stickyCartBar==null?dp(28):stickyCartBar.getHeight()+dp(28));}
     private void setFoodPadding(int l,int t,int r,int b){if(virtualFood!=null&&virtualFood.isPresented())virtualFood.bottomPadding(l,t,r,b,root);else if(root!=null)root.setPadding(l,t,r,b);}
@@ -2330,6 +2466,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private boolean restaurantHasMore;
     protected void loadRestaurants() { loadRestaurants(true); }
     protected void loadRestaurants(boolean showLoading) {
+        if (!homeFoodCategory.isEmpty()) { loadMenuSearch(homeSearchQuery); return; }
         if(restaurantsLoading){
             if(inFlightRestaurantContext.equals(restaurantRequestContext()))return;
             ++restaurantGeneration;featureRuntime.cancel("food-merchants");restaurantsLoading=false;
@@ -2393,13 +2530,16 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private void loadMenuSearchPage(String query,int offset) {
         final String requested = query == null ? "" : query.trim();
         final String mode=homeMode;
+        final String category=homeFoodCategory;
+        final String filterKey=mode+":"+category;
         if(offset>0&&menuIndexLoading)return;
-        if (offset==0 && requested.equals(lastMenuQuery) && mode.equals(lastMenuMode) && android.os.SystemClock.elapsedRealtime()-lastMenuIndexAt < 30000L) return;
+        if (offset==0 && requested.equals(lastMenuQuery) && filterKey.equals(lastMenuMode) && android.os.SystemClock.elapsedRealtime()-lastMenuIndexAt < 30000L) return;
         final int generation=++menuSearchGeneration;
-        menuIndexLoading = true;menuSearchOffset=offset;if(currentScreen==0)renderHomeResults();
+        menuIndexLoading = true;categorySearchFailed=false;menuSearchOffset=offset;if(currentScreen==0)renderHomeResults();
         featureRuntime.executeLatest("food-search",CustomerLoadingCoordinator.SEARCH,() -> {
             try {
-                JSONObject response = getJson(BASE_URL + "server/search_food_menus.php?user_id=" + userId + "&q=" + Uri.encode(requested) + "&limit=30&offset="+offset+"&favorites="+("favorites".equals(mode)?1:0));
+                JSONObject response = getJson(BASE_URL + "server/search_food_menus.php?user_id=" + userId + "&q=" + Uri.encode(requested) + "&limit="+(category.isEmpty()?30:12)+"&offset="+offset+"&favorites="+("favorites".equals(mode)?1:0)
+                        + "&category="+Uri.encode(category));
                 if (!response.optBoolean("success", false)) throw new Exception("Search unavailable");
                 JSONArray rows = response.optJSONArray("menus");
                 List<MenuSearchItem> fresh = new ArrayList<>();
@@ -2421,11 +2561,11 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                     fresh.add(item);
                 }
                 featureRuntime.post(mainHandler,()->{
-                    if(generation!=menuSearchGeneration||!requested.equals(homeSearchQuery.trim())||!mode.equals(homeMode))return;
-                    menuIndexLoading=false;lastMenuMode=mode;lastMenuQuery=requested;lastMenuIndexAt=android.os.SystemClock.elapsedRealtime();
+                    if(generation!=menuSearchGeneration||!requested.equals(homeSearchQuery.trim())||!mode.equals(homeMode)||!category.equals(homeFoodCategory))return;
+                    menuIndexLoading=false;lastMenuMode=filterKey;lastMenuQuery=requested;lastMenuIndexAt=android.os.SystemClock.elapsedRealtime();
                     for(MenuSearchItem item:fresh){JSONObject store=findRestaurantById(item.restaurantId);if(store!=null){item.restaurant=store;item.restaurantDistanceKm=store.optDouble("distance_km",15d);}}
                     menuSearchOffset=response.optInt("next_offset",offset+fresh.size());menuSearchHasMore=response.optBoolean("has_more");
-                    String signature=mode+":"+requested+":"+offset+":"+response.optString("signature",rows==null?"":rows.toString());
+                    String signature=filterKey+":"+requested+":"+offset+":"+response.optString("signature",rows==null?"":rows.toString());
                     if(!signature.equals(menuIndexSignature)){
                         menuIndexSignature=signature;if(offset==0)allMenuSearchItems.clear();
                         java.util.Set<Integer> ids=new java.util.HashSet<>();for(MenuSearchItem item:allMenuSearchItems)ids.add(item.menuId);
@@ -2433,8 +2573,8 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                     }
                     if(currentScreen==0&&activeRestaurant==null)renderHomeResults();
                 });
-            }catch(Exception ignored){featureRuntime.post(mainHandler,()->{if(generation==menuSearchGeneration){menuIndexLoading=false;lastMenuIndexAt=0;menuSearchHasMore=true;if(currentScreen==0)renderHomeResults();}});}
-        },()->featureRuntime.post(mainHandler,()->{if(generation==menuSearchGeneration){menuIndexLoading=false;lastMenuIndexAt=0;menuSearchHasMore=true;if(currentScreen==0)renderHomeResults();}}));
+            }catch(Exception ignored){featureRuntime.post(mainHandler,()->{if(generation==menuSearchGeneration){menuIndexLoading=false;lastMenuIndexAt=0;menuSearchHasMore=true;categorySearchFailed=!category.isEmpty();if(currentScreen==0)renderHomeResults();}});}
+        },()->featureRuntime.post(mainHandler,()->{if(generation==menuSearchGeneration){menuIndexLoading=false;lastMenuIndexAt=0;menuSearchHasMore=true;categorySearchFailed=!category.isEmpty();if(currentScreen==0)renderHomeResults();}}));
     }
 
     private int menusOffset,menusRequestRid,failedMenusOffset;
@@ -4229,7 +4369,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         catalogRefreshEpoch=System.currentTimeMillis();
         if(currentScreen==0&&root!=null){
             showRestaurantList();loadRestaurants(false);
-            if (!homeSearchQuery.trim().isEmpty()) loadMenuSearch(homeSearchQuery);
+            if (homeFoodCategory.isEmpty() && !homeSearchQuery.trim().isEmpty()) loadMenuSearch(homeSearchQuery);
         }
         else if(currentScreen==1&&activeRestaurant!=null){
             loadActiveCart();

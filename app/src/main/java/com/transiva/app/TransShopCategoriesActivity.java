@@ -70,6 +70,7 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
         header.addView(text("Toko Terdaftar", 21, true, dark ? 0xffeaf4ff : 0xff143459),
                 new LinearLayout.LayoutParams(0, -2, 1));
         page.addView(header);
+        page.addView(new TransShopBannerCarousel(this), new LinearLayout.LayoutParams(-1, -2));
         for (int i = 0; i < CODES.length; i += 4) {
             LinearLayout row = new LinearLayout(this);
             LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, -2);

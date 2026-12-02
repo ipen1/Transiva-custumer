@@ -403,7 +403,9 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         topCard.addView(titleRow, new LinearLayout.LayoutParams(-1, dp(40)));
 
         LinearLayout wordmark=new LinearLayout(this);wordmark.setOrientation(LinearLayout.VERTICAL);wordmark.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("TransShop", 17, "#0B3A78", true);wordmark.addView(title);
+        String category = TransShopCategoriesActivity.label(
+                getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY));
+        TextView title = text(category.isEmpty() ? "TransShop" : category, 17, "#0B3A78", true);wordmark.addView(title);
         TextView signature=text("KARYA DIGITAL INDONESIA",7,"#A17A2B",true);wordmark.addView(signature);
         titleRow.addView(wordmark,new LinearLayout.LayoutParams(0,-1,1));
 

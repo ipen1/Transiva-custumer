@@ -1,49 +1,293 @@
 package com.transiva.app;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.*;
-import org.json.*;
-import java.net.*;
-import java.io.*;
-import java.util.*;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Locale;
 
 public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
- private static final String ENDPOINT="https://transiva.my.id/server/transshop_catalog.php";
- private final Handler handler=new Handler(Looper.getMainLooper());
- private final ArrayList<JSONObject> stores=new ArrayList<>();
- private LinearLayout results; private EditText search; private TextView status; private boolean loading=false; private boolean closed=false;
- private int blue=Color.rgb(12,108,234);
- private int d(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
- private GradientDrawable bg(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(d(radius));return g;}
- private TextView text(String t,int sp,boolean bold){TextView v=new TextView(this);v.setText(t);v.setTextSize(sp);v.setTextColor(Color.rgb(20,52,89));if(bold)v.setTypeface(null,Typeface.BOLD);return v;}
- private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
- private void pad(View v,int p){v.setPadding(d(p),d(p),d(p),d(p));}
- private void add(LinearLayout parent,View child,int top){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=d(top);parent.addView(child,lp);}
- @Override public void onCreate(Bundle b){super.onCreate(b);CustomerWindowPolicy.status(getWindow(), blue);CustomerWindowPolicy.navigation(getWindow(), Color.rgb(5,16,29));
- ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Color.rgb(246,249,255));LinearLayout root=column();pad(root,16);scroll.addView(root);setContentView(scroll);
- LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);TextView back=text("‹",34,true);back.setGravity(Gravity.CENTER);head.addView(back,new LinearLayout.LayoutParams(d(44),d(48)));back.setOnClickListener(v->finish());TextView title=text("TransShop",25,true);head.addView(title,new LinearLayout.LayoutParams(0,-2,1));TextView cart=text("Toko",14,true);cart.setTextColor(blue);head.addView(cart);add(root,head,0);
- TextView banner=text("Belanja mudah dari toko sekitar\nPilih produk favoritmu.",16,true);banner.setTextColor(Color.WHITE);banner.setBackground(bg(blue,20));pad(banner,14);add(root,banner,12);
- search=new EditText(this);search.setSingleLine(true);search.setTextSize(15);search.setHint("Cari toko atau produk...");search.setBackground(bg(Color.WHITE,15));pad(search,14);add(root,search,14);
- TextView section=text("Pilihan toko",20,true);add(root,section,10);status=text("Memuat toko...",14,false);add(root,status,8);results=column();add(root,results,2);
- TextView manual=text("Butuh belanja dari lokasi lain? Buka TransShop Maps  ›",14,true);manual.setTextColor(blue);manual.setGravity(Gravity.CENTER);manual.setBackground(bg(Color.WHITE,15));pad(manual,16);add(root,manual,20);manual.setOnClickListener(v->startActivity(new Intent(this,TransShopLegacyActivity.class)));
- search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){render();}public void afterTextChanged(Editable e){}});load(); }
- private void load(){if(loading)return;loading=true;status.setText("Memuat toko...");new Thread(()->{ArrayList<JSONObject> fresh=new ArrayList<>();String error=null;HttpURLConnection c=null;try{c=(HttpURLConnection)new URL(ENDPOINT).openConnection();c.setConnectTimeout(8000);c.setReadTimeout(10000);try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);JSONObject data=new JSONObject(out.toString("UTF-8"));if(!data.optBoolean("success"))throw new IOException("Daftar toko belum tersedia");JSONArray a=data.optJSONArray("stores");if(a!=null)for(int i=0;i<a.length();i++)fresh.add(a.getJSONObject(i));}}catch(Exception e){error="Tidak dapat memuat toko. Periksa koneksi dan coba lagi.";}finally{if(c!=null)c.disconnect();}final String err=error;handler.post(()->{if(closed)return;loading=false;if(err==null){stores.clear();stores.addAll(fresh);}status.setText(err==null?"":err);render();if(err!=null){status.setOnClickListener(v->load());status.setText(err+"  •  Ketuk untuk coba lagi");}});}).start();}
- private void render(){if(results==null)return;results.removeAllViews();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);int shown=0;for(JSONObject shop:stores){String name=shop.optString("name"),loc=shop.optString("location"),desc=shop.optString("description");JSONArray items=shop.optJSONArray("items");StringBuilder terms=new StringBuilder(name+" "+loc+" "+desc);if(items!=null)for(int i=0;i<items.length();i++){JSONObject it=items.optJSONObject(i);if(it!=null)terms.append(' ').append(it.optString("name"));}if(!terms.toString().toLowerCase(Locale.ROOT).contains(q))continue;shown++;LinearLayout card=column();pad(card,12);card.setBackground(bg(Color.WHITE,16));LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);ImageView logo=new ImageView(this);TransShopImages.load(logo,TransShopImages.shop(shop));head.addView(logo,new LinearLayout.LayoutParams(d(58),d(58)));LinearLayout info=column();LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(0,-2,1);ilp.leftMargin=d(10);head.addView(info,ilp);add(info,text(name,17,true),0);TextView address=text("📍 "+loc,12,false);address.setMaxLines(1);address.setEllipsize(android.text.TextUtils.TruncateAt.END);add(info,address,3);TextView count=text((items==null?0:items.length())+" produk • Lihat toko ›",12,true);count.setTextColor(blue);add(info,count,4);add(card,head,0);card.setOnClickListener(v->openStore(shop));if(items!=null&&items.length()>0){TextView label=text("Produk pilihan",13,true);add(card,label,9);android.widget.HorizontalScrollView horizontal=new android.widget.HorizontalScrollView(this);horizontal.setHorizontalScrollBarEnabled(false);LinearLayout strip=new LinearLayout(this);horizontal.addView(strip);for(int i=0;i<Math.min(items.length(),8);i++){JSONObject item=items.optJSONObject(i);if(item==null)continue;LinearLayout tile=column();pad(tile,7);tile.setBackground(bg(Color.rgb(246,249,255),11));LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(d(116),-2);tlp.rightMargin=d(8);strip.addView(tile,tlp);ImageView photo=new ImageView(this);TransShopImages.load(photo,TransShopImages.product(item));tile.addView(photo,new LinearLayout.LayoutParams(-1,d(88)));TextView itemName=text(item.optString("name","Produk"),12,true);itemName.setMaxLines(1);itemName.setEllipsize(android.text.TextUtils.TruncateAt.END);add(tile,itemName,5);TextView price=text("Rp "+String.format(new Locale("id","ID"),"%,.0f",item.optDouble("price",0)),12,true);price.setTextColor(blue);add(tile,price,3);tile.setOnClickListener(v->openProduct(shop,item));}add(card,horizontal,7);}add(results,card,7);}if(shown==0&&status.getText().length()==0)status.setText(stores.isEmpty()?"Belum ada toko aktif. Silakan cek kembali nanti.":"Tidak ada toko atau produk yang cocok.");else if(shown>0)status.setText("");}
- private void openStore(JSONObject shop){Intent intent=new Intent(this,TransShopStoreActivity.class);intent.putExtra("store_json",shop.toString());startActivity(intent);}
- private void openProduct(JSONObject shop,JSONObject item){Intent intent=new Intent(this,TransShopProductActivity.class);intent.putExtra("store_json",shop.toString());intent.putExtra("product_json",item.toString());startActivity(intent);}
- private void detail(JSONObject shop){ScrollView sc=new ScrollView(this);LinearLayout body=column();pad(body,16);sc.addView(body);add(body,text(shop.optString("name"),22,true),0);add(body,text(shop.optString("location"),14,false),8);add(body,text(shop.optString("description"),14,false),6);JSONArray a=shop.optJSONArray("items");if(a!=null)for(int i=0;i<a.length();i++){JSONObject item=a.optJSONObject(i);if(item==null)continue;LinearLayout row=column();pad(row,12);row.setBackground(bg(Color.rgb(244,248,255),12));add(row,text(item.optString("name"),16,true),0);add(row,text(item.optString("description"),13,false),3);add(row,text("Rp "+String.format(new Locale("id","ID"),"%,.0f",item.optDouble("price",0)),15,true),5);add(body,row,9);}Button wa=new Button(this);wa.setText("Hubungi toko via WhatsApp");wa.setTextColor(Color.WHITE);wa.setBackground(bg(blue,13));add(body,wa,15);wa.setOnClickListener(v->{String phone=shop.optString("whatsapp").replaceAll("[^0-9]","");if(phone.startsWith("0"))phone="62"+phone.substring(1);if(!phone.matches("[1-9][0-9]{7,14}")){Toast.makeText(this,"Nomor WhatsApp toko belum valid",Toast.LENGTH_SHORT).show();return;}String msg="Halo, saya melihat toko "+shop.optString("name")+" di Transiva TransShop. Saya ingin bertanya tentang produk.";Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/"+phone+"?text="+Uri.encode(msg)));try{startActivity(intent);}catch(Exception e){Toast.makeText(this,"Tidak dapat membuka WhatsApp",Toast.LENGTH_SHORT).show();}});new TransivaAlertDialogBuilder(this).setView(sc).setNegativeButton("Tutup",null).show();}
- @Override protected void onDestroy(){closed=true;super.onDestroy();}
+    private static final String ENDPOINT = "https://transiva.my.id/server/transshop_catalog.php";
+    private static final int BLUE = 0xff0c6cea;
+    private final ArrayList<JSONObject> stores = new ArrayList<>();
+    private LinearLayout results;
+    private EditText search;
+    private TextView status;
+    private String category, label;
+    private boolean loading, failed, dark;
+    private int ink, link, surface, background;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        category = getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY);
+        label = TransShopCategoriesActivity.label(category);
+        dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        ink = dark ? 0xffedf5ff : 0xff143459;
+        link = dark ? 0xff8dc4ff : BLUE;
+        surface = dark ? 0xff162741 : Color.WHITE;
+        background = dark ? 0xff0c182a : 0xffeef6ff;
+        CustomerWindowPolicy.status(getWindow(), dark ? 0xff102d5c : BLUE);
+        CustomerWindowPolicy.navigation(getWindow(), 0xff05101d);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(background);
+        LinearLayout root = column();
+        pad(root, 16);
+        scroll.addView(root);
+        setContentView(scroll);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("‹", 32, true);
+        back.setGravity(Gravity.CENTER);
+        back.setContentDescription("Kembali");
+        header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        back.setOnClickListener(view -> finish());
+        header.addView(text(label.isEmpty() ? "Toko Terdaftar" : label, 23, true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        add(root, header, 0);
+        TextView map = text(label.isEmpty() ? "Titip belanja dari lokasi lain  ›" : "Titip belanja lewat peta  ›", 15, true);
+        map.setTextColor(Color.WHITE);
+        GradientDrawable mapBackground = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xff123d9f, 0xff0b63cb});
+        mapBackground.setCornerRadius(dp(16));
+        map.setBackground(mapBackground);
+        pad(map, 16);
+        add(root, map, 10);
+        map.setOnClickListener(view -> {
+            if (label.isEmpty()) {
+                startActivity(new Intent(this, TransShopCategoriesActivity.class));
+            } else {
+                startActivity(new Intent(this, TransShopLegacyActivity.class)
+                        .putExtra(TransShopCategoriesActivity.CATEGORY, category));
+            }
+        });
+        add(root, text(label.isEmpty() ? "Pilihan toko" : "Toko dengan produk " + label, 18, true), 18);
+        search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextSize(15);
+        search.setTextColor(ink);
+        search.setHintTextColor(dark ? 0xffb7cce5 : 0xff536d87);
+        search.setHint("Cari toko atau produk");
+        search.setBackground(shape(surface, 14));
+        pad(search, 13);
+        add(root, search, 8);
+        if (state != null) search.setText(state.getString("query", ""));
+        status = text("", 14, false);
+        add(root, status, 8);
+        results = column();
+        add(root, results, 0);
+        status.setOnClickListener(view -> { if (failed) load(); });
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { render(); }
+            public void afterTextChanged(Editable e) {}
+        });
+        load();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("query", search.getText().toString());
+    }
+
+    private void load() {
+        if (loading) return;
+        loading = true;
+        failed = false;
+        render();
+        String url = ENDPOINT + "?pos=1";
+        if (!label.isEmpty()) url += "&category=" + category;
+        JSONObject point = DeliveryAddressGate.point(this);
+        if (point != null) url += String.format(Locale.ROOT, "&lat=%.3f&lng=%.3f",
+                point.optDouble("lat", 0), point.optDouble("lng", 0));
+        final String request = url;
+        new Thread(() -> {
+            ArrayList<JSONObject> fresh = new ArrayList<>();
+            boolean success = false;
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(request).openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(10000);
+                try (InputStream stream = connection.getInputStream();
+                     ByteArrayOutputStream body = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[4096];
+                    int length;
+                    while ((length = stream.read(buffer)) != -1) {
+                        body.write(buffer, 0, length);
+                        if (body.size() > 8 * 1024 * 1024) throw new IOException("Katalog terlalu besar");
+                    }
+                    JSONObject data = new JSONObject(body.toString("UTF-8"));
+                    if (!data.optBoolean("success")) throw new IOException("Katalog belum tersedia");
+                    JSONArray array = data.getJSONArray("stores");
+                    for (int i = 0; i < array.length(); i++) fresh.add(array.getJSONObject(i));
+                    success = true;
+                }
+            } catch (Exception ignored) {
+                // The map remains available while the catalog is offline.
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final boolean ready = success;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                loading = false;
+                failed = !ready;
+                if (ready) {
+                    stores.clear();
+                    stores.addAll(fresh);
+                }
+                render();
+            });
+        }, "TransShop catalog").start();
+    }
+
+    private void render() {
+        results.removeAllViews();
+        String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        for (JSONObject shop : stores) {
+            String title = shop.optString("name");
+            String location = shop.optString("location");
+            boolean shopMatches = contains(title + " " + location + " " + shop.optString("description"), query);
+            JSONArray items = shop.optJSONArray("items");
+            ArrayList<JSONObject> preview = new ArrayList<>();
+            if (items != null) for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item != null && (shopMatches || contains(item.optString("name"), query))) preview.add(item);
+            }
+            if (shopMatches || !preview.isEmpty()) add(results, shopCard(shop, preview), 8);
+        }
+        String message = loading ? "Memuat toko…"
+                : failed ? "Katalog belum dapat dimuat. Ketuk untuk coba lagi."
+                : results.getChildCount() > 0 ? ""
+                : !query.isEmpty() ? "Tidak ada toko atau produk yang cocok."
+                : label.isEmpty() ? "Belum ada toko yang tersedia."
+                : "Belum ada produk " + label + " di sekitar alamat antar. Kamu tetap bisa titip belanja lewat peta.";
+        status.setText(message);
+        status.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
+        status.setTextColor(failed ? link : ink);
+        status.setClickable(failed);
+    }
+
+    private View shopCard(JSONObject shop, ArrayList<JSONObject> preview) {
+        LinearLayout card = column();
+        pad(card, 12);
+        card.setBackground(shape(surface, 16));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        TransShopImages.load(logo, TransShopImages.shop(shop));
+        head.addView(logo, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        LinearLayout info = column();
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMarginStart(dp(10));
+        head.addView(info, params);
+        add(info, text(shop.optString("name"), 17, true), 0);
+        add(info, text(shop.optString("location"), 12, false), 3);
+        TextView details = text("Lihat toko  ›", 13, true);
+        details.setTextColor(link);
+        add(info, details, 3);
+        add(card, head, 0);
+        head.setOnClickListener(view -> open(shop, null));
+        if (preview.isEmpty()) return card;
+
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout tiles = new LinearLayout(this);
+        strip.addView(tiles);
+        for (int i = 0; i < Math.min(preview.size(), 8); i++) {
+            JSONObject product = preview.get(i);
+            LinearLayout tile = column();
+            pad(tile, 7);
+            tile.setBackground(shape(background, 12));
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(116), -2);
+            size.setMarginEnd(dp(8));
+            tiles.addView(tile, size);
+            ImageView photo = new ImageView(this);
+            TransShopImages.load(photo, TransShopImages.product(product));
+            tile.addView(photo, new LinearLayout.LayoutParams(-1, dp(82)));
+            TextView name = text(product.optString("name"), 13, true);
+            name.setMaxLines(1);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            add(tile, name, 6);
+            TextView price = text("Rp " + String.format(new Locale("id", "ID"), "%,.0f", product.optDouble("price", 0)), 12, true);
+            price.setTextColor(link);
+            add(tile, price, 3);
+            tile.setOnClickListener(view -> open(shop, product));
+        }
+        add(card, strip, 8);
+        return card;
+    }
+
+    private void open(JSONObject shop, JSONObject item) {
+        Intent intent = new Intent(this, item == null ? TransShopStoreActivity.class : TransShopProductActivity.class);
+        intent.putExtra("store_json", shop.toString());
+        if (item != null) intent.putExtra("product_json", item.toString());
+        startActivity(intent);
+    }
+
+    private boolean contains(String value, String lowerCaseQuery) {
+        return value.toLowerCase(Locale.ROOT).contains(lowerCaseQuery);
+    }
+
+    private int dp(int n) {
+        return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable result = new GradientDrawable();
+        result.setColor(color);
+        result.setCornerRadius(dp(radius));
+        return result;
+    }
+
+    private TextView text(String value, int sp, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(sp);
+        view.setTextColor(ink);
+        if (bold) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return view;
+    }
+
+    private LinearLayout column() {
+        LinearLayout result = new LinearLayout(this);
+        result.setOrientation(LinearLayout.VERTICAL);
+        return result;
+    }
+
+    private void pad(View view, int amount) {
+        view.setPadding(dp(amount), dp(amount), dp(amount), dp(amount));
+    }
+
+    private void add(LinearLayout parent, View child, int top) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(top);
+        parent.addView(child, params);
+    }
 }

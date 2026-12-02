@@ -218,9 +218,9 @@ public class TransShopActivity extends CustomerAdaptiveActivity {
         choice(root, "Toko Terdaftar", "Pilih produk dari toko sekitar, lalu checkout dengan mudah.",
                 "Jelajahi toko", R.drawable.transshop_registered_background,
                 blue, TransShopCatalogActivity.class, stacked);
-        choice(root, "Belanja Bebas", "Tentukan lokasi di peta, driver bantu belanja dan antar.",
-                "Buka peta belanja", R.drawable.transshop_free_background,
-                Color.rgb(15, 125, 139), TransShopLegacyActivity.class, stacked);
+        choice(root, "Belanja Bebas", "Pilih kategori, lalu tentukan lokasi belanja di peta.",
+                "Pilih kategori", R.drawable.transshop_free_background,
+                Color.rgb(15, 125, 139), TransShopCategoriesActivity.class, stacked);
         TextView note = text("Dua cara belanja, satu kemudahan.", 11, false, Color.rgb(112, 130, 149));
         note.setGravity(Gravity.CENTER);
         add(root, note, 16);

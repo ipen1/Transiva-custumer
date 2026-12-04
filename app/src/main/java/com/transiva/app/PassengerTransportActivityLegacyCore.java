@@ -458,7 +458,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         deliveryBtn.setTextSize(12);
         pickupBtn.setCompoundDrawablePadding(dp(9));
         deliveryBtn.setCompoundDrawablePadding(dp(9));
-        pickupBtn.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_pickup,18),null,null,null);
+        pickupBtn.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_pickup,18),null,pointGlyph(R.drawable.ic_smart_search,20),null);
         deliveryBtn.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_destination,17),null,
                 pointGlyph(R.drawable.ic_smart_search,20),null);
         pointCardText(pickupBtn, "Jemput\nLokasi Anda");
@@ -1363,7 +1363,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     private void onPointCardClicked(String point) {
-        if (ordering || beginCheckoutPointEdit(point)) return;
+        if (ordering) return;
+        if (beginCheckoutPointEdit(point)) {
+            openDestinationAutocomplete();
+            return;
+        }
         cancelWaypointSelection();
         mode = point;
         openDestinationAutocomplete();
@@ -1381,6 +1385,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         pendingDeliveryTitle = "";
         pendingDeliverySubtitle = "";
         ++destinationResolveGeneration;
+        ++pickupAddressRequest;
+        ++deliveryAddressRequest;
+        pickupAddressResolving = false;
         ++quoteVersion;
         ++routePreviewVersion;
         quoteLoading = false;
@@ -1444,6 +1451,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     private void finishCheckoutPointEdit() {
+        closePointSearch();
         editingCheckoutPoint = false;
         setCheckoutBackEnabled(false);
         mode = "delivery";
@@ -1465,8 +1473,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     @Override public void onBackPressed() {
-        if (editingCheckoutPoint) cancelCheckoutPointEdit();
-        else if (pointSearchHost != null) { closePointSearch(); updateModeUI(); }
+        if (pointSearchHost != null) { closePointSearch(); updateModeUI(); }
+        else if (editingCheckoutPoint) cancelCheckoutPointEdit();
         else if (selectingWaypoint) {
             if (waypointDraft && waypointEditIndex == ecosystemFeatures.waypoints.length()) {
                 removeWaypointAt(waypointEditIndex);
@@ -1516,9 +1524,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private long pointSelectionGeneration;
 
     protected void openDestinationAutocomplete() {
-        if (ordering || editingCheckoutPoint || isRouteConfirmationLocked()) return;
+        if (ordering || (!editingCheckoutPoint && isRouteConfirmationLocked())) return;
         followInitialGpsCamera = false;
-        if ("pickup".equals(mode)) { pickupGpsSelected = false; pickupGpsPinned = true; }
+        if (!editingCheckoutPoint && "pickup".equals(mode)) { pickupGpsSelected = false; pickupGpsPinned = true; }
         showSmartDestinationSearch();
     }
 
@@ -1548,7 +1556,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         } else {
             double oldLat = pickup ? pickupLat : deliveryLat;
             double oldLng = pickup ? pickupLng : deliveryLng;
-            handlePointButtonClick(selectedMode);
+            if (!editingCheckoutPoint) handlePointButtonClick(selectedMode);
             if (mapView != null && validCoord(oldLat, oldLng)) {
                 centerLat = pickLat = oldLat; centerLng = pickLng = oldLng;
                 mapView.centerOnInitialLocation(oldLat, oldLng, 17f);
@@ -1815,7 +1823,16 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             pointCardText(deliveryBtn, "●  Tujuan\n" + shortAddress(row.name));
             if (mapView != null) { mapView.setDelivery(deliveryLat, deliveryLng, address); mapView.moveTo(deliveryLat, deliveryLng, 17f); }
         }
-        closePointSearch(); updateModeUI(); requestPaymentQuote();
+        if (editingCheckoutPoint) {
+            locationQuoteReady = false;
+            finalFareQuote = null;
+            lastQuotedFare = -1;
+            finishCheckoutPointEdit();
+        } else {
+            closePointSearch();
+            updateModeUI();
+        }
+        requestPaymentQuote();
     }
 
     protected String placesErrorDetail(String stage, Exception e) {
@@ -2260,22 +2277,29 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                         applyWaypointLocation(c[0], c[1], "", true);
                         return;
                     }
-                    if ("pickup".equals(selectedMode)) {
+                    boolean pickup = "pickup".equals(selectedMode);
+                    if (pickup) {
                         pickupGpsSelected = false; pickupGpsPinned = true;
                         pickupLat=c[0]; pickupLng=c[1]; pickupAddress="Mencari alamat jemput...";
                         pickupText.setText("Penjemputan: "+pickupAddress); pointCardText(pickupBtn, "●  Lokasi Jemput\nMencari alamat...");
                         if(mapView!=null){mapView.setPickup(pickupLat,pickupLng,pickupAddress);mapView.moveTo(pickupLat,pickupLng,17f);}
-                        resolveAddressAsync(true,pickupLat,pickupLng);
                     } else {
                         deliverySelectionLocked = true;
                         deliveryLat=c[0]; deliveryLng=c[1]; deliveryAddress="Mencari alamat pengantaran...";
                         deliveryText.setText("Pengantaran: "+deliveryAddress); pointCardText(deliveryBtn, "●  Mau ke mana?\nMencari alamat...");
                         if(mapView!=null){mapView.setDelivery(deliveryLat,deliveryLng,deliveryAddress);mapView.moveTo(deliveryLat,deliveryLng,17f);}
-                        resolveAddressAsync(false,deliveryLat,deliveryLng);
                     }
                     googleMapInput.setText("");
-                    closePointSearch();
-                    updateModeUI();
+                    if (editingCheckoutPoint) {
+                        locationQuoteReady = false;
+                        finalFareQuote = null;
+                        lastQuotedFare = -1;
+                        finishCheckoutPointEdit();
+                    } else {
+                        closePointSearch();
+                        updateModeUI();
+                    }
+                    resolveAddressAsync(pickup, c[0], c[1]);
                 });
             } catch (Exception e) {
                 featureRuntime.post(mainHandler, () -> {

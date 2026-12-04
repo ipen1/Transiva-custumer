@@ -166,8 +166,8 @@ public final class CustomerActivityOrderAction {
                     .remove("active_driver_type").remove("active_order_type").remove("active_service_name")
                     .remove("active_order_price").remove("active_order").remove("order_id").remove("order_status")
                     .remove("pickup_lat").remove("pickup_lng").remove("delivery_lat").remove("delivery_lng").apply();
-            CustomerRedispatchService.stop(context);
         }
+        CustomerRedispatchService.stop(context, id);
         UnifiedLiveOrderCenter.onCancellationRecorded();
     }
 

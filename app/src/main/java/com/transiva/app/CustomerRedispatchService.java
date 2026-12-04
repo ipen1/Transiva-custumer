@@ -23,8 +23,8 @@ import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Menjaga heartbeat redispatch selama order masih mencari driver, termasuk
@@ -40,17 +40,19 @@ public final class CustomerRedispatchService extends Service {
     private static final String STATUS_URL = "https://transiva.my.id/server/check_order_status.php";
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final AtomicBoolean requestRunning = new AtomicBoolean(false);
-    private String orderId = "";
+    private final LinkedHashSet<String> orders = new LinkedHashSet<>();
+    private CustomerSessionGuard owner;
+    private boolean requestRunning;
+    private String focused = "";
 
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() {
-            if (orderId.isEmpty()) {
+            if (orders.isEmpty() || owner == null || !owner.matches(CustomerRedispatchService.this)) {
                 stopSelfSafely();
                 return;
             }
             pollOnce();
-            main.postDelayed(this, POLL_MS);
+            main.postDelayed(this, orders.size() > 1 ? 2000L : POLL_MS);
         }
     };
 
@@ -59,15 +61,21 @@ public final class CustomerRedispatchService extends Service {
         Intent i = new Intent(context, CustomerRedispatchService.class);
         i.setAction(ACTION_START);
         i.putExtra("order_id", orderId.trim());
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i);
-        else context.startService(i);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i);
+            else context.startService(i);
+        } catch (IllegalStateException unavailable) {
+            // Server dispatch continues when Android disallows a background service start.
+        }
     }
 
-    public static void stop(android.content.Context context) {
-        if (context == null) return;
-        Intent i = new Intent(context, CustomerRedispatchService.class);
-        i.setAction(ACTION_STOP);
-        try { context.startService(i); } catch (Exception ignored) { context.stopService(i); }
+    public static void stop(android.content.Context context, String orderId) {
+        if (context == null || orderId == null || orderId.trim().isEmpty()) return;
+        Intent intent = new Intent(context, CustomerRedispatchService.class)
+                .setAction(ACTION_STOP).putExtra("order_id", orderId.trim());
+        try { context.startService(intent); } catch (IllegalStateException unavailable) {
+            // The next status check removes the completed order.
+        }
     }
 
     @Override public void onCreate() {
@@ -76,36 +84,55 @@ public final class CustomerRedispatchService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+        CustomerSessionGuard current = CustomerSessionGuard.capture(this);
+        if (current.account.isEmpty() || !current.matches(this)) {
             stopSelfSafely();
             return START_NOT_STICKY;
         }
+        if (owner == null || !current.account.equals(owner.account)) {
+            orders.clear();
+            orders.addAll(getSharedPreferences("transiva", MODE_PRIVATE)
+                    .getStringSet("redispatch_orders_"+current.account, java.util.Collections.emptySet()));
+            focused = "";
+        }
+        owner = current;
         String incoming = intent == null ? "" : safe(intent.getStringExtra("order_id"));
-        if (incoming.isEmpty()) {
-            SharedPreferences sp = getSharedPreferences("transiva", MODE_PRIVATE);
-            incoming = safe(sp.getString("active_order_id", ""));
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            finishOrder(incoming);
+            return orders.isEmpty() ? START_NOT_STICKY : START_STICKY;
         }
-        if (incoming.isEmpty()) {
+        if (!incoming.isEmpty()) {
+            orders.add(incoming);
+            focused = incoming;
+        }
+        if (orders.isEmpty()) {
+            // A notification start still has to enter foreground on Android.
+            if (intent != null && ACTION_START.equals(intent.getAction())) startForeground(NOTIFICATION_ID, buildNotification());
             stopSelfSafely();
             return START_NOT_STICKY;
         }
-        orderId = incoming;
-        startForeground(NOTIFICATION_ID, buildNotification("Mencari driver lain…"));
+        persist();
+        refreshNotification();
         main.removeCallbacks(heartbeat);
         main.post(heartbeat);
         return START_STICKY;
     }
 
     private void pollOnce() {
-        if (!requestRunning.compareAndSet(false, true)) return;
-        final String currentOrder = orderId;
+        if (requestRunning || orders.isEmpty()) return;
+        requestRunning = true;
+        String currentOrder = orders.iterator().next();
+        orders.remove(currentOrder);
+        orders.add(currentOrder);
+        CustomerSessionGuard pollingOwner = owner;
         TransivaNetworkExecutor.execute(() -> {
             HttpURLConnection conn = null;
             try {
                 conn = CustomerApiClient.open(this, STATUS_URL);
+                pollingOwner.authorize(this, conn);
                 conn.setRequestMethod("POST");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(15000);
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(6000);
                 conn.setDoOutput(true);
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                 JSONObject payload = new JSONObject();
@@ -125,20 +152,24 @@ public final class CustomerRedispatchService extends Service {
                 JSONObject root = new JSONObject(body.toString());
                 if (!root.optBoolean("success", false)) {
                     String msg = root.optString("message", "").toLowerCase(Locale.US);
-                    if (msg.contains("tidak ditemukan") || msg.contains("selesai") || msg.contains("dibatalkan")) stopSelfSafely();
+                    if (msg.contains("tidak ditemukan") || msg.contains("selesai") || msg.contains("dibatalkan")) {
+                        main.post(() -> { if (pollingOwner.matches(this)) finishOrder(currentOrder); });
+                    }
                     return;
                 }
                 JSONObject order = root.optJSONObject("order");
                 String status = order == null ? root.optString("status", "") : order.optString("status", root.optString("status", ""));
                 status = status.trim().toLowerCase(Locale.US);
-                if (isTerminalOrAccepted(status)) stopSelfSafely();
+                if (isTerminalOrAccepted(status)) {
+                    main.post(() -> { if (pollingOwner.matches(this)) finishOrder(currentOrder); });
+                }
             } catch (Exception ignored) {
                 // Jaringan putus tidak menghentikan service; heartbeat berikutnya mencoba lagi.
             } finally {
-                requestRunning.set(false);
+                main.post(() -> requestRunning = false);
                 if (conn != null) conn.disconnect();
             }
-        });
+        }, () -> main.post(() -> requestRunning = false));
     }
 
     private boolean isTerminalOrAccepted(String s) {
@@ -146,16 +177,34 @@ public final class CustomerRedispatchService extends Service {
                 || s.equals("arrived_pickup") || s.equals("picked_up") || s.equals("on_trip")
                 || s.equals("in_progress") || s.equals("ongoing") || s.equals("started")
                 || s.equals("finished") || s.equals("completed")
-                || s.equals("cancelled") || s.equals("canceled");
+                || s.equals("cancelled") || s.equals("canceled") || s.equals("expired")
+                || s.equals("merchant_rejected") || s.equals("rejected") || s.equals("no_driver");
     }
 
-    private Notification buildNotification(String text) {
-        Intent open = new Intent(this, SearchDriverActivity.class);
-        open.putExtra("order_id", orderId);
-        open.putExtra("active_order_id", orderId);
-        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pi = PendingIntent.getActivity(this, 83015, open,
+    private void finishOrder(String orderId) {
+        orders.remove(orderId);
+        if (focused.equals(orderId)) focused = "";
+        persist();
+        if (orders.isEmpty()) stopSelfSafely();
+        else refreshNotification();
+    }
+
+    private void persist() {
+        if (owner == null) return;
+        SharedPreferences prefs = getSharedPreferences("transiva", MODE_PRIVATE);
+        prefs.edit().putStringSet("redispatch_orders_"+owner.account, new LinkedHashSet<>(orders)).apply();
+    }
+
+    private void refreshNotification() {
+        startForeground(NOTIFICATION_ID, buildNotification());
+    }
+
+    private Notification buildNotification() {
+        String target = focused.isEmpty() && !orders.isEmpty() ? orders.iterator().next() : focused;
+        Intent open = new Intent(this, SearchDriverActivity.class).putExtra("order_id", target);
+        PendingIntent pi = PendingIntent.getActivity(this, NOTIFICATION_ID, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String text = orders.size() > 1 ? "Mencari driver untuk " + orders.size() + " pesanan" : "Mencari driver…";
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         return b.setSmallIcon(getApplicationInfo().icon)
@@ -180,7 +229,6 @@ public final class CustomerRedispatchService extends Service {
 
     private void stopSelfSafely() {
         main.removeCallbacks(heartbeat);
-        getSharedPreferences("transiva", MODE_PRIVATE).edit().remove("redispatch_service_order_id").apply();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE);
         else stopForeground(true);
         stopSelf();

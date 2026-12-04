@@ -945,7 +945,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                 }
 
                 if (status.equals("canceled") || status.equals("cancelled")) {
-                    CustomerRedispatchService.stop(this);
+                    CustomerRedispatchService.stop(this, activeOrderId);
                     clearOrderPrefs();
                     featureRuntime.post(mainHandler, () -> {
                         destroyLoops();
@@ -988,7 +988,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected void showDriver(JSONObject data) {
-        CustomerRedispatchService.stop(this);
+        CustomerRedispatchService.stop(this, activeOrderId);
         if (isCanceling || driverFound || destroyed) return;
         driverFound = true;
         closeEntertainment();
@@ -1534,7 +1534,9 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void clearOrderPrefs() {
-        SharedPreferences.Editor e = getSharedPreferences("transiva", MODE_PRIVATE).edit();
+        SharedPreferences prefs = getSharedPreferences("transiva", MODE_PRIVATE);
+        if (!activeOrderId.equals(prefs.getString("active_order_id", ""))) return;
+        SharedPreferences.Editor e = prefs.edit();
         e.remove("active_order_id");
         e.remove("active_order");
         e.remove("order_status");

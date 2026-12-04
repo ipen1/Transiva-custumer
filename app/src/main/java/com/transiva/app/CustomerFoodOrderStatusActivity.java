@@ -197,9 +197,10 @@ public class CustomerFoodOrderStatusActivity extends CustomerAdaptiveActivity {
     }
 
     private void clearMatchingOrder(){
+        CustomerRedispatchService.stop(this,orderId);
         SharedPreferences prefs=getSharedPreferences("transiva",MODE_PRIVATE);if(!orderId.equals(prefs.getString("active_order_id","")))return;
         prefs.edit().remove("active_order_id").remove("active_order_status").remove("active_order_type").remove("active_service_name").remove("active_order_price").remove("active_order_source").remove("pickup_lat").remove("pickup_lng").remove("delivery_lat").remove("delivery_lng").remove("active_driver_type").apply();
-        CustomerRedispatchService.stop(this);try{stopService(new Intent(this,TripGuardianService.class));stopService(new Intent(this,AudioProtectService.class));}catch(Exception ignored){}
+        try{stopService(new Intent(this,TripGuardianService.class));stopService(new Intent(this,AudioProtectService.class));}catch(Exception ignored){}
     }
     private void startTick(){handler.removeCallbacks(tick);if(foreground&&terminal){lastTick=SystemClock.elapsedRealtime();handler.post(tick);}}
     private void home(){if(routed||!foreground)return;closeGame();routed=true;handler.removeCallbacksAndMessages(null);Intent home=new Intent(this,CustomerDashboardActivity.class);home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);startActivity(home);finish();}

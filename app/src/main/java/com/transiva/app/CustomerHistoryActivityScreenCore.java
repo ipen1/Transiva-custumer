@@ -94,6 +94,11 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     protected boolean loading;
     protected boolean activityVisible;
     protected static final long REALTIME_REFRESH_MS = 5000L;
+    private final android.content.BroadcastReceiver queueUpdates = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            if (activityVisible && !loading) loadHistory(true);
+        }
+    };
 
     protected final Runnable realtimeRefresh = new Runnable() {
         @Override
@@ -136,6 +141,9 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         featureRuntime.onResume();
         CustomerAppSettings.apply(this);
         activityVisible = true;
+        androidx.core.content.ContextCompat.registerReceiver(this,queueUpdates,
+                new android.content.IntentFilter(TransivaFirebaseService.ACTION_QUEUE_UPDATE),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
 
         mainHandler.removeCallbacks(realtimeRefresh);
 
@@ -156,6 +164,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     @Override
     protected void onPause() {
         activityVisible = false;
+        unregisterReceiver(queueUpdates);
         mainHandler.removeCallbacks(realtimeRefresh);
         featureRuntime.onPause();
         super.onPause();
@@ -1198,13 +1207,11 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                         order.optString("status")
                 );
 
+        String displayStatus=OrderStatusPresentation.displayStatus(order);
         TextView badge = text(
-                OrderStatusPresentation.label(
-                        status,
-                        serviceType(order)
-                ),
+                OrderStatusPresentation.label(displayStatus,serviceType(order)),
                 9,
-                statusTextColor(status),
+                statusTextColor(displayStatus),
                 true
         );
 
@@ -1221,7 +1228,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         badge.setBackground(
                 round(
-                        statusBackground(status),
+                        statusBackground(displayStatus),
                         13
                 )
         );
@@ -1292,7 +1299,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
             dot.setBackground(
                     round(
-                            statusDotColor(status),
+                            statusDotColor(displayStatus),
                             4
                     )
             );
@@ -1414,8 +1421,8 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 0
         );
 
-        Button detail =
-                outlineButton("Lihat Detail");
+        Button detail = outlineButton("floating_queued".equals(displayStatus)
+                ? "Lihat antrean" : "Lihat Detail");
 
         detail.setOnClickListener(
                 view -> showOrderDetail(order)
@@ -2316,6 +2323,10 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected void showOrderDetail(JSONObject order) {
+        if ("floating_queued".equals(OrderStatusPresentation.displayStatus(order))) {
+            startActivity(UnifiedLiveOrderCenter.routeIntent(this,new UnifiedLiveOrderCenter.Order(order)));
+            return;
+        }
         Intent detail = new Intent(this, CustomerOrderDetailActivity.class);
         detail.putExtra("order_json", order.toString());
         startActivity(detail);

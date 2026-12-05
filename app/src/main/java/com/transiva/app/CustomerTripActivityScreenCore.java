@@ -592,7 +592,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             if (!queuedScreenShown && hasWindowFocus()) {
                 queuedScreenShown=true;
                 CustomerQueuedOrderActivity.show(this,orderId,
-                        orderSource.contains("pickup")?"pickup_orders":"orders",rank);
+                        orderSource.contains("pickup")?"pickup_orders":"orders");
             }
             return;
         }

@@ -27,7 +27,24 @@ public class LiveOrderCenterActivity extends CustomerAdaptiveActivity implements
         setContentView(screen()); CustomerAppSettings.apply(this);
         UnifiedLiveOrderCenter.addListener(this);
     }
-    @Override protected void onResume() { super.onResume(); refresh(); }
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable statusPoll = new Runnable() {
+        @Override public void run() {
+            if (!closed() && !refreshing) UnifiedLiveOrderCenter.refresh(LiveOrderCenterActivity.this,null);
+            main.postDelayed(this,7000);
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        refresh();
+        main.postDelayed(statusPoll,7000);
+    }
+
+    @Override protected void onPause() {
+        main.removeCallbacks(statusPoll);
+        super.onPause();
+    }
     @Override protected void onDestroy() {
         UnifiedLiveOrderCenter.removeListener(this); super.onDestroy();
     }

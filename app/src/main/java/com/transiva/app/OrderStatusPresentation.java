@@ -68,8 +68,20 @@ public final class OrderStatusPresentation {
         }
     }
 
+    static String displayStatus(JSONObject order) {
+        String status=CustomerOrderState.normalize(order.optString("status"));
+        return order.optBoolean("queued") && ("pending".equals(status) || "offered".equals(status)
+                || "merchant_accepted".equals(status))
+                ? "floating_queued" : status;
+    }
+
     public static String description(JSONObject o) {
         if (o == null) return "";
+        if ("floating_queued".equals(displayStatus(o))) {
+            String driver=o.optString("queue_driver_name").trim();
+            return driver.isEmpty() ? "Pesanan diterima dan menunggu giliran."
+                    : driver + " menerima pesananmu dan akan memulai saat giliran tiba.";
+        }
         String s = CustomerOrderState.normalize(o.optString("status"));
         String t = n(first(o.optString("order_type"), o.optString("service_type"),
                 o.optString("service"), o.optString("service_name")));

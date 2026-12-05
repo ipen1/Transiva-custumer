@@ -248,7 +248,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
         boostFareButton.setVisibility(View.GONE);
         boostFareButton.setOnClickListener(v -> {
             if (queuePosition > 0) {
-                CustomerQueuedOrderActivity.show(this, activeOrderId, "orders", queuePosition);
+                CustomerQueuedOrderActivity.show(this,activeOrderId,"orders");
             } else showBoostFare();
         });
         LinearLayout.LayoutParams boostParams = new LinearLayout.LayoutParams(-1,-2);
@@ -781,7 +781,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             boostFareButton.setVisibility(View.VISIBLE);
             if (!queueShown && foreground && !isCanceling) {
                 queueShown=true;
-                CustomerQueuedOrderActivity.show(this,activeOrderId,"orders",queuePosition);
+                CustomerQueuedOrderActivity.show(this,activeOrderId,"orders");
             }
         } else {
             if (previous>0 && !driverFound && !response.optBoolean("is_taken")) {

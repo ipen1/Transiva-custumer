@@ -87,7 +87,7 @@ public final class PremiumOrderStatusView extends LinearLayout {
         String next = (order == null ? "" : order.toString()) + "|" + fallback + "|" + actionText;
         if (next.equals(fingerprint)) return; fingerprint = next;
         boolean empty = order == null;
-        String raw = empty ? "" : order.optBoolean("queued") ? "floating_queued" : order.optString("status");
+        String raw = empty ? "" : OrderStatusPresentation.displayStatus(order);
         String type = empty ? "" : first(order.optString("order_type"), order.optString("service_type"), order.optString("service_name"));
         String name = empty ? "Status pesanan" : new UnifiedLiveOrderCenter.Order(order).title();
         service.setText(empty && compact ? first(fallback, "Belum ada pesanan aktif") : name);
@@ -106,7 +106,7 @@ public final class PremiumOrderStatusView extends LinearLayout {
         }
         String fullId = empty ? "" : first(order.optString("order_id"), order.optString("id_order"), order.optString("id"));
         String shortId = fullId.length() > 14 ? fullId.substring(0, 10) + "…" + fullId.substring(fullId.length() - 4) : fullId;
-        String driver = empty ? "" : first(order.optString("queue_driver_name"), order.optString("driver_name"), order.optString("driver"), order.optString("driver_username"));
+        String driver = empty ? "" : first("floating_queued".equals(raw) ? order.optString("queue_driver_name") : "", order.optString("driver_name"), order.optString("driver"), order.optString("driver_username"));
         reference.setText(empty ? (home ? "Lihat pesanan" : "Ketuk untuk melihat pesanan") : compact ? (driver.isEmpty() ? "Pantau perkembangan pesanan" : "Driver: " + driver) : (driver.isEmpty() ? "Order #" + shortId : "Driver: " + driver + " • #" + shortId));
         reference.setContentDescription(empty ? "Belum ada pesanan aktif" : "Order " + fullId + (driver.isEmpty() ? "" : ", driver " + driver));
         status.setVisibility(empty && compact ? GONE : VISIBLE);

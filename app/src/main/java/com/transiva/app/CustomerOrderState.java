@@ -86,7 +86,7 @@ public final class CustomerOrderState {
     }
 
     public static boolean canChat(String raw) {
-        return hasDriver(raw) || MERCHANT_ACCEPTED.equals(normalize(raw));
+        return hasDriver(raw) || MERCHANT_ACCEPTED.equals(normalize(raw)) || "floating_queued".equals(normalize(raw));
     }
 
     public static boolean targetsDelivery(String raw) {

@@ -59,6 +59,7 @@ public final class UnifiedLiveOrderCenter {
             driverType = normalizeDriverType(first(this.raw.optString("driver_type"), this.raw.optString("vehicle_type"), type));
             createdAt = this.raw.optString("created_at", "");
         }
+        public boolean queued() { return raw.optBoolean("queued"); }
         public boolean hasDriver() { return CustomerOrderState.hasDriver(status); }
         public String title() {
             String service = first(serviceName, readableService(type), "Pesanan Transiva");
@@ -66,7 +67,7 @@ public final class UnifiedLiveOrderCenter {
             String restaurant = first(raw.optString("restaurant_name"), raw.optString("pickup_address"));
             return restaurant.isEmpty() ? service : service + " · " + restaurant;
         }
-        public String statusLabel() { return OrderStatusPresentation.label(status, type); }
+        public String statusLabel() { return OrderStatusPresentation.label(queued() ? "floating_queued" : status, type); }
     }
 
     public static void addListener(Listener l) { if (l != null) { LISTENERS.add(l); l.onOrdersChanged(snapshot()); } }
@@ -154,6 +155,8 @@ public final class UnifiedLiveOrderCenter {
 
     public static Intent routeIntent(Context context, Order order) {
         if (order == null) return new Intent(context, CustomerDashboardActivity.class);
+        if (order.queued()) return CustomerQueuedOrderActivity.intent(context, order.id, order.source,
+                order.raw.optInt("queue_position"), order.raw.optString("queue_driver_name"), true);
         Class<?> cls = order.hasDriver() ? CustomerTripActivity.class : SearchDriverActivity.class;
         Intent i = new Intent(context, cls);
         i.putExtra("order_id", order.id); i.putExtra("active_order_id", order.id);

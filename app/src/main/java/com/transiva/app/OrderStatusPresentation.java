@@ -12,6 +12,7 @@ public final class OrderStatusPresentation {
     private OrderStatusPresentation() {}
 
     public static String label(String rawStatus, String rawType) {
+        if ("floating_queued".equals(CustomerOrderState.normalize(rawStatus))) return "Pesanan masuk antrean";
         String s = CustomerOrderState.normalize(rawStatus), t = n(rawType);
         switch (s) {
             case "offered":

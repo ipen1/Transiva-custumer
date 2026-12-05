@@ -294,6 +294,7 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
 
         boolean waitingUpdate = "customer_order_status".equals(type)
                 && SmartWaitingNotification.isUpdate(data) && orderId != null && !orderId.isEmpty();
+        if (data != null && "order_queued".equals(data.get("event"))) UnifiedLiveOrderCenter.refresh(this, null);
         if (waitingUpdate && !SmartWaitingNotification.accept(this, orderId, data)) return;
         body = CustomerChatPreviewFormatter.notificationText(body);
         TransivaNotificationStore.add(
@@ -515,6 +516,10 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             String url,
             Map<String, String> data
     ) {
+        if (data != null && "order_queued".equals(data.get("event"))) {
+            return CustomerQueuedOrderActivity.intent(this, orderId, first(data.get("source"), "orders"),
+                    0, first(data.get("queue_driver_name"), ""), true);
+        }
         if ("food_group_trip".equals(type) && data != null) {
             return new Intent(this, FoodGroupActivity.class).putExtra("group_trip_id", data.get("group_trip_id"));
         }

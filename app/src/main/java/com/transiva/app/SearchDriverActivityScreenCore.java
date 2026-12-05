@@ -774,7 +774,8 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             if (previous==0) {
                 stopMatchCountdown();
                 countdownText.setText("Antrean");
-                setSubtitle("Driver menerima pesananmu");
+                String name = response.optString("queue_driver_name").trim();
+                setSubtitle(name.isEmpty() ? "Driver menerima pesananmu" : "Diterima oleh " + name);
             }
             boostFareButton.setText("Lihat antrean ke-" + queuePosition);
             boostFareButton.setVisibility(View.VISIBLE);

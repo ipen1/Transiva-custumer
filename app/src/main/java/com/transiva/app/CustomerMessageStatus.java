@@ -38,6 +38,7 @@ public final class CustomerMessageStatus {
             String rawStatus,
             String serviceType
     ) {
+        if ("floating_queued".equals(normalize(rawStatus))) return "Dalam antrean";
         return OrderStatusPresentation.label(rawStatus, serviceType);
     }
 }

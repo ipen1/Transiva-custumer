@@ -204,7 +204,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
     private boolean boostAvailable;
     private boolean boostSaving;
     private boolean queueShown;
-    private int queuePosition;
+    private boolean queued;
 
     protected void buildLayout() {
         FrameLayout page = new FrameLayout(this);
@@ -247,7 +247,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
         boostFareButton.setBackground(roundStroke("#FCE4A6","#D4A756",dp(14),1));
         boostFareButton.setVisibility(View.GONE);
         boostFareButton.setOnClickListener(v -> {
-            if (queuePosition > 0) {
+            if (queued) {
                 CustomerQueuedOrderActivity.show(this,activeOrderId,"orders");
             } else showBoostFare();
         });
@@ -765,26 +765,27 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void bindBoostAndQueue(JSONObject response) {
-        int previous = queuePosition;
-        queuePosition = response.optInt("queue_position");
+        boolean previous = queued;
+        queued = CustomerOrderQueue.isQueued(response);
         boostAvailable = response.optBoolean("boost_available");
         boostBase = response.optLong("boost_base");
         confirmedBoost = response.optInt("boost_amount");
-        if (queuePosition > 0) {
-            if (previous==0) {
+        if (queued) {
+            if (!previous) {
                 stopMatchCountdown();
                 countdownText.setText("Antrean");
                 String name = response.optString("queue_driver_name").trim();
                 setSubtitle(name.isEmpty() ? "Driver menerima pesananmu" : "Diterima oleh " + name);
             }
-            boostFareButton.setText("Lihat antrean ke-" + queuePosition);
+            int waiting=CustomerOrderQueue.waitPosition(response);
+            boostFareButton.setText(waiting>0 ? "Lihat antrean · "+waiting : "Lihat antrean");
             boostFareButton.setVisibility(View.VISIBLE);
             if (!queueShown && foreground && !isCanceling) {
                 queueShown=true;
                 CustomerQueuedOrderActivity.show(this,activeOrderId,"orders");
             }
         } else {
-            if (previous>0 && !driverFound && !response.optBoolean("is_taken")) {
+            if (previous && !driverFound && !response.optBoolean("is_taken")) {
                 queueShown=false;
                 startMatchCountdown();
                 setSubtitle("Mencari driver kembali");
@@ -836,12 +837,12 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void saveBoost(int amount) {
-        if (!boostAvailable || boostSaving || queuePosition>0) return;
+        if (!boostAvailable || boostSaving || queued) return;
         boostSaving=true;
         updateBoostButton();
         Runnable failure=()->{
             boostSaving=false;
-            if (queuePosition==0) updateBoostButton();
+            if (!queued) updateBoostButton();
             showInfo("Tambah ongkir","Ongkir belum terkonfirmasi. Coba lagi.");
         };
         featureRuntime.execute(()->{
@@ -854,7 +855,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                         boostBase=reply.optLong("base_price");
                         confirmedBoost=reply.optInt("boost_amount");
                     } else showInfo("Tambah ongkir",reply.optString("message","Ongkir belum ditambah."));
-                    if (queuePosition==0) updateBoostButton();
+                    if (!queued) updateBoostButton();
                     checkOrderStatus();
                 });
             } catch(Exception error) { featureRuntime.post(mainHandler,failure); }
@@ -876,7 +877,7 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
                 featureRuntime.post(mainHandler, () -> {
                     if (!isFinishing() && !isDestroyed() && boostFareButton != null) bindBoostAndQueue(res);
                 });
-                if (res.optInt("queue_position") > 0) return;
+                if (CustomerOrderQueue.isQueued(res)) return;
                 JSONObject order = res.optJSONObject("order");
                 if (order == null) order = new JSONObject();
 

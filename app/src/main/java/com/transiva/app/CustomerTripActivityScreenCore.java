@@ -586,9 +586,10 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
     private boolean queuedScreenShown;
     protected void handleStatusResponse(JSONObject res) {
-        int rank=res.optInt("queue_position");
-        if (rank>0) {
-            if (statusText!=null) statusText.setText("Driver menerima pesananmu · Antrean ke-" + rank);
+        if (CustomerOrderQueue.isQueued(res)) {
+            int waiting=CustomerOrderQueue.waitPosition(res);
+            if (statusText!=null) statusText.setText(waiting>0
+                    ? "Pesanan masuk antrean · Urutan tunggu "+waiting : "Pesanan masuk antrean");
             if (!queuedScreenShown && hasWindowFocus()) {
                 queuedScreenShown=true;
                 CustomerQueuedOrderActivity.show(this,orderId,

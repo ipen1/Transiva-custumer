@@ -156,7 +156,7 @@ public final class UnifiedLiveOrderCenter {
     public static Intent routeIntent(Context context, Order order) {
         if (order == null) return new Intent(context, CustomerDashboardActivity.class);
         if (order.queued()) return CustomerQueuedOrderActivity.intent(context, order.id, order.source,
-                order.raw.optInt("queue_wait_position"), order.raw.optString("queue_driver_name"));
+                CustomerOrderQueue.waitPosition(order.raw), order.raw.optString("queue_driver_name"));
         Class<?> cls = order.hasDriver() || "pickup_orders".equals(order.source)
                 ? CustomerTripActivity.class : SearchDriverActivity.class;
         Intent i = new Intent(context, cls);

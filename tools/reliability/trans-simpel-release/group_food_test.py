@@ -12,7 +12,7 @@ def verify_grouped_food(request, db, tokens):
         UPDATE food_restaurants SET is_open=1,latitude=-.915 WHERE id=112;
         UPDATE food_restaurants SET is_open=1 WHERE id=111;
         UPDATE merchant_menu_meta SET stock=6 WHERE menu_id=1;
-        INSERT INTO native_api_tokens VALUES(77,102,'merchant',NULL,NULL,SHA2('merchant-two-token',256),
+        INSERT INTO native_api_tokens (id,user_id,app_scope,device_id,device_uuid_hash,token_hash,device_name,platform,created_at,last_used_at,expires_at,revoked_at) VALUES(77,102,'merchant',NULL,NULL,SHA2('merchant-two-token',256),
             'Test','android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY),NULL)""")
     tokens['other-merchant'] = 'merchant-two-token'
     data = {
@@ -106,7 +106,7 @@ def verify_grouped_food(request, db, tokens):
         INSERT INTO merchant_account_meta(user_id,is_verified) VALUES(104,1);
         INSERT INTO food_menus(id,restaurant_id,name,price,is_active) VALUES(16,113,'Nasi',9000,1),(17,114,'Mie',14000,1);
         INSERT INTO merchant_menu_meta(menu_id,restaurant_id,track_stock,stock) VALUES(16,113,1,2),(17,114,1,2);
-        INSERT INTO native_api_tokens VALUES(78,103,'merchant',NULL,NULL,SHA2('merchant-three-token',256),
+        INSERT INTO native_api_tokens (id,user_id,app_scope,device_id,device_uuid_hash,token_hash,device_name,platform,created_at,last_used_at,expires_at,revoked_at) VALUES(78,103,'merchant',NULL,NULL,SHA2('merchant-three-token',256),
             'Test','android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY),NULL),
             (79,104,'merchant',NULL,NULL,SHA2('merchant-four-token',256),
             'Test','android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY),NULL)""")

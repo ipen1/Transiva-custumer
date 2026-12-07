@@ -39,24 +39,26 @@ def db(sql):
 
 
 location={**origin,'service':'trans_simpel'}
-# A closed or expired Driver lease blocks offers without changing their online switch.
-presence = 'driver_trans_simpel_presence.php'
-assert request(presence, {'event_ms': 2, 'active': False}, 'driver')[0] == 200
-assert request(presence, {'event_ms': 1, 'active': True}, 'driver')[0] == 200
-assert db("SELECT available_until IS NULL FROM trans_simpel_driver_presence WHERE driver_id=2") == '1'
+# The driver's app is closed, with no lease and no fresh GPS update.
+db("UPDATE driver_profiles SET last_location_at=DATE_SUB(NOW(),INTERVAL 30 MINUTE) WHERE user_id=2")
+assert db("SELECT COUNT(*) FROM trans_simpel_driver_presence WHERE driver_id=2") == '0'
+
+def directory_driver_state():
+    code, result = request('customer_transsend_couriers.php',
+        {**location, 'queue_capable': True, 'refresh_ids': [2]})
+    assert code == 200 and len(result['states']) == 1, result
+    return result['states'][0]['driver_state']
+
+assert directory_driver_state() == 'idle'
+db("UPDATE driver_profiles SET is_online=0 WHERE user_id=2")
+assert directory_driver_state() == 'unavailable'
+db("UPDATE driver_profiles SET is_online=1 WHERE user_id=2")
+db("UPDATE native_api_tokens SET revoked_at=NOW() WHERE id=2")
+assert directory_driver_state() == 'unavailable'
 assert action('invite', driver_id=2, **location)[0] == 409
-assert db("SELECT is_online FROM driver_profiles WHERE user_id=2") == '1'
-code, states = request('customer_transsend_couriers.php',
-    {**location, 'queue_capable': True, 'refresh_ids': [2]})
-assert code == 200 and states['states'][0]['driver_state'] == 'unavailable', states
-assert request(presence, {'event_ms': 3, 'active': True}, 'driver')[0] == 200
-assert db("SELECT available_until>NOW(6) FROM trans_simpel_driver_presence WHERE driver_id=2") == '1'
-code, states = request('customer_transsend_couriers.php',
-    {**location, 'queue_capable': True, 'refresh_ids': [2]})
-assert code == 200 and states['states'][0]['driver_state'] == 'idle', states
-db("UPDATE trans_simpel_driver_presence SET available_until=DATE_SUB(NOW(), INTERVAL 1 SECOND) WHERE driver_id=2")
-assert action('invite', driver_id=2, **location)[0] == 409
-db("UPDATE trans_simpel_driver_presence SET available_until=DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE driver_id=2")
+db("UPDATE native_api_tokens SET revoked_at=NULL WHERE id=2")
+assert directory_driver_state() == 'idle'
+print('PASS online Driver with owned FCM remains available without an app lease or fresh GPS')
 a={'lat':-.9,'lng':119.9,'address':'Jemput'}
 b={'lat':-.92,'lng':119.92,'address':'Antar'}
 def invite(brief):
@@ -95,6 +97,11 @@ gid=g['contact']['id']
 assert db("SELECT COUNT(*) FROM merchant_order_lookup")=='0'
 code,contacts=action('list',actor='driver')
 assert any(x['id']==gid and x['state']=='pending' and x['service']=='trans_simpel' for x in contacts['contacts']),contacts
+assert db(f"""SELECT COUNT(*) FROM order_notification_outbox
+    WHERE event_key='transsend-contact:{gid}:requested'
+    AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.data.target_user_id'))='2'
+    AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.data.target_app_scope'))='driver'""") == '1'
+db("UPDATE driver_profiles SET last_location_at=NOW() WHERE user_id=2")
 assert action('accept',gid,actor='driver')[0]==200
 assert route(gid,'quote')[0]==409
 checkout={'tiva_contact_id':gid,'revision':1,'payment_method':'cash'}
@@ -158,7 +165,7 @@ code,incoming=request('getMerchantOrders.php?outlets=all&scope=incoming',actor='
 assert code==200 and incoming.get('scope')=='incoming' and len(incoming['orders'])<=3,(code,incoming)
 assert any(int(x['id'])==nid and x['status']=='pending' for x in incoming['orders'])
 assert request('getMerchantOrders.php?outlets=all&scope=incoming&outlet_id=112',actor='merchant')[0]==403
-db("INSERT INTO native_api_tokens VALUES (29,102,'merchant',NULL,NULL,SHA2('second-merchant-fixture-token',256),'Test','android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY),NULL)")
+db("INSERT INTO native_api_tokens (id,user_id,app_scope,device_id,device_uuid_hash,token_hash,device_name,platform,created_at,last_used_at,expires_at,revoked_at) VALUES (29,102,'merchant',NULL,NULL,SHA2('second-merchant-fixture-token',256),'Test','android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY),NULL)")
 tokens['other-merchant']='second-merchant-fixture-token'
 code,other=request('getMerchantOrders.php?outlets=all&scope=incoming',actor='other-merchant')
 assert code==200 and all(int(row['id'])!=nid for row in other['orders']),(code,other)

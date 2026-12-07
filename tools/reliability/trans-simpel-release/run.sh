@@ -33,7 +33,22 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test < web/migrations/upgrade_ride_stop_pricing_20261129.sql
 "${client[@]}" courier_test < web/migrations/upgrade_three_stops.sql
 "${client[@]}" courier_test < web/migrations/upgrade_trans_simpel_presence.sql
-"${client[@]}" courier_test -e "INSERT INTO trans_simpel_driver_presence SELECT user_id,0,DATE_ADD(NOW(), INTERVAL 1 HOUR) FROM driver_profiles;"
+"${client[@]}" courier_test -e "
+  ALTER TABLE native_api_tokens ADD COLUMN IF NOT EXISTS fcm_token TEXT;
+  ALTER TABLE customer_devices ADD COLUMN IF NOT EXISTS fcm_token TEXT;
+"
+"${client[@]}" courier_test < web/migrations/upgrade_fcm_ownership.sql
+"${client[@]}" courier_test -e "
+  INSERT INTO native_api_tokens (id,user_id,app_scope,token_hash,platform,created_at,last_used_at,expires_at)
+    SELECT 1000+dp.user_id,dp.user_id,'driver',SHA2(CONCAT('fixture-session-',dp.user_id),256),
+      'android_native',NOW(),NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY)
+    FROM driver_profiles dp WHERE NOT EXISTS
+      (SELECT 1 FROM native_api_tokens t WHERE t.user_id=dp.user_id AND t.app_scope='driver');
+  UPDATE native_api_tokens SET fcm_token=CONCAT('fixture-fcm-', user_id) WHERE app_scope='driver';
+  INSERT INTO native_fcm_token_owners(token_hash,token_id,user_id,app_scope,installation_hash)
+    SELECT SHA2(fcm_token,256),id,user_id,app_scope,SHA2(CONCAT('fixture-installation-',user_id),256)
+    FROM native_api_tokens WHERE app_scope='driver';
+"
 "${client[@]}" courier_test < web/migrations/upgrade_driver_order_timeline.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_checkout.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_recovery.sql

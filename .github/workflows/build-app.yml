@@ -3,10 +3,6 @@ name: Build Transiva Signed Release
 on:
   workflow_dispatch:
     inputs:
-      require_release_server:
-        description: Also verify pinned Server and Driver revisions before the signed Customer release
-        type: boolean
-        default: false
       release_server_sha:
         description: Exact server commit SHA when the server source is in another repository
         type: string
@@ -23,6 +19,8 @@ permissions:
 jobs:
   backend-reliability:
     runs-on: ubuntu-24.04
+    outputs:
+      coordinated: ${{ steps.release_server.outputs.present }}
     services:
       mariadb:
         image: mariadb:11.4
@@ -53,7 +51,7 @@ jobs:
           echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $json_jar" | sha256sum --check --strict
           echo "JSON_JAR=$json_jar" >> "$GITHUB_ENV"
       - name: Resolve coordinated source revisions
-        if: github.event_name == 'workflow_dispatch' && inputs.require_release_server
+        if: github.event_name == 'workflow_dispatch'
         id: revisions
         env:
           SERVER_REPO: ${{ vars.TRANSIVA_SERVER_REPOSITORY }}
@@ -102,7 +100,7 @@ jobs:
           if [[ -n "${{ steps.revisions.outputs.driver_sha }}" && -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "${{ inputs.require_release_server }}" == "true" ]]; then
+            if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
               echo "::error::Commit ini belum memuat server/ untuk rilis terkoordinasi."
               exit 1
             fi
@@ -119,10 +117,8 @@ jobs:
           php tools/reliability/release_transpay_checkout_test.php
           python3 tools/reliability/verify_release_trip_contract.py server release-driver
           php server/maintenance/tests/release_tariffs_test.php
-          (
-            cd server
-            zip -qr "$RUNNER_TEMP/transiva-server-${GITHUB_SHA}.zip" . -x ".git" ".git/*" "config.php" ".env*" "uploads/*"
-          )
+          python3 release-driver/tools/class_size_gate.py
+          python3 tools/reliability/package_release_server.py server "$RUNNER_TEMP/transiva-server-${GITHUB_SHA}.zip"
           (
             cd "$RUNNER_TEMP"
             sha256sum "transiva-server-${GITHUB_SHA}.zip" > "transiva-server-${GITHUB_SHA}.sha256"
@@ -136,22 +132,6 @@ jobs:
           printf 'Server commit %s\nDriver commit %s\n' \
             "${{ steps.revisions.outputs.server_sha }}" "${{ steps.revisions.outputs.driver_sha }}" \
             >> "$RUNNER_TEMP/transiva-tested-server.txt"
-      - name: Upload tested server source manifest
-        if: steps.release_server.outputs.present == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: transiva-tested-server-${{ github.sha }}
-          path: ${{ runner.temp }}/transiva-tested-server.txt
-          if-no-files-found: error
-      - name: Upload verified server for this commit
-        if: steps.release_server.outputs.present == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: transiva-server-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/transiva-server-${{ github.sha }}.zip
-            ${{ runner.temp }}/transiva-server-${{ github.sha }}.sha256
-          if-no-files-found: error
       - name: Gate voucher schedules, previews, zero payments and refunds
         env:
           TEST_DB_HOST: 127.0.0.1
@@ -206,6 +186,22 @@ jobs:
         run: |
           set -euo pipefail
           php tools/reliability/transaction_integration.php | tee transaction-integration.log
+      - name: Upload tested server source manifest
+        if: steps.release_server.outputs.present == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: transiva-tested-server-${{ github.sha }}
+          path: ${{ runner.temp }}/transiva-tested-server.txt
+          if-no-files-found: error
+      - name: Upload verified server for this commit
+        if: steps.release_server.outputs.present == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: transiva-server-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/transiva-server-${{ github.sha }}.zip
+            ${{ runner.temp }}/transiva-server-${{ github.sha }}.sha256
+          if-no-files-found: error
       - name: Upload transaction report
         if: always()
         uses: actions/upload-artifact@v6
@@ -227,6 +223,7 @@ jobs:
     uses: ./.github/workflows/play-release-smoke.yml
 
   build:
+    if: github.event_name == 'workflow_dispatch' && needs.backend-reliability.outputs.coordinated == 'true'
     needs: [backend-reliability, release-device-gate]
     runs-on: ubuntu-24.04
 

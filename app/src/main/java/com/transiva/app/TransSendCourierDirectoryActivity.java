@@ -15,7 +15,6 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.Toast;
-import android.text.TextUtils;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -29,15 +28,12 @@ import com.google.android.gms.tasks.CancellationTokenSource;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.text.NumberFormat;
-import java.util.Locale;
 
 public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveActivity {
     private static final int TIVA_REQUEST=725;
     private Bundle tivaDraft;
     private static final int LOCATION_PERMISSION = 41;
     private static final String TITLE = "Trans Simpel";
-    private static final Locale INDONESIAN = new Locale("id", "ID");
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CustomerLifecycleNetworkScope network = new CustomerLifecycleNetworkScope();
@@ -338,120 +334,11 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
     private void addCourier(JSONObject courier) { addCourier(courier, results.getChildCount()); }
 
     private void addCourier(JSONObject courier, int position) {
-        String name = courier.optString("name", "Kurir Transiva");
-        String state = courier.optString("driver_state", "idle");
-        boolean idle = "idle".equals(state);
-        boolean busy = "busy".equals(state);
-        boolean offline = !idle && !busy && "offline".equals(courier.optString("driver_presence"));
-        boolean dark = CustomerAppSettings.isDarkMode(this);
-
-        String marker = idle ? "Standby" : busy ? "Sibuk" : offline ? "Offline" : "Tidak tersedia";
-        String accent = idle ? (dark ? "#8EE2BB" : "#116444")
-                : busy ? (dark ? "#FCD387" : "#815009") : (dark ? "#C5D0DD" : "#485568");
-        String background = idle ? (dark ? "#142C29" : "#F1FBF6")
-                : busy ? (dark ? "#332A1D" : "#FFF8EB") : (dark ? "#222B38" : "#F0F3F7");
-        String border = idle ? (dark ? "#31584B" : "#C0E5D3")
-                : busy ? (dark ? "#655239" : "#EED29D") : (dark ? "#3C4758" : "#D6DFEA");
-        String pill = idle ? (dark ? "#214839" : "#D9F3E5")
-                : busy ? (dark ? "#554125" : "#FBE7B9") : (dark ? "#313D4D" : "#E1E7EF");
-
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackground(CustomerUiPrimitives.roundStroke(this, background, border, dp(13), 1));
-        frame.setClipToOutline(true);
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPaddingRelative(dp(13), dp(5), dp(8), dp(5));
-        card.setMinimumHeight(dp(58));
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        frame.addView(card, new FrameLayout.LayoutParams(-1, -2));
-        View stripe = new View(this);
-        stripe.setBackgroundColor(Color.parseColor(idle ? "#27A45E" : busy ? "#E6A326" : "#87939F"));
-        stripe.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        frame.addView(stripe, new FrameLayout.LayoutParams(dp(4), -1, Gravity.START));
-
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBaselineAligned(false);
-        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-
-        FrameLayout avatar = new FrameLayout(this);
-        avatar.setBackground(CustomerUiPrimitives.round(dark ? "#26354A" : "#E5EFFF", dp(19)));
-        avatar.setClipToOutline(true);
-        TextView initials = label(CallPeerIdentity.initials(name), 13, dark ? "#BED9FF" : "#075BB8", true);
-        initials.setGravity(Gravity.CENTER);
-        initials.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        avatar.addView(initials, new FrameLayout.LayoutParams(-1, -1));
-        String photo = CallPeerIdentity.photoUrl(courier.optString("photo"));
-        if (!photo.isEmpty()) {
-            ImageView image = new ImageView(this);
-            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            avatar.addView(image, new FrameLayout.LayoutParams(-1, -1));
-            RemoteImageLoader.loadCenterCrop(image, photo, 0);
-        }
-        row.addView(avatar, new LinearLayout.LayoutParams(dp(38), dp(38)));
-
-        LinearLayout details = new LinearLayout(this);
-        details.setOrientation(LinearLayout.VERTICAL);
-        details.setPaddingRelative(dp(8), 0, dp(4), 0);
-        TextView driverName = label(name, 14, dark ? "#F1F5FB" : "#112C4B", true);
-        driverName.setMaxLines(2);
-        driverName.setEllipsize(TextUtils.TruncateAt.END);
-        details.addView(driverName);
-
-        details.addView(label(courierMetadata(courier), 12, dark ? "#C0CCDB" : "#425A73", false));
-        row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
-
-        boolean stacked = getResources().getConfiguration().fontScale > 1.25f
-                || getResources().getConfiguration().screenWidthDp < 330;
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER);
-        actions.setOrientation(stacked ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        if (stacked) {
-            actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-        } else {
-            View divider = new View(this);
-            divider.setBackgroundColor(Color.parseColor(border));
-            row.addView(divider, new LinearLayout.LayoutParams(dp(1), dp(30)));
-            LinearLayout.LayoutParams actionColumn = new LinearLayout.LayoutParams(dp(86), -2);
-            actionColumn.setMarginStart(dp(7));
-            row.addView(actions, actionColumn);
-        }
-        TextView badge = label((idle ? "✓ " : busy ? "◷ " : offline ? "○ " : "") + marker, 11, accent, true);
-        badge.setContentDescription(marker);
-        badge.setGravity(Gravity.CENTER);
-        badge.setPadding(dp(6), dp(1), dp(6), dp(1));
-        badge.setBackground(CustomerUiPrimitives.round(pill, dp(9)));
-        actions.addView(badge, new LinearLayout.LayoutParams(stacked ? -2 : -1, -2));
-
-        if (idle || busy) {
-            Button contact = new Button(this);
-            contact.setAllCaps(false);
-            contact.setText(busy ? "Antre" : "Pilih");
-            contact.setContentDescription((busy ? "Antre dengan " : "Pilih ") + name);
-            contact.setTextSize(12);
-            contact.setTextColor(Color.WHITE);
-            contact.setMinHeight(dp(48));
-            contact.setMinimumHeight(dp(48));
-            contact.setMinWidth(dp(58));
-            contact.setMinimumWidth(dp(58));
-            contact.setPadding(dp(9), dp(4), dp(9), dp(4));
-            contact.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x33FFFFFF),
-                    CustomerUiPrimitives.round(busy ? "#8B510A" : "#075CC5", dp(10)), null));
-            contact.setOnClickListener(v -> selectDriver(courier));
-
-            LinearLayout.LayoutParams actionSpace = new LinearLayout.LayoutParams(stacked ? -2 : -1, -2);
-            if (stacked) actionSpace.setMarginStart(dp(6));
-            else actionSpace.topMargin = dp(3);
-            actions.addView(contact, actionSpace);
-        }
-
+        View card = new TransSimpelDriverCard(this, courier, () -> selectDriver(courier));
         LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
-        spacing.bottomMargin = dp(5);
-        results.addView(frame, position, spacing);
-        courierCards.put(courier.optInt("id"), frame);
+        spacing.bottomMargin = dp(6);
+        results.addView(card, position, spacing);
+        courierCards.put(courier.optInt("id"), card);
     }
 
     private void refreshDisplayedCouriers() {
@@ -509,18 +396,6 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
             }
         }
         if (changed) CustomerAppSettings.apply(this);
-    }
-
-    private String courierMetadata(JSONObject courier) {
-        int distance = courier.optInt("distance_band_km", -1);
-        String distanceText = distance < 0 ? "Jarak belum tersedia"
-                : distance == 0 ? "< 1 km" : distance + "–" + (distance + 1) + " km";
-        double rating = courier.optDouble("rating");
-        if (rating < 1 || rating > 5 || Double.isNaN(rating)) return distanceText;
-        NumberFormat decimal = NumberFormat.getNumberInstance(INDONESIAN);
-        decimal.setMinimumFractionDigits(1);
-        decimal.setMaximumFractionDigits(1);
-        return distanceText + " · ★ " + decimal.format(rating);
     }
 
     private void selectDriver(JSONObject courier) {

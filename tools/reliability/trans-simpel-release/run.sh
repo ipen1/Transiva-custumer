@@ -6,7 +6,7 @@ manifest="$(realpath -m "${2:-transiva-tested-server.txt}")"
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 workspace="$(mktemp -d)"
 web_pid=''
-trap 'if [[ -n "$web_pid" ]]; then kill "$web_pid" 2>/dev/null || true; fi; rm -rf "$workspace"' EXIT
+trap 'if [[ -n "$web_pid" ]]; then kill -- "-$web_pid" 2>/dev/null || true; fi; rm -rf "$workspace"' EXIT
 export TRANSIVA_TEST_DB_PORT="${TRANSIVA_TEST_DB_PORT:-3306}"
 export TRANSIVA_TEST_PHP="${TRANSIVA_TEST_PHP:-php}"
 export TRANSIVA_TEST_MYSQL="${TRANSIVA_TEST_MYSQL:-$(command -v mariadb || command -v mysql)}"
@@ -31,12 +31,17 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test < web/migrations/tiva_simpel_handoff.sql
 "${client[@]}" courier_test < web/migrations/upgrade_order_location_corrections.sql
 "${client[@]}" courier_test < web/migrations/upgrade_ride_stop_pricing_20261129.sql
+"${client[@]}" courier_test < web/migrations/upgrade_three_stops.sql
+"${client[@]}" courier_test < web/migrations/upgrade_trans_simpel_presence.sql
+"${client[@]}" courier_test -e "INSERT INTO trans_simpel_driver_presence SELECT user_id,0,DATE_ADD(NOW(), INTERVAL 1 HOUR) FROM driver_profiles;"
 "${client[@]}" courier_test < web/migrations/upgrade_driver_order_timeline.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_checkout.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_recovery.sql
+"${client[@]}" courier_test < web/migrations/duitku_driver_deposits.sql
 "$TRANSIVA_TEST_PHP" routecache.php
 
-"$TRANSIVA_TEST_PHP" -d "sys_temp_dir=$workspace/tmp" -d "auto_prepend_file=$workspace/media-mime.php" \
+export DUITKU_SANDBOX_MERCHANT_CODE=DSFIXTURE DUITKU_SANDBOX_API_KEY=fixture-only
+PHP_CLI_SERVER_WORKERS=3 setsid "$TRANSIVA_TEST_PHP" -d "sys_temp_dir=$workspace/tmp" -d "auto_prepend_file=$workspace/media-mime.php" \
     -S 127.0.0.1:18349 -t web > http.log 2>&1 &
 web_pid=$!
 for i in $(seq 1 40); do

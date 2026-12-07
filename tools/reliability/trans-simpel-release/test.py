@@ -1,4 +1,5 @@
 import json, urllib.parse, urllib.request, urllib.error, subprocess
+import hashlib, hmac
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -38,6 +39,24 @@ def db(sql):
 
 
 location={**origin,'service':'trans_simpel'}
+# A closed or expired Driver lease blocks offers without changing their online switch.
+presence = 'driver_trans_simpel_presence.php'
+assert request(presence, {'event_ms': 2, 'active': False}, 'driver')[0] == 200
+assert request(presence, {'event_ms': 1, 'active': True}, 'driver')[0] == 200
+assert db("SELECT available_until IS NULL FROM trans_simpel_driver_presence WHERE driver_id=2") == '1'
+assert action('invite', driver_id=2, **location)[0] == 409
+assert db("SELECT is_online FROM driver_profiles WHERE user_id=2") == '1'
+code, states = request('customer_transsend_couriers.php',
+    {**location, 'queue_capable': True, 'refresh_ids': [2]})
+assert code == 200 and states['states'][0]['driver_state'] == 'unavailable', states
+assert request(presence, {'event_ms': 3, 'active': True}, 'driver')[0] == 200
+assert db("SELECT available_until>NOW(6) FROM trans_simpel_driver_presence WHERE driver_id=2") == '1'
+code, states = request('customer_transsend_couriers.php',
+    {**location, 'queue_capable': True, 'refresh_ids': [2]})
+assert code == 200 and states['states'][0]['driver_state'] == 'idle', states
+db("UPDATE trans_simpel_driver_presence SET available_until=DATE_SUB(NOW(), INTERVAL 1 SECOND) WHERE driver_id=2")
+assert action('invite', driver_id=2, **location)[0] == 409
+db("UPDATE trans_simpel_driver_presence SET available_until=DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE driver_id=2")
 a={'lat':-.9,'lng':119.9,'address':'Jemput'}
 b={'lat':-.92,'lng':119.92,'address':'Antar'}
 def invite(brief):
@@ -190,7 +209,7 @@ assert http==200 and ready.get('success'),(http,ready)
 http,started=request('driverStartDelivery.php',{'id':nid},actor='driver')
 assert http==200 and started.get('success'),(http,started)
 # The driver who received the dispatch can replay the same diagnostic receipt safely.
-import hashlib
+import hashlib, hmac
 import time
 offer_token=db(f"SELECT action_token FROM driver_dispatch_offers WHERE source_table='orders' AND order_id={nid} AND driver_username='anna_private' ORDER BY id DESC LIMIT 1")
 assert offer_token
@@ -466,3 +485,44 @@ print('PASS ride correction writes the road route and preserves held TransPay')
 
 from group_food_test import verify_grouped_food
 verify_grouped_food(request, db, tokens)
+
+
+# Both drivers have active offers. Their native requests must leave one owner.
+db("""UPDATE orders SET status='finished' WHERE driver IN ('anna_private','budi_private');
+    UPDATE pickup_orders SET status='finished' WHERE driver_username IN ('anna_private','budi_private');
+    UPDATE driver_profiles SET is_online=1,is_busy=0 WHERE user_id IN (2,3);
+    UPDATE users SET balance=200000 WHERE id IN (2,3);
+    INSERT INTO orders(order_id,user_id,driver,status,order_type,driver_type,pickup_lat,pickup_lng,user_lat,user_lng,
+      delivery_lat,delivery_lng,pickup_address,delivery_address,price,original_price,payment_method,note)
+    VALUES('RIDE-CLAIM-RELEASE',1,'','offered','Transbike','bike',-.9,119.9,-.9,119.9,-.92,119.92,'A','B',17000,17000,'cash','');""")
+race_id = int(db("SELECT id FROM orders WHERE order_id='RIDE-CLAIM-RELEASE'"))
+db(f"""INSERT INTO driver_dispatch_offers
+      (source_table,order_id,driver_username,action_token,expired_at,outcome) VALUES
+      ('orders',{race_id},'anna_private','fixture-claim-anna',DATE_ADD(NOW(), INTERVAL 60 SECOND),'offered'),
+      ('orders',{race_id},'budi_private','fixture-claim-budi',DATE_ADD(NOW(), INTERVAL 60 SECOND),'offered')""")
+def claim(actor):
+    return request('driver_accept_order_native.php', {'source':'orders','id':race_id}, actor=actor)
+with ThreadPoolExecutor(max_workers=2) as pool:
+    outcomes = list(pool.map(claim, ('driver','other-driver')))
+assert sorted(status for status, _ in outcomes) == [200,409], outcomes
+assert db(f"SELECT status FROM orders WHERE id={race_id}") == 'driver_accepted'
+print('PASS concurrent claim has exactly one driver')
+
+paid_id = 'DTD-' + 'a' * 24
+db(f"""INSERT INTO driver_duitku_deposits
+      (order_id,user_id,request_key,amount,environment,merchant_code,channel,state,provider_reference,
+       expires_at,paid_at,credited_at)
+      VALUES('{paid_id}',2,'fixture-paid',10000,'sandbox','DSFIXTURE','SP','PAID','fixture-qr',
+       DATE_ADD(NOW(), INTERVAL 1 HOUR),NOW(),NOW())""")
+balance_before = db("SELECT balance FROM users WHERE id=2")
+ledger_before = db(f"SELECT COUNT(*) FROM wallet_transactions WHERE reference='DUITKU-{paid_id}'")
+callback = urllib.parse.urlencode({'merchantOrderId': paid_id, 'merchantCode': 'DSFIXTURE',
+    'amount': '10000', 'reference': 'fixture-qr', 'resultCode': '00',
+    'signature': hmac.new(b'fixture-only', f'DSFIXTURE10000{paid_id}'.encode(), hashlib.sha256).hexdigest()}).encode()
+for _ in range(2):
+    http = urllib.request.Request('http://127.0.0.1:18349/driver_duitku_callback.php', callback)
+    with urllib.request.urlopen(http, timeout=12) as response:
+        assert response.status == 200 and json.load(response)['success']
+assert db("SELECT balance FROM users WHERE id=2") == balance_before
+assert db(f"SELECT COUNT(*) FROM wallet_transactions WHERE reference='DUITKU-{paid_id}'") == ledger_before
+print('PASS repeated callback on a reconciled Duitku deposit has no second credit')

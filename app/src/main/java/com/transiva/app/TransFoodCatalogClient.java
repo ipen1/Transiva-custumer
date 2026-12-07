@@ -29,7 +29,8 @@ final class TransFoodCatalogClient {
         if (offset == 0 && !replace && hasMore) {
             for (int index = Math.min(limit, previous.size()); index < previous.size(); index++) {
                 JSONObject row = previous.get(index);
-                result.putIfAbsent(row.optInt("id"), row);
+                int id = row.optInt("id");
+                if (!result.containsKey(id)) result.put(id, row);
             }
         }
         return new java.util.ArrayList<>(result.values());

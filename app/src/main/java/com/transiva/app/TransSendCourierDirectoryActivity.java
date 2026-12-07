@@ -349,7 +349,9 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
             JSONObject courier = couriers.optJSONObject(i);
             if (courier == null) continue;
             int id = courier.optInt("id");
-            if (shown.putIfAbsent(id, courier) == null) addCourier(courier);
+            if (shown.containsKey(id)) continue;
+            shown.put(id, courier);
+            addCourier(courier);
         }
         pageLoading = false;
         pageCursor = next;

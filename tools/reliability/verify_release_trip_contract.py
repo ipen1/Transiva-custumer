@@ -18,7 +18,7 @@ for filename, contract in {
     "DriverOrderTelemetryWorker.java": "driver_order_timeline_receipt.php",
     "DriverBubbleOrders.java": "reconcile(",
     "TransSimpelRoutePanel.java": "driver_propose_location.php",
-    "TransSimpelPresence.java": "driver_trans_simpel_presence.php",
+    "TransSimpelPresence.java": "DashboardOfferForeground.copySimpelRequest",
 }.items():
     if contract not in (app / filename).read_text():
         raise SystemExit(f"Driver revision is missing the coordinated change: {filename}")

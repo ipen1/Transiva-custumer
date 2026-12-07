@@ -3,6 +3,10 @@ name: Build Transiva Signed Release
 on:
   workflow_dispatch:
     inputs:
+      coordinated_release:
+        description: Rilis produksi terkoordinasi dengan Server dan Driver
+        type: boolean
+        default: false
       release_server_sha:
         description: Exact server commit SHA when the server source is in another repository
         type: string
@@ -51,7 +55,7 @@ jobs:
           echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $json_jar" | sha256sum --check --strict
           echo "JSON_JAR=$json_jar" >> "$GITHUB_ENV"
       - name: Resolve coordinated source revisions
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.coordinated_release
         id: revisions
         env:
           SERVER_REPO: ${{ vars.TRANSIVA_SERVER_REPOSITORY }}
@@ -96,16 +100,19 @@ jobs:
       - name: Detect full release server source
         id: release_server
         shell: bash
+        env:
+          COORDINATED_RELEASE: ${{ inputs.coordinated_release == true }}
+          RESOLVED_DRIVER_SHA: ${{ steps.revisions.outputs.driver_sha }}
         run: |
-          if [[ -n "${{ steps.revisions.outputs.driver_sha }}" && -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
+          if [[ "$COORDINATED_RELEASE" == "true" && -n "$RESOLVED_DRIVER_SHA" && -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ "$COORDINATED_RELEASE" == "true" ]]; then
               echo "::error::Commit ini belum memuat server/ untuk rilis terkoordinasi."
               exit 1
             fi
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "Running the standard Customer release with bundled backend regression tests."
+            echo "Running Customer backend fixtures without packaging a production server."
           fi
       - name: Test the server that ships with this release
         if: steps.release_server.outputs.present == 'true'
@@ -223,7 +230,7 @@ jobs:
     uses: ./.github/workflows/play-release-smoke.yml
 
   build:
-    if: github.event_name == 'workflow_dispatch' && needs.backend-reliability.outputs.coordinated == 'true'
+    if: github.event_name == 'workflow_dispatch' && (!inputs.coordinated_release || needs.backend-reliability.outputs.coordinated == 'true')
     needs: [backend-reliability, release-device-gate]
     runs-on: ubuntu-24.04
 
@@ -325,25 +332,31 @@ jobs:
             candidate-runtime.log
           if-no-files-found: warn
 
-      # Direct = APK for your own server/distribution.
-      # Play   = AAB intended for Google Play.
-      - name: Build Direct Signed APK and Play Signed AAB
-        run: gradle :app:assembleDirectRelease :app:bundlePlayRelease
+      - name: Build signed Customer artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          tasks=(:app:assembleDirectRelease)
+          if [[ "$COORDINATED_RELEASE" == "true" ]]; then
+            tasks+=(:app:bundlePlayRelease)
+          fi
+          gradle "${tasks[@]}"
         env:
+          COORDINATED_RELEASE: ${{ needs.backend-reliability.outputs.coordinated }}
           KEYSTORE_FILE: transiva-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
       - name: Verify native WebRTC lookup names after R8
-        run: |
-          python3 tools/reliability/verify_webrtc_jni.py app/build/outputs/mapping/playRelease/mapping.txt
-          python3 tools/reliability/verify_webrtc_jni.py app/build/outputs/mapping/directRelease/mapping.txt
+        run: python3 tools/reliability/verify_webrtc_jni.py app/build/outputs/mapping/directRelease/mapping.txt
 
       - name: Check edge-to-edge APIs in the signed Play AAB
+        if: needs.backend-reliability.outputs.coordinated == 'true'
         shell: bash
         run: |
           set -eo pipefail
+          python3 tools/reliability/verify_webrtc_jni.py app/build/outputs/mapping/playRelease/mapping.txt
           python3 tools/reliability/verify_play_edge_to_edge.py \
             app/build/outputs/bundle/playRelease/*.aab \
             app/build/outputs/mapping/playRelease/mapping.txt | tee play-edge-to-edge.txt
@@ -359,11 +372,12 @@ jobs:
       - name: Upload Direct Signed APK
         uses: actions/upload-artifact@v6
         with:
-          name: transiva-direct-release-signed-apk
+          name: ${{ needs.backend-reliability.outputs.coordinated == 'true' && 'transiva-direct-release-signed-apk' || 'transiva-customer-test-signed-apk' }}
           path: app/build/outputs/apk/direct/release/*.apk
           if-no-files-found: error
 
       - name: Upload Play Signed AAB
+        if: needs.backend-reliability.outputs.coordinated == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: transiva-play-release-signed-aab

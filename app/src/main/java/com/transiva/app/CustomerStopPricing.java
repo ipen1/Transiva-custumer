@@ -5,8 +5,11 @@ import org.json.JSONObject;
 final class CustomerStopPricing {
     private CustomerStopPricing() {}
 
+    static final int MAX_STOPS = 3;
+    private static final int LEGACY_LIMIT = 2;
+
     static int maxStops(JSONObject rule) {
-        return rule == null ? 2 : Math.max(0, Math.min(2, rule.optInt("max_stops", 2)));
+        return rule == null ? LEGACY_LIMIT : Math.max(0, Math.min(MAX_STOPS, rule.optInt("max_stops", LEGACY_LIMIT)));
     }
 
     static String freeTime(JSONObject rule) {

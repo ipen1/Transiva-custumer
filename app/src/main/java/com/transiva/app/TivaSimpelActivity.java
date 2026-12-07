@@ -38,6 +38,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private String status="", problem="", menuSearch="";
     private JSONObject acceptedContact;
     private boolean typing, reviewFood;
+    private int typingGeneration, requestGeneration;
+    private boolean writingContact;
     private JSONArray foodCart=new JSONArray();
     private JSONObject pickup, delivery, restaurant, foodQuote, routeQuote;
     private String receiverName="", receiverPhone="";
@@ -79,8 +81,48 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     @Override public void onBackPressed() {
-        if (contact.isEmpty() && !kind.isEmpty() && !loading) chooseAnotherDriver();
-        else finish();
+        if (!contact.isEmpty() || opened) {
+            finish();
+            return;
+        }
+        if (writingContact) return;
+        if (loading) {
+            requestGeneration++;
+            checkingDrivers = false;
+            loading = false;
+        }
+        if (typing) {
+            typing = false;
+            typingGeneration++;
+            render();
+            return;
+        }
+        if (delivery != null) {
+            delivery = null;
+        } else if ("food".equals(kind) && reviewFood) {
+            editCart();
+            return;
+        } else if ("food".equals(kind) && restaurant != null) {
+            changeRestaurant();
+            return;
+        } else if (pickup != null) {
+            pickup = null;
+        } else if (!detail.isEmpty()) {
+            detail = "";
+        } else if (!kind.isEmpty()) {
+            reset();
+            return;
+        } else {
+            finish();
+            return;
+        }
+        foodQuote = null;
+        routeQuote = null;
+        quotedAt = 0;
+        problem = "";
+        status = "";
+        key = UUID.randomUUID().toString();
+        render();
     }
 
     private void buildScreen() {
@@ -335,7 +377,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
 
     private void reset() {
         if (loading || !contact.isEmpty()) return;
-        kind="";detail="";problem="";status="";
+        kind="";detail="";problem="";status="";menuSearch="";
+        receiverName="";receiverPhone="";quotedAt=0;
         restaurant=null;pickup=null;delivery=null;more=false;reviewFood=false;
         foodCart=new JSONArray();
         foodQuote=null;
@@ -774,6 +817,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void showTyping(Runnable reply) {
         if (typing || loading || opened) return;
         typing=true;
+        int generation = ++typingGeneration;
         actions.removeAllViews();
         TextView indicator=label("Tiva AI sedang mengetik •",13,"#526E90",false);
         indicator.setPadding(dp(8),dp(7),dp(8),dp(7));
@@ -783,8 +827,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         main.postDelayed(()->indicator.setText("Tiva AI sedang mengetik ••"),220);
         main.postDelayed(()->indicator.setText("Tiva AI sedang mengetik •••"),440);
         main.postDelayed(()->{
+            if (generation != typingGeneration || isFinishing() || isDestroyed()) return;
             typing=false;
-            if (isFinishing() || isDestroyed()) return;
             messages.removeView(indicator);
             reply.run();
         },650);
@@ -1172,6 +1216,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             return;
         }
         status="Sedang mengirim pesanan ke "+driverName+"…";
+        writingContact=true;
         perform(()->{
             JSONObject draft=new JSONObject().put("key",key).put("kind",kind).put("delivery",delivery).put("authorized_total",total);
             if ("food".equals(kind)) draft.put("restaurant_id",cartStores().iterator().next())
@@ -1229,25 +1274,27 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void perform(Request request,Response done,boolean redraw) {
         if (loading || opened) return;
         loading=true;
+        int generation = ++requestGeneration;
         problem="";
         if (redraw) render();
         network.execute(()->{
             try {
                 JSONObject result=request.run();
                 if (!result.optBoolean("success")) throw new IllegalStateException(result.optString("message"));
-                network.post(main,()->completed(done,result,"",redraw));
+                network.post(main,()->completed(generation,done,result,"",redraw));
             } catch (Exception error) {
                 String shown=error instanceof IllegalStateException || error instanceof TransivaHttpRepository.ServerResponseException
                         ? CallPeerIdentity.first(error.getMessage(),"Belum berhasil. Coba lagi, ya.")
                         : "Koneksi terputus. Coba lagi, ya.";
-                network.post(main,()->completed(done,null,shown,redraw));
+                network.post(main,()->completed(generation,done,null,shown,redraw));
             }
-        },()->network.post(main,()->completed(done,null,"Coba lagi sebentar, ya.",redraw)));
+        },()->network.post(main,()->completed(generation,done,null,"Coba lagi sebentar, ya.",redraw)));
     }
 
-    private void completed(Response done,JSONObject result,String error,boolean redraw) {
-        if (isFinishing() || isDestroyed()) return;
+    private void completed(int generation,Response done,JSONObject result,String error,boolean redraw) {
+        if (generation != requestGeneration || isFinishing() || isDestroyed()) return;
         loading=false;
+        writingContact=false;
         checkingDrivers=false;
         String before=contactState;
         if (result!=null) done.show(result);

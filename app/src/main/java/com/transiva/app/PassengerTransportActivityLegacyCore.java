@@ -267,7 +267,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             waypointDraft = savedInstanceState.getBoolean("waypoint_draft");
             try {
                 JSONArray stops = new JSONArray(savedInstanceState.getString("waypoints", "[]"));
-                for (int i = 0; i < stops.length() && i < 2; i++) {
+                for (int i = 0; i < stops.length() && i < CustomerStopPricing.MAX_STOPS; i++) {
                     JSONObject stop = stops.optJSONObject(i);
                     if (stop != null && validCoord(stop.optDouble("latitude"), stop.optDouble("longitude"))) {
                         ecosystemFeatures.waypoints.put(stop);
@@ -485,7 +485,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         waypointHeaderAdd.setTextSize(10);
         waypointHeaderAdd.setMinHeight(0); waypointHeaderAdd.setMinimumHeight(0);
         waypointHeaderAdd.setPadding(dp(8), 0, dp(8), 0);
-        waypointHeaderAdd.setContentDescription("Tambah persinggahan, opsional, maksimal dua titik");
+        waypointHeaderAdd.setContentDescription("Tambah persinggahan, opsional, maksimal tiga titik");
         waypointHeaderAdd.setOnClickListener(v -> showWaypointDialog());
         pointUtilityRow.addView(waypointHeaderAdd, new LinearLayout.LayoutParams(dp(94), dp(34)));
         pointRow.addView(pointUtilityRow, new LinearLayout.LayoutParams(-1, -2));

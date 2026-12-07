@@ -762,6 +762,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         LinearLayout row = row();
         cashBtn = choiceButton("Tunai", true);
         balanceBtn = choiceButton("TransPay", false);
+        PaymentMethodRows.decorate(cashBtn, 0);
+        PaymentMethodRows.decorate(balanceBtn, 1);
         addChoice(row, cashBtn, balanceBtn);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(10), 0, 0);
         card.addView(row, lp);

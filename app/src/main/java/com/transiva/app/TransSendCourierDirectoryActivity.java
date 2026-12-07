@@ -48,7 +48,10 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
     private Button nextPage;
     private JSONObject pageCursor;
     private boolean pageLoading;
-    private final java.util.Set<Integer> shown = new java.util.HashSet<>();
+    private final java.util.Map<Integer, JSONObject> shown = new java.util.LinkedHashMap<>();
+    private final java.util.Map<Integer, View> courierCards = new java.util.HashMap<>();
+    private boolean refreshingDirectory;
+    private int refreshOffset, directoryGeneration;
     private CancellationTokenSource locationRequest;
     private Location directoryLocation;
     private LinearLayout activeList;
@@ -61,6 +64,13 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
     private boolean visible;
     private boolean contactBusy;
     private final Runnable contactPoll = this::refreshContact;
+    private final Runnable directoryPoll = new Runnable() {
+        @Override public void run() {
+            if (!visible) return;
+            refreshDisplayedCouriers();
+            main.postDelayed(this, 30_000L);
+        }
+    };
 
     static void open(Context context) {
         context.startActivity(new Intent(context, TransSendCourierDirectoryActivity.class));
@@ -99,6 +109,9 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        refreshDisplayedCouriers();
+        main.removeCallbacks(directoryPoll);
+        main.postDelayed(directoryPoll, 30_000L);
         refreshContact();
     }
 
@@ -114,6 +127,7 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
 
     @Override protected void onPause() {
         visible = false;
+        main.removeCallbacks(directoryPoll);
         main.removeCallbacks(contactPoll);
         super.onPause();
     }
@@ -252,8 +266,11 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
     }
 
     private void loadCouriers() {
+        directoryGeneration++;
         results.removeAllViews();
         shown.clear();
+        courierCards.clear();
+        refreshOffset = 0;
         pageCursor = null;
         nextPage.setVisibility(View.GONE);
         status.setText("Mencari lokasi Anda…");
@@ -305,7 +322,7 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
                         ApiConfig.server("customer_transsend_couriers.php"), point, 7000);
                 JSONArray couriers = response.getJSONArray("couriers");
                 network.post(main, () -> showCouriers(couriers,response.optString("region"),
-                        response.optJSONObject("next")));
+                        response.optJSONObject("next"), append));
             } catch (Exception error) {
                 String message = error instanceof TransivaHttpRepository.ServerResponseException
                         ? error.getMessage() : "Daftar driver belum dapat dimuat.";
@@ -321,10 +338,18 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
         finishLoading(append ? status.getText().toString() : message, append ? "Perbarui Daftar" : "Coba Lagi");
     }
 
-    private void showCouriers(JSONArray couriers, String region, JSONObject next) {
+    private void showCouriers(JSONArray couriers, String region, JSONObject next, boolean append) {
+        if (!append) {
+            results.removeAllViews();
+            shown.clear();
+            courierCards.clear();
+            refreshOffset = 0;
+        }
         for (int i = 0; i < couriers.length(); i++) {
             JSONObject courier = couriers.optJSONObject(i);
-            if (courier != null && shown.add(courier.optInt("id"))) addCourier(courier);
+            if (courier == null) continue;
+            int id = courier.optInt("id");
+            if (shown.putIfAbsent(id, courier) == null) addCourier(courier);
         }
         pageLoading = false;
         pageCursor = next;
@@ -335,7 +360,9 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
         CustomerAppSettings.apply(this);
     }
 
-    private void addCourier(JSONObject courier) {
+    private void addCourier(JSONObject courier) { addCourier(courier, results.getChildCount()); }
+
+    private void addCourier(JSONObject courier, int position) {
         String name = courier.optString("name", "Kurir Transiva");
         String state = courier.optString("driver_state", "idle");
         boolean idle = "idle".equals(state);
@@ -448,7 +475,65 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
 
         LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
         spacing.bottomMargin = dp(5);
-        results.addView(frame, spacing);
+        results.addView(frame, position, spacing);
+        courierCards.put(courier.optInt("id"), frame);
+    }
+
+    private void refreshDisplayedCouriers() {
+        if (!visible || directoryLocation == null || pageLoading || refreshingDirectory || shown.isEmpty()) return;
+        java.util.List<Integer> ids = new java.util.ArrayList<>(shown.keySet());
+        if (refreshOffset >= ids.size()) refreshOffset = 0;
+        int end = Math.min(ids.size(), refreshOffset + 60);
+        JSONArray batch = new JSONArray(ids.subList(refreshOffset, end));
+        refreshOffset = end;
+        Location origin = directoryLocation;
+        int generation = directoryGeneration;
+        refreshingDirectory = true;
+        network.execute(() -> {
+            try {
+                JSONObject body = new JSONObject().put("service", "trans_simpel").put("queue_capable", true)
+                        .put("lat", origin.getLatitude()).put("lng", origin.getLongitude())
+                        .put("refresh_ids", batch);
+                JSONObject result = TransivaHttpRepository.postJson(this,
+                        ApiConfig.server("customer_transsend_couriers.php"), body, 7000);
+                JSONArray states = result.getJSONArray("states");
+                network.post(main, () -> updateDisplayedCouriers(generation, batch, states));
+            } catch (Exception ignored) {
+                network.post(main, () -> refreshingDirectory = false);
+            }
+        }, () -> network.post(main, () -> refreshingDirectory = false));
+    }
+
+    private void updateDisplayedCouriers(int generation, JSONArray batch, JSONArray states) {
+        refreshingDirectory = false;
+        if (generation != directoryGeneration || !visible || pageLoading) return;
+        java.util.Map<Integer, JSONObject> updates = new java.util.HashMap<>();
+        for (int i = 0; i < states.length(); i++) {
+            JSONObject state = states.optJSONObject(i);
+            if (state != null) updates.put(state.optInt("id"), state);
+        }
+        boolean changed = false;
+        for (int i = 0; i < batch.length(); i++) {
+            int id = batch.optInt(i);
+            JSONObject courier = shown.get(id);
+            View card = courierCards.get(id);
+            if (courier == null || card == null) continue;
+            JSONObject state = updates.get(id);
+            String nextState = state == null ? "unavailable" : state.optString("driver_state");
+            String nextPresence = state == null ? "offline" : state.optString("driver_presence");
+            if (nextState.equals(courier.optString("driver_state"))
+                    && nextPresence.equals(courier.optString("driver_presence"))) continue;
+            try {
+                courier.put("driver_state", nextState).put("driver_presence", nextPresence);
+            } catch (org.json.JSONException ignored) { continue; }
+            int position = results.indexOfChild(card);
+            if (position >= 0) {
+                results.removeViewAt(position);
+                addCourier(courier, position);
+                changed = true;
+            }
+        }
+        if (changed) CustomerAppSettings.apply(this);
     }
 
     private String courierMetadata(JSONObject courier) {

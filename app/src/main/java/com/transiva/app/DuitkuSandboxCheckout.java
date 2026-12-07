@@ -3,7 +3,6 @@ package com.transiva.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -35,12 +34,10 @@ final class DuitkuSandboxCheckout {
     static void chooseMethod(Activity activity, String checkoutUrl, String service, String current,
                              boolean supportsSandbox, String title, int timeout, PaymentSelection selection) {
         CustomerTransportSession owner = CustomerTransportSession.capture(activity);
-        ArrayAdapter<String> methods = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_single_choice);
-        methods.add("Tunai");
-        methods.add("Transiva Pay");
+        PaymentMethodRows methods = new PaymentMethodRows(activity);
         int selected = METHOD.equals(current) ? -1 : "balance".equals(current) ? 1 : 0;
-        AlertDialog dialog = new TransivaAlertDialogBuilder(activity)
-                .setTitle(title)
+        TransivaAlertDialogBuilder builder = new TransivaAlertDialogBuilder(activity);
+        AlertDialog dialog = builder.setTitle(title)
                 .setSingleChoiceItems(methods, selected, (choice, index) -> {
                     choice.dismiss();
                     if (owner.matches(activity)) selection.select(index == 2 ? METHOD : index == 1 ? "balance" : "cash");
@@ -63,6 +60,7 @@ final class DuitkuSandboxCheckout {
                     methods.add(label(METHOD));
                     if (METHOD.equals(current)) dialog.getListView().setItemChecked(2, true);
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.VISIBLE);
+                    builder.applyTransivaStyle(dialog);
                 });
             } catch (Exception ignored) {
                 // Cash and TransPay remain selectable when the sandbox is unavailable.

@@ -30,7 +30,7 @@ public final class RideEcosystemFeatures {
 
     public void clearWaypoints() { while (waypoints.length() > 0) waypoints.remove(waypoints.length()-1); }
     public boolean addWaypoint(double lat, double lng, String address) {
-        if (waypoints.length() >= 2 || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat == 0 && lng == 0)) return false;
+        if (waypoints.length() >= CustomerStopPricing.MAX_STOPS || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat == 0 && lng == 0)) return false;
         try { waypoints.put(new JSONObject().put("sequence", waypoints.length()+1).put("latitude",lat).put("longitude",lng).put("address",address == null ? "Pemberhentian" : address)); return true; }
         catch (Exception e) { return false; }
     }

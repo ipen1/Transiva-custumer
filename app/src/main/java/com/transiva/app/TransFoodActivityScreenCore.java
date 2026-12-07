@@ -64,7 +64,6 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected final List<JSONObject> restaurants = new ArrayList<>();
     protected final List<JSONObject> menus = new ArrayList<>();
-    private List<CartItem> cart = new ArrayList<>();
     private FoodCartStore cartStore;
     private Cart activeCart;
     private ImageButton savedCartButton;
@@ -933,8 +932,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void setActiveCart(Cart draft) {
         activeCart = draft;
-        cart = activeCart == null ? new ArrayList<>() : activeCart.items;
-        for (CartItem line : cart) toppingSelectionOrder = Math.max(toppingSelectionOrder, line.selectionOrder);
+        for (CartItem line : activeItems()) toppingSelectionOrder = Math.max(toppingSelectionOrder, line.selectionOrder);
     }
 
     void openStoryMerchant(int rid,String name){
@@ -1665,7 +1663,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             toggle.setContentDescription(toggle.getText()+", "+menu.optString("name"));
             CartItem latest=null;
             List<String> lines=new ArrayList<>();
-            for (CartItem item:cart) {
+            for (CartItem item:activeItems()) {
                 if (item.id!=id) continue;
                 if (latest==null || item.selectionOrder>latest.selectionOrder) latest=item;
                 lines.add(item.qty+"× "+firstNonEmpty(item.optionText,"Tanpa topping"));
@@ -1811,7 +1809,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             row.addView(plus,new LinearLayout.LayoutParams(dp(44),dp(44)));
             minus.setOnClickListener(v->{
                 CartItem line=findCartItem(key);
-                if (line!=null && --line.qty==0) cart.remove(line);
+                if (line!=null && --line.qty==0) activeItems().remove(line);
                 refreshCartUi();
             });
             plus.setOnClickListener(v->{
@@ -1842,8 +1840,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private CartItem findCartItem(String key) {
-        for (CartItem item:cart) if (key.equals(item.key)) return item;
-        return null;
+        return activeCart == null ? null : activeCart.find(key);
     }
 
     protected void addConfiguredItem(JSONObject menu, JSONArray selectedOptions, String optionText, double optionExtra) {
@@ -1865,7 +1862,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             found.optionText = optionText;
             found.image = menu.optString("image");
             found.selectedOptions = selectedOptions;
-            cart.add(found);
+            activeItems().add(found);
         }
         if (found.qty >= 99) {
             showInfo("Jumlah maksimum", "Satu pilihan menu bisa dipesan maksimal 99 porsi.");
@@ -1876,13 +1873,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected void removeOneFromCart(int menuId) {
-        for (int i = cart.size() - 1; i >= 0; i--) {
-            CartItem c = cart.get(i);
-            if (c.id != menuId) continue;
-            c.qty--;
-            if (c.qty <= 0) cart.remove(i);
-            return;
-        }
+        if (activeCart != null) activeCart.removeOne(menuId);
     }
 
     protected void clearStickyCartBar() {
@@ -1907,7 +1898,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void saveMerchantDraft() {
-        if (currentScreen != 1 || activeCart == null || cart.isEmpty()) return;
+        if (currentScreen != 1 || activeCart == null || activeItems().isEmpty()) return;
         if (ReliableOrderClient.hasPendingFoodDraft(this, activeCart.draftId)) {
             showInfo("Checkout masih diperiksa", "Buka Checkout untuk memeriksa hasil pesanan sebelumnya sebelum memasukkan pilihan ini ke keranjang.");
             return;
@@ -1935,15 +1926,15 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected void buildCartBar() {
-        if (!cart.isEmpty() && currentScreen == 1 && stickyCartBar != null && stickyCartBar.getParent() == page
+        if (!activeItems().isEmpty() && currentScreen == 1 && stickyCartBar != null && stickyCartBar.getParent() == page
                 && cartQuantityLabel != null && cartTotalLabel != null) {
-            int count = 0; for (CartItem item : cart) count += item.qty;
+            int count = 0; for (CartItem item : activeItems()) count += item.qty;
             cartQuantityLabel.setText(count + " item dipilih");
             cartTotalLabel.setText(rupiah(foodTotal()));
             return;
         }
         clearStickyCartBar();
-        if (cart.isEmpty() || currentScreen != 1) return;
+        if (activeItems().isEmpty() || currentScreen != 1) return;
         LinearLayout bar = card();
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -1951,7 +1942,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         bar.setElevation(dp(12));
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
-        int totalQty = 0; for (CartItem c : cart) totalQty += c.qty;
+        int totalQty = 0; for (CartItem c : activeItems()) totalQty += c.qty;
         cartQuantityLabel = text(totalQty + " item dipilih", 12, "#64748B", false);
         cartTotalLabel = text(rupiah(foodTotal()), 20, "#0B3A78", true);
         left.addView(cartQuantityLabel);
@@ -1981,7 +1972,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void showCheckout(String initialMethod) {
-        if (activeCart == null || cart.isEmpty() || foodOrderSubmitting) return;
+        if (activeCart == null || activeItems().isEmpty() || foodOrderSubmitting) return;
         if (checkoutRestaurantId != activeCart.restaurantId) {
             checkoutRestaurantId = activeCart.restaurantId;
             deliveryMode = "standard";
@@ -2008,7 +1999,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void bindCheckoutSplitBill() {
         StringBuilder splitKey = new StringBuilder(activeCart.draftId);
-        for (CartItem line : cart) splitKey.append('/').append(line.lineId).append(':').append(line.qty);
+        for (CartItem line : activeItems()) splitKey.append('/').append(line.lineId).append(':').append(line.qty);
         String splitScope = java.util.UUID.nameUUIDFromBytes(
                 splitKey.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
         if (!splitScope.equals(splitCartDraft)) {
@@ -2037,9 +2028,9 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             items.addView(checkoutText(firstNonEmpty(activeRestaurant.optString("availability_reason"),
                     "Merchant sedang tutup"), 12, "#B42318", true));
         }
-        for (int i = 0; i < cart.size(); i++) {
+        for (int i = 0; i < activeItems().size(); i++) {
             if (i > 0) checkoutDivider(items);
-            addCheckoutProduct(items, activeCart, cart.get(i), null, checkoutFromCarts);
+            addCheckoutProduct(items, activeCart, activeItems().get(i), null, checkoutFromCarts);
         }
         addCheckoutCard(items);
 
@@ -2502,13 +2493,11 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private void acceptRestaurantPage(JSONObject response,JSONArray rows,int offset,int requestedLimit,String context,boolean replace,int generation,boolean cached){
                     if(generation!=restaurantGeneration||!context.equals(restaurantRequestContext()))return;
                     if(!cached)restaurantsLoading=false;restaurantsLoadFinished=true;foodLoadError="";catalogCacheServing=cached;
-                    // Merge by id; a refresh of the prefix never discards already loaded later pages.
-                    java.util.LinkedHashMap<Integer,JSONObject> merged=new java.util.LinkedHashMap<>();
-                    if(offset==0)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null)merged.put(row.optInt("id"),row);}
-                    if(offset>0)for(JSONObject row:restaurants)merged.put(row.optInt("id"),row);
-                    else if(!replace&&response.optBoolean("has_more"))for(int i=Math.min(requestedLimit,restaurants.size());i<restaurants.size();i++){JSONObject row=restaurants.get(i);if(!merged.containsKey(row.optInt("id")))merged.put(row.optInt("id"),row);}
-                    if(offset>0)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null)merged.put(row.optInt("id"),row);}
-                    acceptedRestaurantContext=context;restaurants.clear();restaurants.addAll(merged.values());
+                    List<JSONObject> merged = TransFoodCatalogClient.mergeRestaurants(
+                            restaurants, rows, offset, requestedLimit, replace, response.optBoolean("has_more"));
+                    acceptedRestaurantContext = context;
+                    restaurants.clear();
+                    restaurants.addAll(merged);
                     if(replace||offset>0||restaurantOffset<=requestedLimit||!response.optBoolean("has_more")){restaurantOffset=response.optInt("next_offset",offset+rows.length());restaurantHasMore=response.optBoolean("has_more");}
                     if(currentScreen==0&&activeRestaurant==null)renderHomeResults();
                     if (!cached && offset == 0 && currentScreen == 0) {
@@ -2620,7 +2609,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         if (!requiredMenus.isEmpty() && activeCart != null && activeCart.restaurantId == rid
                 && !ReliableOrderClient.hasPendingFoodDraft(this, activeCart.draftId)) {
             boolean removed = false;
-            for (java.util.Iterator<CartItem> it = cart.iterator(); it.hasNext();) {
+            for (java.util.Iterator<CartItem> it = activeItems().iterator(); it.hasNext();) {
                 CartItem item = it.next();
                 if (requiredMenus.contains(item.id) && !FoodToppingSelection.hasTopping(item.selectedOptions)) {
                     it.remove();
@@ -2855,7 +2844,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             showInfo("Merchant tidak menerima pesanan", firstNonEmpty(activeRestaurant.optString("availability_reason"), "Merchant sedang tutup atau pause."));
             return;
         }
-        if (cart.isEmpty()) { showInfo("Keranjang kosong", "Tambahkan menu terlebih dahulu."); return; }
+        if (activeItems().isEmpty()) { showInfo("Keranjang kosong", "Tambahkan menu terlebih dahulu."); return; }
         if ("balance".equals(paymentMethod) && splitBillManager != null && splitBillManager.groupSize()>1 && !splitBillManager.ready()) { showInfo("Split Bill","Tunggu semua peserta menerima undangan."); splitBillManager.showStatus(); return; }
         final JSONObject payload = new JSONObject();
         try {
@@ -2866,7 +2855,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             payload.put("voucher_code", voucherCode);
             if (splitBillManager != null && !splitBillManager.sessionKey().isEmpty()) payload.put("split_session_key", splitBillManager.sessionKey());
             if (splitBillManager != null && splitBillManager.groupSize() > 1) payload.put("split_bill_required", true);
-            payload.put("items", FoodCombinedCheckout.items(cart, checkoutFromCarts));
+            payload.put("items", FoodCombinedCheckout.items(activeItems(), checkoutFromCarts));
             FoodCheckoutNote.addTo(payload, checkoutNotes.getString(checkoutNoteKey(activeCart, checkoutFromCarts), ""));
             if (!checkoutFromCarts) payload.put("_direct_food_draft", activeCart.draftId);
         }catch(Exception invalid){showInfo("Pesanan","Rincian pesanan belum siap. Silakan coba lagi.");return;}
@@ -3362,8 +3351,12 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         return ImageUrlResolver.resolve(value);
     }
 
-    private int getQty(int id) { int q = 0; for (CartItem c : cart) if (c.id == id) q += c.qty; return q; }
-    private double foodTotal() { double t = 0; for (CartItem c : cart) t += c.price * c.qty; return t; }
+    private List<CartItem> activeItems() {
+        return activeCart == null ? java.util.Collections.emptyList() : activeCart.items;
+    }
+
+    private int getQty(int id) { return activeCart == null ? 0 : activeCart.quantity(id); }
+    private double foodTotal() { return activeCart == null ? 0 : activeCart.subtotal(); }
     private boolean hasRestoLocation() { return activeRestaurant != null && activeRestaurant.optString("latitude").length() > 0 && activeRestaurant.optString("longitude").length() > 0; }
 
     private void updateCartButton() {
@@ -3566,7 +3559,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     private void updateCheckoutProduct(Cart draft, CartItem item, int qty, String note, boolean saved) {
         boolean combined = currentScreen == COMBINED_CHECKOUT;
         if ((!combined && currentScreen != 2) || foodOrderSubmitting || qty < 0 || qty > 99) return;
-        if (!combined && (draft != activeCart || !cart.contains(item))) return;
+        if (!combined && (draft != activeCart || !activeItems().contains(item))) return;
         if (ReliableOrderClient.hasPendingFoodOrder(this)) {
             showInfo("Pesanan sedang diperiksa", "Ketuk Buat Pesanan untuk memeriksa hasil pesanan sebelumnya sebelum mengubah menu.");
             return;
@@ -3608,12 +3601,12 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             return;
         }
         if (saved) setActiveCart(cartStore.get(draft.restaurantId).selectedOnly());
-        else if (qty == 0) cart.remove(item);
+        else if (qty == 0) activeItems().remove(item);
         else {
             item.qty = qty;
             item.note = note;
         }
-        if (cart.isEmpty()) {
+        if (activeItems().isEmpty()) {
             checkoutNotes.remove(oldNoteKey);
             handleBack();
             return;

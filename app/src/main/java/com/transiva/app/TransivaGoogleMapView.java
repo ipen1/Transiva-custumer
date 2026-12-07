@@ -379,7 +379,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             centerPin.setVisibility(VISIBLE);
         }
         if (centerAction != null) {
-            int n = Math.max(1, Math.min(2, sequence));
+            int n = Math.max(1, Math.min(CustomerStopPricing.MAX_STOPS, sequence));
             centerAction.setText(actionLabel == null ? "TAMBAH STOP " + n : actionLabel);
             centerAction.setBackground(actionBackground("#8D4405"));
             centerAction.setVisibility(externalPickerAction ? GONE : VISIBLE);
@@ -790,7 +790,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     public void setWaypoints(JSONArray waypoints) {
         if (!isReady()) return;
         StringBuilder positions = new StringBuilder();
-        for (int i = 0; waypoints != null && i < 2 && i < waypoints.length(); i++) {
+        for (int i = 0; waypoints != null && i < CustomerStopPricing.MAX_STOPS && i < waypoints.length(); i++) {
             JSONObject point = waypoints.optJSONObject(i);
             if (point != null && valid(point.optDouble("latitude"), point.optDouble("longitude")))
                 positions.append(point.optDouble("latitude")).append(':')
@@ -799,7 +799,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         String signature = positions.toString();
         if (signature.equals(waypointSignature)) {
             int marker = 0;
-            for (int i = 0; waypoints != null && i < 2 && i < waypoints.length(); i++) {
+            for (int i = 0; waypoints != null && i < CustomerStopPricing.MAX_STOPS && i < waypoints.length(); i++) {
                 JSONObject point = waypoints.optJSONObject(i);
                 if (point != null && valid(point.optDouble("latitude"), point.optDouble("longitude"))
                         && marker < waypointMarkers.size())
@@ -809,7 +809,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         }
         clearWaypoints(); waypointSignature = signature;
         if (waypoints == null) return;
-        for (int i = 0; i < waypoints.length() && i < 2; i++) {
+        for (int i = 0; i < waypoints.length() && i < CustomerStopPricing.MAX_STOPS; i++) {
             JSONObject wp = waypoints.optJSONObject(i);
             if (wp == null) continue;
             double lat = wp.optDouble("latitude", Double.NaN);

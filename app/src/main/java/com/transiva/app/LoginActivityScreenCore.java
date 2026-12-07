@@ -158,11 +158,11 @@ class LoginActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
         stepLabel=text("LANGKAH 1 DARI 2 • IDENTITAS",12,"#1685F2",true);
         stepLabel.setPadding(0,0,0,dp(12));card.addView(stepLabel);
-        usernameLabel=label("Nama Pengguna");card.addView(usernameLabel);
+        usernameLabel=label("Nama Pengguna atau Email");card.addView(usernameLabel);
 
         usernameInput = input(
-                "Masukkan Nama Pengguna",
-                InputType.TYPE_CLASS_TEXT,
+                "Masukkan nama pengguna atau email",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 false
         );
         card.addView(usernameInput, fieldLayout());
@@ -215,7 +215,7 @@ class LoginActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 new LinearLayout.LayoutParams(-1, -2);
         loginLp.setMargins(0, dp(8), 0, dp(14));
         card.addView(loginButton, loginLp);
-        previous=text("← Ubah nama pengguna",14,"#1685F2",true);previous.setPadding(0,dp(8),0,dp(16));card.addView(previous);
+        previous=text("← Ubah nama pengguna atau email",14,"#1685F2",true);previous.setPadding(0,dp(8),0,dp(16));card.addView(previous);
         previous.setOnClickListener(v->{if(!loading)returnToUsername();});
         updateLoginStep();
 
@@ -326,7 +326,7 @@ class LoginActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         if (loading) return;
         clearMessage();
         if (googleSignInClient == null) {
-            showMessage("Masuk dengan Google belum tersedia saat ini. Gunakan nama pengguna dan kata sandi, atau hubungi bantuan Transiva.", false);
+            showMessage("Masuk dengan Google belum tersedia saat ini. Masuk dengan nama pengguna atau email serta kata sandi, atau hubungi bantuan Transiva.", false);
             return;
         }
         try {
@@ -395,7 +395,7 @@ class LoginActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
         if (username.isEmpty() || password.isEmpty()) {
             showMessage(
-                    "Lengkapi Nama Pengguna dan Kata Sandi",
+                    "Lengkapi nama pengguna atau email dan kata sandi",
                     false
             );
             return;
@@ -1117,7 +1117,7 @@ class LoginActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private void loadLoginPreview(){
         if(loading||authScope.isDestroyed())return;
         final String name=usernameInput.getText().toString().trim();
-        if(name.isEmpty()){usernameInput.setError("Isi nama pengguna");return;}
+        if(name.isEmpty()){usernameInput.setError("Isi nama pengguna atau email");return;}
         clearMessage();cancelLoginPreview();final long generation=previewGeneration;
         authSessionToken=safe(new SessionManager(this).getToken());setLoading(true);loginButton.setText("Memeriksa akun…");
         JSONObject body=new JSONObject();try{body.put("username",name);}catch(Exception ignored){}
@@ -1129,7 +1129,7 @@ class LoginActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             if(!response.optBoolean("success")){showMessage(response.optString("message","Akun belum dapat diperiksa."),false);return;}
             if(!response.optBoolean("found")){showMessage(response.optString("message","Nama pengguna belum terdaftar."),false);return;}
             JSONObject profile=response.optJSONObject("profile");if(profile==null){showMessage("Data akun belum lengkap. Coba kembali.",false);return;}
-            String shown=profile.optString("username",name);loginIdentityName.setText("@"+shown);loginInitial.setText(shown.isEmpty()?"T":shown.substring(0,1).toUpperCase(Locale.US));
+            String shown=profile.optString("username",name);loginIdentityName.setText(shown.contains("@") ? shown : "@" + shown);loginInitial.setText(shown.isEmpty()?"T":shown.substring(0,1).toUpperCase(Locale.US));
             String photo=ImageUrlResolver.resolve(profile.optString("photo",""));loginAvatar.setTag(new Object());loginAvatar.setImageDrawable(null);
             if(!photo.isEmpty())RemoteImageLoader.loadCenterCrop(loginAvatar,photo,0);
             loginStep=1;updateLoginStep();passwordInput.requestFocus();

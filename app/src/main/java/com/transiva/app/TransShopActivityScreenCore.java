@@ -660,7 +660,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected void showPaymentDialog() {
-        String[] methods = {"Tunai", "Transiva Pay"};
+        PaymentMethodRows methods = new PaymentMethodRows(this);
         int checked = paymentMethod.equals("balance") ? 1 : 0;
 
         new TransivaAlertDialogBuilder(this)

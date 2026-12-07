@@ -64,7 +64,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
         if (window != null) window.setWindowAnimations(R.style.CustomerDialogFade);
     }
 
-    private void applyTransivaStyle(AlertDialog dialog) {
+    void applyTransivaStyle(AlertDialog dialog) {
         try {
             int dialogWidth = context.getResources().getDisplayMetrics().widthPixels;
             Window window = dialog.getWindow();
@@ -81,7 +81,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
                 android.graphics.Rect available=new android.graphics.Rect();
                 window.getDecorView().getWindowVisibleDisplayFrame(available);
                 int width=available.width()>0?available.width():context.getResources().getDisplayMetrics().widthPixels;
-                dialogWidth = Math.min(dp(560),Math.max(1,width-dp(32)));
+                dialogWidth = Math.min(dp(480),Math.max(1,width-dp(24)));
                 window.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT);
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
@@ -90,7 +90,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
             TextView title = titleId != 0 ? dialog.findViewById(titleId) : null;
             if (title != null) {
                 title.setTextColor(CustomerThemeColors.INK);
-                title.setTextSize(20f);
+                title.setTextSize(18f);
                 title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             }
 
@@ -99,7 +99,7 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
                 if (CustomerErrorMessages.containsTechnicalDetails(message.getText().toString()))
                     message.setText(CustomerErrorMessages.humanize(message.getText().toString(), "Layanan sedang mengalami kendala. Silakan coba lagi sebentar."));
                 message.setTextColor(CustomerThemeColors.LIGHT_MUTED);
-                message.setTextSize(16f);
+                message.setTextSize(14f);
                 message.setLineSpacing(0f, 1.12f);
             }
 
@@ -139,8 +139,8 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
         button.setGravity(Gravity.CENTER);
         // Cegah teks tombol pecah per huruf seperti "Gun\nakan" / "Bata\nl".
         button.setSingleLine(false);
-        button.setMaxLines(2);
-        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setMaxLines(Integer.MAX_VALUE);
+        button.setEllipsize(null);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setMinHeight(dp(48));

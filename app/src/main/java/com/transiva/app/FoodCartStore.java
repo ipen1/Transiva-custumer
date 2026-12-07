@@ -69,6 +69,26 @@ final class FoodCartStore {
             }
         }
 
+        CartItem find(String key) {
+            for (CartItem item : items) if (key.equals(item.key)) return item;
+            return null;
+        }
+
+        int quantity(int menuId) {
+            int total = 0;
+            for (CartItem item : items) if (item.id == menuId) total += item.qty;
+            return total;
+        }
+
+        void removeOne(int menuId) {
+            for (int index = items.size() - 1; index >= 0; index--) {
+                CartItem item = items.get(index);
+                if (item.id != menuId) continue;
+                if (--item.qty <= 0) items.remove(index);
+                return;
+            }
+        }
+
         int quantity() {
             int total = 0;
             for (CartItem item : items) total += item.qty;

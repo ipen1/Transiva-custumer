@@ -18,6 +18,23 @@ final class TransFoodCatalogClient {
                 + "&q=" + Uri.encode(query) + "&limit=" + limit + "&offset=" + offset;
     }
 
+    static java.util.List<JSONObject> mergeRestaurants(java.util.List<JSONObject> previous,
+            org.json.JSONArray page, int offset, int limit, boolean replace, boolean hasMore) {
+        java.util.LinkedHashMap<Integer, JSONObject> result = new java.util.LinkedHashMap<>();
+        if (offset > 0) for (JSONObject row : previous) result.put(row.optInt("id"), row);
+        for (int index = 0; index < page.length(); index++) {
+            JSONObject row = page.optJSONObject(index);
+            if (row != null) result.put(row.optInt("id"), row);
+        }
+        if (offset == 0 && !replace && hasMore) {
+            for (int index = Math.min(limit, previous.size()); index < previous.size(); index++) {
+                JSONObject row = previous.get(index);
+                result.putIfAbsent(row.optInt("id"), row);
+            }
+        }
+        return new java.util.ArrayList<>(result.values());
+    }
+
     static JSONObject freshPage(Context context, String url, String key, int timeout, String fallback)
             throws Exception {
         JSONObject response=TransivaHttpRepository.getJsonFresh(context,url,timeout);

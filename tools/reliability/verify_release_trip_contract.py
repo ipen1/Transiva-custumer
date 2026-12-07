@@ -8,7 +8,9 @@ for filename in (
     "customer_fare_boost.php", "driver_floating_orders.php", "driver_order_timeline_receipt.php",
     "driver_propose_location.php", "smart_waiting.php", "trans_simpel.php",
     "migrations/upgrade_driver_order_timeline.sql", "migrations/upgrade_floating_orders.sql",
-    "migrations/upgrade_ride_stop_pricing_20261129.sql",
+    "migrations/upgrade_ride_stop_pricing_20261129.sql", "migrations/upgrade_three_stops.sql",
+    "migrations/upgrade_trans_simpel_presence.sql", "driver_trans_simpel_presence.php",
+    "maintenance/check_coordinated_release.php",
 ):
     if not (server / filename).is_file():
         raise SystemExit(f"Missing verified server file: {filename}")
@@ -16,6 +18,7 @@ for filename, contract in {
     "DriverOrderTelemetryWorker.java": "driver_order_timeline_receipt.php",
     "DriverBubbleOrders.java": "reconcile(",
     "TransSimpelRoutePanel.java": "driver_propose_location.php",
+    "TransSimpelPresence.java": "driver_trans_simpel_presence.php",
 }.items():
     if contract not in (app / filename).read_text():
         raise SystemExit(f"Driver revision is missing the coordinated change: {filename}")

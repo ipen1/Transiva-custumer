@@ -73,6 +73,10 @@ $conn=new LookupFixture();$_SERVER['REQUEST_METHOD']=getenv('AUTH_TEST_METHOD')?
   seed(schema);r=lookup({'username':'new_user'});check(not r['success'] and r['code']=='AUTH_SCHEMA_REQUIRED','schema problem is explicit before signup')
  seed();r=call('customer_login_preview.php',{'username':'Meipen'});check(r['success'] and r['found'] and r['profile']['photo']=='uploads/profiles/meipen.jpg','existing username returns its avatar')
  check(set(r['profile'])=={'username','photo'},'preview does not expose phone email ID password or token')
+ for email in [' MEIPEN@EXAMPLE.TEST ', 'missing@example.test', 'driver@example.test']:
+  r=call('customer_login_preview.php',{'username':email})
+  check(r['success'] and r['found'] and r['profile']=={'username':email.strip(),'photo':''},'email preview permits password entry without exposing account data')
+ r=call('customer_login_preview.php',{'username':'x'*250+'@example.test'});check(not r['success'],'oversized email is rejected')
  data=json.loads(state.read_text());data['users']['1']['role']='pelanggan';state.write_text(json.dumps(data));r=call('customer_login_preview.php',{'username':'Meipen'});check(r['found'],'legacy customer role still reaches password stage')
  r=call('customer_login_preview.php',{'username':'missing'});check(r['success'] and not r['found'],'unknown username cannot enter password stage')
  r=call('customer_login_preview.php',{'username':'Admin'});check(not r['found'],'admin account avatar is not returned by customer preview')

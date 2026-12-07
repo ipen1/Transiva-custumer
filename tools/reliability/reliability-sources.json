@@ -38,6 +38,6 @@
   "auth-server/maintenance/migrate_customer_auth.php": "7c6fdfb6429e4b36b442b16707fe7b7fbdd9caf1e769e8a8676bb81b22f771ea",
   "auth-server/customer_auth_check.php": "6df2b1a14acab2439581164a832e6d36cb877105fa9dc8d67662664ae4680fe4",
   "auth-server/customer_auth_lookup_helper.php": "ea1f619d641827c28de021ec402afa77f41e011ccba97b4e5a3b6bdf8d621f01",
-  "auth-server/customer_login_preview.php": "ba6360fd3d1c30e4878622a2797501c1a0febf490205a54f03ad67beddd77910",
+  "auth-server/customer_login_preview.php": "14cff1da9c39e2058557eb4328eb50c35026282b209b09826ab425b17fe2a36c",
   "auth-server/maintenance/install_auth_2_6_1.sql": "8de591a2a56ba71f70e8dc8432a6c65e60440b63cc57bf2e03f2ec95fe90bd09"
 }

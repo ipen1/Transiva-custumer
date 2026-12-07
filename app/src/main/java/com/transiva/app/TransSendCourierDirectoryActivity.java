@@ -44,7 +44,7 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
     private LinearLayout results;
     private TextView status;
     private ProgressBar progress;
-    private Button refresh;
+    private CustomerPullRefreshLayout pullRefresh;
     private Button nextPage;
     private JSONObject pageCursor;
     private boolean pageLoading;
@@ -172,39 +172,10 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
         body.setPadding(dp(14), dp(8), dp(14), 0);
         page.addView(body, new LinearLayout.LayoutParams(-1, -2));
 
-        boolean stacked = getResources().getConfiguration().screenWidthDp < 330
-                || getResources().getConfiguration().fontScale > 1.2f;
-        LinearLayout directoryHeader = new LinearLayout(this);
-        directoryHeader.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        directoryHeader.setGravity(Gravity.CENTER_VERTICAL);
-        body.addView(directoryHeader, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout heading = new LinearLayout(this);
-        heading.setOrientation(LinearLayout.VERTICAL);
-        heading.addView(label("Driver di regional Anda", 15, "#103769", true));
+        body.addView(label("Driver di regional Anda", 15, "#103769", true));
         status = label("", 12, "#315678", false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        heading.addView(status);
-        directoryHeader.addView(heading, new LinearLayout.LayoutParams(stacked ? -1 : 0, -2, stacked ? 0 : 1));
-
-        refresh = new Button(this);
-        refresh.setAllCaps(false);
-        refresh.setTextSize(12);
-        refresh.setMinHeight(dp(48));
-        refresh.setMinimumHeight(dp(48));
-        refresh.setMinimumWidth(dp(48));
-        refresh.setMinWidth(dp(48));
-        refresh.setPadding(dp(9), dp(3), dp(9), dp(3));
-        refresh.setTextColor(Color.parseColor("#075BB8"));
-        refresh.setBackground(CustomerUiPrimitives.round("#E6F2FF",dp(12)));
-        refresh.setOnClickListener(v -> {
-            if (hasLocationPermission()) loadCouriers();
-            else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION);
-        });
-        LinearLayout.LayoutParams refreshSpace = new LinearLayout.LayoutParams(-2, -2);
-        if (stacked) refreshSpace.topMargin = dp(4);
-        else refreshSpace.setMarginStart(dp(8));
-        directoryHeader.addView(refresh, refreshSpace);
+        body.addView(status);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);
         progress.setVisibility(View.GONE);
@@ -212,7 +183,10 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
 
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
-        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        scroll.setFillViewport(true);
+        pullRefresh = new CustomerPullRefreshLayout(this, scroll, this::refreshDirectory,
+                () -> pageLoading || locationRequest != null);
+        page.addView(pullRefresh, new LinearLayout.LayoutParams(-1, 0, 1));
         results = new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
         results.setPadding(dp(14), dp(6), dp(14), dp(14));
@@ -226,13 +200,7 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
         syncStatus.setGravity(Gravity.CENTER_VERTICAL);
         syncStatus.setPadding(dp(16),0,dp(16),0);
         syncStatus.setVisibility(View.GONE);
-        syncStatus.addView(label("Belum tersinkron",13,"#805009",true),new LinearLayout.LayoutParams(0,-2,1));
-        Button retry=new Button(this);
-        retry.setAllCaps(false);
-        retry.setText("Coba lagi");
-        retry.setMinHeight(dp(48));
-        retry.setOnClickListener(v->refreshContact());
-        syncStatus.addView(retry,new LinearLayout.LayoutParams(-2,-2));
+        syncStatus.addView(label("Belum tersinkron · tarik ke bawah untuk mencoba lagi", 13, "#805009", true));
         list.addView(syncStatus,new LinearLayout.LayoutParams(-1,-2));
         list.addView(activeList,new LinearLayout.LayoutParams(-1,-2));
         list.addView(results, new LinearLayout.LayoutParams(-1,-2));
@@ -254,29 +222,32 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
                 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private void refreshDirectory() {
+        refreshContact();
+        if (hasLocationPermission()) {
+            loadCouriers();
+        } else {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION);
+        }
+    }
+
     private void showLocationPrompt() {
-        finishLoading("Izinkan lokasi untuk melihat kurir di sekitar Anda.", "Izinkan Lokasi");
+        finishLoading("Tarik ke bawah untuk memberi izin lokasi.", false);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(requestCode, permissions, grants);
         if (requestCode != LOCATION_PERMISSION) return;
         if (hasLocationPermission()) loadCouriers();
-        else finishLoading("Akses lokasi diperlukan. Anda juga bisa mengaktifkannya di pengaturan aplikasi.", "Izinkan Lokasi");
+        else finishLoading("Akses lokasi diperlukan. Aktifkan izin di pengaturan aplikasi.", false);
     }
 
     private void loadCouriers() {
+        if (pageLoading || locationRequest != null) return;
         directoryGeneration++;
-        results.removeAllViews();
-        shown.clear();
-        courierCards.clear();
-        refreshOffset = 0;
-        pageCursor = null;
-        nextPage.setVisibility(View.GONE);
-        status.setText("Mencari lokasi Anda…");
-        refresh.setText("Perbarui Daftar");
-        refresh.setEnabled(false);
-        progress.setVisibility(View.VISIBLE);
+        nextPage.setEnabled(false);
+        if (shown.isEmpty()) status.setText("Mencari lokasi Anda…");
+        showDirectoryProgress();
 
         locationRequest = new CancellationTokenSource();
         CurrentLocationRequest request = new CurrentLocationRequest.Builder()
@@ -288,30 +259,32 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
             LocationServices.getFusedLocationProviderClient(this)
                     .getCurrentLocation(request, locationRequest.getToken())
                     .addOnSuccessListener(location -> {
+                        locationRequest = null;
                         if (isFinishing() || network.isDestroyed()) return;
                         if (location == null) showLocationUnavailable();
                         else fetchCouriers(location, false);
                     })
-                    .addOnFailureListener(error -> showLocationUnavailable());
+                    .addOnFailureListener(error -> showLocationUnavailable())
+                    .addOnCanceledListener(this::showLocationUnavailable);
         } catch (SecurityException error) {
+            locationRequest = null;
             showLocationPrompt();
         }
     }
 
     private void showLocationUnavailable() {
+        locationRequest = null;
         if (isFinishing() || network.isDestroyed()) return;
-        finishLoading("Lokasi belum ditemukan. Aktifkan layanan lokasi lalu coba lagi.", "Coba Lagi");
+        finishLoading("Lokasi belum ditemukan. Aktifkan lokasi lalu tarik ke bawah.", false);
     }
 
     private void fetchCouriers(Location location, boolean append) {
-        if (location == null || pageLoading || (append && pageCursor == null)) return;
-        directoryLocation = location;
+        if (location == null || pageLoading || locationRequest != null || (append && pageCursor == null)) return;
         JSONObject cursor = append ? pageCursor : null;
         pageLoading = true;
         nextPage.setEnabled(false);
-        refresh.setEnabled(false);
-        progress.setVisibility(View.VISIBLE);
-        if (!append) status.setText("Memuat driver di regional…");
+        showDirectoryProgress();
+        if (!append && shown.isEmpty()) status.setText("Memuat driver di regional…");
         network.execute(() -> {
             try {
                 JSONObject point = new JSONObject().put("service","trans_simpel").put("queue_capable",true)
@@ -321,8 +294,10 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
                 JSONObject response = TransivaHttpRepository.postJson(this,
                         ApiConfig.server("customer_transsend_couriers.php"), point, 7000);
                 JSONArray couriers = response.getJSONArray("couriers");
-                network.post(main, () -> showCouriers(couriers,response.optString("region"),
-                        response.optJSONObject("next"), append));
+                network.post(main, () -> {
+                    directoryLocation = location;
+                    showCouriers(couriers, response.optString("region"), response.optJSONObject("next"), append);
+                });
             } catch (Exception error) {
                 String message = error instanceof TransivaHttpRepository.ServerResponseException
                         ? error.getMessage() : "Daftar driver belum dapat dimuat.";
@@ -333,9 +308,8 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
 
     private void pageFailed(String message, boolean append) {
         pageLoading = false;
-        nextPage.setEnabled(true);
         if (append) Toast.makeText(this,message,Toast.LENGTH_SHORT).show();
-        finishLoading(append ? status.getText().toString() : message, append ? "Perbarui Daftar" : "Coba Lagi");
+        finishLoading(append ? status.getText().toString() : message, false);
     }
 
     private void showCouriers(JSONArray couriers, String region, JSONObject next, boolean append) {
@@ -356,9 +330,8 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
         pageLoading = false;
         pageCursor = next;
         nextPage.setVisibility(next == null ? View.GONE : View.VISIBLE);
-        nextPage.setEnabled(true);
         finishLoading(shown.isEmpty() ? "Belum ada driver tersedia di " + region + "."
-                : region + " · Jarak terdekat", "Perbarui");
+                : region + " · Jarak terdekat", true);
         CustomerAppSettings.apply(this);
     }
 
@@ -482,7 +455,7 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
     }
 
     private void refreshDisplayedCouriers() {
-        if (!visible || directoryLocation == null || pageLoading || refreshingDirectory || shown.isEmpty()) return;
+        if (!visible || directoryLocation == null || pageLoading || locationRequest != null || refreshingDirectory || shown.isEmpty()) return;
         java.util.List<Integer> ids = new java.util.ArrayList<>(shown.keySet());
         if (refreshOffset >= ids.size()) refreshOffset = 0;
         int end = Math.min(ids.size(), refreshOffset + 60);
@@ -508,7 +481,7 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
 
     private void updateDisplayedCouriers(int generation, JSONArray batch, JSONArray states) {
         refreshingDirectory = false;
-        if (generation != directoryGeneration || !visible || pageLoading) return;
+        if (generation != directoryGeneration || !visible || pageLoading || locationRequest != null) return;
         java.util.Map<Integer, JSONObject> updates = new java.util.HashMap<>();
         for (int i = 0; i < states.length(); i++) {
             JSONObject state = states.optJSONObject(i);
@@ -805,14 +778,15 @@ public final class TransSendCourierDirectoryActivity extends CustomerAdaptiveAct
         if (visible) main.postDelayed(contactPoll,followContact.isEmpty()?7000:3000);
     }
 
-    private void finishLoading(String message, String action) {
+    private void showDirectoryProgress() {
+        progress.setVisibility(pullRefresh.isRefreshing() ? View.GONE : View.VISIBLE);
+    }
+
+    private void finishLoading(String message, boolean success) {
         status.setText(message);
-        boolean compactRefresh = action.startsWith("Perbarui");
-        refresh.setText(compactRefresh ? "↻" : action);
-        refresh.setTextSize(compactRefresh ? 22 : 12);
-        refresh.setContentDescription(compactRefresh ? "Perbarui daftar driver" : action);
-        refresh.setEnabled(true);
+        nextPage.setEnabled(true);
         progress.setVisibility(View.GONE);
+        pullRefresh.finish(success);
     }
 
     private int dp(int value) {

@@ -459,9 +459,9 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
     }
 
     private void renderResolvedAddress(String full) {
-        String[] lines=full.split(",\s*",3);
+        String[] lines=full.split(",\\s*",3);
         if (lines.length>=3) {
-            String[] area=lines[2].split(",\s*",3);
+            String[] area=lines[2].split(",\\s*",3);
             showAddress(lines[0]+" · "+lines[1],area.length>1?area[0]+", "+area[1]:area[0]);
         } else if (lines.length==2) showAddress(lines[0],lines[1]);
         else showAddress(full,label(kind));

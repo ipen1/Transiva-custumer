@@ -33,6 +33,7 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test < web/migrations/upgrade_ride_stop_pricing_20261129.sql
 "${client[@]}" courier_test < web/migrations/upgrade_three_stops.sql
 "${client[@]}" courier_test < web/migrations/upgrade_trans_simpel_presence.sql
+"${client[@]}" courier_test < web/migrations/upgrade_trans_simpel_push_receipts.sql
 "${client[@]}" courier_test -e "
   ALTER TABLE native_api_tokens ADD COLUMN IF NOT EXISTS fcm_token TEXT;
   ALTER TABLE customer_devices ADD COLUMN IF NOT EXISTS fcm_token TEXT;

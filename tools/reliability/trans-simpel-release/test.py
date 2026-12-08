@@ -321,6 +321,46 @@ for number,kind,service in [(1,'ride','Transbike'),(2,'shop','TransShop')]:
         db("UPDATE orders SET status='finished' WHERE order_id='"+result['order_id']+"'; UPDATE driver_profiles SET is_busy=0 WHERE user_id=2")
 print('PASS ride and shop pricing previews, active list ownership, and pre-departure cancellation')
 
+stops = [
+    {'lat': -.915, 'lng': 119.91, 'address': 'Singgah 1'},
+    {'lat': -.916, 'lng': 119.914, 'address': 'Singgah 2'},
+    {'lat': -.917, 'lng': 119.917, 'address': 'Singgah 3'},
+]
+prior_stop_fee = int(db("SELECT stop_fee FROM ride_stop_pricing WHERE service_type='Transbike'"))
+db("UPDATE ride_stop_pricing SET stop_fee=1000 WHERE service_type='Transbike'")
+three_stop_route = dict(origin=origin, pickup=a, delivery=b, kind='ride', stops=stops)
+code, estimate = route('', 'preview_route', **three_stop_route)
+assert code == 200, (code, estimate)
+quote = estimate['quote']
+assert quote['stop_pricing']['stop_count'] == 3
+assert quote['stop_pricing']['total_stop_fee'] == 3000
+for invalid_route in ({**three_stop_route, 'stops': stops + [b]},
+                      {**three_stop_route, 'stops': [a]},
+                      {**three_stop_route, 'kind': 'shop'}):
+    assert route('', 'preview_route', **invalid_route)[0] == 422
+code, invited = invite({'key': '1ed96a5e-3164-4d14-8782-e7e7e71a9df0',
+                        'kind': 'ride', 'pickup': a, 'delivery': b, 'stops': stops,
+                        'authorized_total': quote['total']})
+assert code == 200, (code, invited)
+three_stop_contact = invited['contact']['id']
+assert action('ack_received', three_stop_contact)[0] == 403
+assert action('ack_received', three_stop_contact, actor='other-driver')[0] == 404
+assert action('ack_received', three_stop_contact, actor='driver')[0] == 200
+assert action('ack_received', three_stop_contact, actor='driver')[0] == 200
+assert db(f"SELECT COUNT(*) FROM trans_simpel_push_receipts WHERE contact_id='{three_stop_contact}'") == '1'
+assert action('get', three_stop_contact)[1]['contact']['state'] == 'pending'
+code, accepted = action('accept', three_stop_contact, actor='driver')
+assert code == 200, (code, accepted)
+code, booked = route(three_stop_contact, 'get', actor='driver')
+assert code == 200 and booked['route']['total'] == quote['total'], (code, booked)
+assert booked['route']['stops'] == stops and booked['route']['stop'] == stops[0]
+assert [point['address'] for point in booked['route']['ecosystem']['waypoints']] == [point['address'] for point in stops]
+three_stop_order = booked['route']['order_id']
+cancel = dict(order_id=three_stop_order, table='orders', trans_simpel_list=True)
+assert request('cancel_order.php', cancel)[0] == 200
+db(f"UPDATE ride_stop_pricing SET stop_fee={prior_stop_fee} WHERE service_type='Transbike'")
+print('PASS three stops keep their order and pricing through Driver acceptance; FCM receipt is owner-only and idempotent')
+
 draft={'key':'4db0d75e-3164-4d14-8782-e7e7e71a9df9','kind':'send','pickup':a,'delivery':b,'detail':'Buku kantor'}
 code,g=invite(draft)
 assert code==200,(code,g)

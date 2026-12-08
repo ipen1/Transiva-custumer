@@ -4,14 +4,20 @@ on:
   workflow_dispatch:
     inputs:
       coordinated_release:
-        description: Rilis produksi terkoordinasi dengan Server dan Driver
+        description: Opsional. Aktifkan untuk menguji Customer bersama commit Server dan Driver.
         type: boolean
         default: false
+      release_server_repository:
+        description: Repo Server owner/nama. Kosongkan untuk memakai variabel repo atau server/ yang dibundel.
+        type: string
       release_server_sha:
-        description: Exact server commit SHA when the server source is in another repository
+        description: SHA 40 karakter dari commit Server yang akan dipasang.
+        type: string
+      release_driver_repository:
+        description: Repo Driver owner/nama. Kosongkan untuk memakai variabel repo.
         type: string
       release_driver_sha:
-        description: Exact Driver commit SHA when building a coordinated signed release
+        description: SHA 40 karakter dari commit Driver yang dipasangkan.
         type: string
   push:
     branches:
@@ -58,32 +64,50 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.coordinated_release
         id: revisions
         env:
-          SERVER_REPO: ${{ vars.TRANSIVA_SERVER_REPOSITORY }}
+          SERVER_REPO: ${{ inputs.release_server_repository || vars.TRANSIVA_SERVER_REPOSITORY }}
           SERVER_SHA: ${{ inputs.release_server_sha || vars.TRANSIVA_SERVER_SHA }}
-          DRIVER_REPO: ${{ vars.TRANSIVA_DRIVER_REPOSITORY }}
+          DRIVER_REPO: ${{ inputs.release_driver_repository || vars.TRANSIVA_DRIVER_REPOSITORY }}
           DRIVER_SHA: ${{ inputs.release_driver_sha || vars.TRANSIVA_DRIVER_SHA }}
         run: |
           set -euo pipefail
+          valid=true
+          bundled=false
           if [[ -f server/transsend_contact.php && -f server/migrations/trans_simpel.sql ]]; then
+            bundled=true
+          else
+            if [[ ! "$SERVER_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+              echo "::error::Isi release_server_repository (owner/nama) atau variabel TRANSIVA_SERVER_REPOSITORY."
+              valid=false
+            fi
+            if [[ ! "$SERVER_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+              echo "::error::Isi release_server_sha dengan SHA 40 karakter commit Server, atau atur TRANSIVA_SERVER_SHA."
+              valid=false
+            fi
+          fi
+          if [[ ! "$DRIVER_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Isi release_driver_repository (owner/nama) atau variabel TRANSIVA_DRIVER_REPOSITORY."
+            valid=false
+          fi
+          if [[ ! "$DRIVER_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::Isi release_driver_sha dengan SHA 40 karakter commit Driver, atau atur TRANSIVA_DRIVER_SHA."
+            valid=false
+          fi
+          [[ "$valid" == true ]] || exit 1
+
+          if [[ "$bundled" == true ]]; then
             echo "server_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           else
-            [[ "$SERVER_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$SERVER_SHA" =~ ^[0-9a-f]{40}$ ]] || {
-              echo "::error::Isi TRANSIVA_SERVER_REPOSITORY dan SHA commit server yang akan dipasang."
-              exit 1
-            }
             echo "checkout_server=true" >> "$GITHUB_OUTPUT"
-            echo "server_sha=$SERVER_SHA" >> "$GITHUB_OUTPUT"
+            echo "server_repository=$SERVER_REPO" >> "$GITHUB_OUTPUT"
+            echo "server_sha=${SERVER_SHA,,}" >> "$GITHUB_OUTPUT"
           fi
-          [[ "$DRIVER_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$DRIVER_SHA" =~ ^[0-9a-f]{40}$ ]] || {
-            echo "::error::Isi TRANSIVA_DRIVER_REPOSITORY dan SHA commit Driver yang dipasangkan."
-            exit 1
-          }
-          echo "driver_sha=$DRIVER_SHA" >> "$GITHUB_OUTPUT"
+          echo "driver_repository=$DRIVER_REPO" >> "$GITHUB_OUTPUT"
+          echo "driver_sha=${DRIVER_SHA,,}" >> "$GITHUB_OUTPUT"
       - name: Checkout the exact server revision
         if: steps.revisions.outputs.checkout_server == 'true'
         uses: actions/checkout@v6
         with:
-          repository: ${{ vars.TRANSIVA_SERVER_REPOSITORY }}
+          repository: ${{ steps.revisions.outputs.server_repository }}
           ref: ${{ steps.revisions.outputs.server_sha }}
           token: ${{ secrets.TRANSIVA_RELEASE_READ_TOKEN || github.token }}
           path: server
@@ -92,7 +116,7 @@ jobs:
         if: steps.revisions.outputs.driver_sha != ''
         uses: actions/checkout@v6
         with:
-          repository: ${{ vars.TRANSIVA_DRIVER_REPOSITORY }}
+          repository: ${{ steps.revisions.outputs.driver_repository }}
           ref: ${{ steps.revisions.outputs.driver_sha }}
           token: ${{ secrets.TRANSIVA_RELEASE_READ_TOKEN || github.token }}
           path: release-driver
@@ -336,13 +360,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tasks=(:app:assembleDirectRelease)
-          if [[ "$COORDINATED_RELEASE" == "true" ]]; then
-            tasks+=(:app:bundlePlayRelease)
-          fi
-          gradle "${tasks[@]}"
+          gradle :app:assembleDirectRelease :app:bundlePlayRelease
         env:
-          COORDINATED_RELEASE: ${{ needs.backend-reliability.outputs.coordinated }}
           KEYSTORE_FILE: transiva-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -352,7 +371,6 @@ jobs:
         run: python3 tools/reliability/verify_webrtc_jni.py app/build/outputs/mapping/directRelease/mapping.txt
 
       - name: Check edge-to-edge APIs in the signed Play AAB
-        if: needs.backend-reliability.outputs.coordinated == 'true'
         shell: bash
         run: |
           set -eo pipefail
@@ -377,9 +395,8 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Play Signed AAB
-        if: needs.backend-reliability.outputs.coordinated == 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: transiva-play-release-signed-aab
+          name: ${{ needs.backend-reliability.outputs.coordinated == 'true' && 'transiva-play-release-signed-aab' || 'transiva-customer-only-signed-aab' }}
           path: app/build/outputs/bundle/playRelease/*.aab
           if-no-files-found: error

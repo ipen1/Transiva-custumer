@@ -119,7 +119,7 @@ final class TransSimpelDriverCard extends LinearLayout {
         button.setAllCaps(false);
         button.setText(busy ? "Antre" : "Pilih");
         button.setTextSize(12);
-        button.setTextColor(dark ? "#10233B" : Color.WHITE);
+        button.setTextColor(dark ? 0xFF10233B : Color.WHITE);
         button.setContentDescription((busy ? "Antre dengan " : "Pilih ") + name);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));

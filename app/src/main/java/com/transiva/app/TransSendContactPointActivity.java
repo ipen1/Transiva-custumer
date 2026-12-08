@@ -50,8 +50,9 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
     private MapView mapView;
     private GoogleMap googleMap;
     private LatLng selected;
-    private TextView address;
-    private Button usePoint, locate, routeUpdate;
+    private TextView address, addressArea, pinLabel;
+    private Button usePoint, routeUpdate;
+    private android.widget.ImageButton locate;
     private final java.util.List<com.google.android.gms.maps.model.Marker> sharedMarkers=new java.util.ArrayList<>();
     private final Runnable routePoll=this::loadRoute;
     private String contactId;
@@ -64,7 +65,8 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
     private int selectionVersion;
     private boolean confirming;
     private ImageView selectionPin;
-    private View selectionShadow;
+    private View selectionRing;
+    private String displayedAddress="";
     private long landingAt;
     private final CustomerLifecycleNetworkScope routeNetwork=new CustomerLifecycleNetworkScope();
 
@@ -91,7 +93,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         mapView.getMapAsync(map->{
             if (isFinishing() || isDestroyed()) return;
             googleMap=map;
-            TransivaMapLayers.install(mapView, map);
+            TransivaMapLayers.install(mapView,map,intent.getBooleanExtra("tiva_picker",false));
             map.getUiSettings().setMapToolbarEnabled(false);
             map.getUiSettings().setMyLocationButtonEnabled(false);
             map.getUiSettings().setRotateGesturesEnabled(false);
@@ -102,39 +104,46 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
                 if (reason==GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) cancelLocation();
                 cameraMoving=true;
                 invalidateAddress();
-                if (!confirming) address.setText("Menyesuaikan titik…");
+                if (!confirming) {
+                    showAddress("Menyesuaikan titik…","");
+                    liftSelection();
+                }
                 usePoint.setEnabled(false);
                 usePoint.setAlpha(.55f);
             });
             map.setOnCameraIdleListener(()->{
                 cameraMoving=false;
+                if (!confirming) settleSelection(false);
                 updateSelection(map.getCameraPosition().target);
             });
             if (seeded) updateSelection(seed);
             else {
                 locate.setEnabled(true);
-                address.setText("Geser peta atau ambil lokasi");
+                showAddress("Geser peta atau ambil lokasi","");
             }
         });
     }
 
     private void buildScreen() {
+        boolean dark=CustomerAppSettings.isDarkMode(this);
+        int surface=dark?0xFF152438:Color.WHITE, ink=dark?0xFFF0F6FF:0xFF10284C;
+        int muted=dark?0xFFBDD0E6:0xFF486078;
         LinearLayout page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(0xFFEAF3FF);
+        page.setBackgroundColor(surface);
         LinearLayout header=new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(8),dp(2),dp(12),dp(2));
-        header.setBackgroundColor(Color.WHITE);
+        header.setBackgroundColor(surface);
         header.setElevation(dp(2));
-        Button back=button("‹",0xFF10284C);
+        Button back=button("‹",ink);
         back.setTextSize(30);
         back.setBackgroundColor(Color.TRANSPARENT);
         back.setContentDescription("Kembali");
         back.setOnClickListener(v->finish());
         header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
         String title="Atur "+label(kind).toLowerCase(java.util.Locale.ROOT);
-        header.addView(text(title,18,0xFF10284C,true),new LinearLayout.LayoutParams(0,-2,1));
+        header.addView(text(title,18,ink,true),new LinearLayout.LayoutParams(0,-2,1));
         page.addView(header);
         if (getIntent().getBooleanExtra("allow_search",false)) {
             Button search=button("Cari alamat atau tempel link Google Maps",0xFF124480);
@@ -145,53 +154,91 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         FrameLayout viewport=new FrameLayout(this);
         mapView=new MapView(this);
         viewport.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
-        selectionShadow=new View(this);
-        GradientDrawable oval=new GradientDrawable();
-        oval.setShape(GradientDrawable.OVAL);
-        oval.setColor(0x500F3153);
-        selectionShadow.setBackground(oval);
-        selectionShadow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        viewport.addView(selectionShadow,new FrameLayout.LayoutParams(dp(16),dp(6),Gravity.CENTER));
-        ImageView pin=new ImageView(this);
-        selectionPin=pin;
-        pin.setImageBitmap(pin(kind));
-        pin.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        pin.setTranslationY(-dp(33));
-        viewport.addView(pin,new FrameLayout.LayoutParams(dp(40),dp(46),Gravity.CENTER));
-        TextView pinLabel=text(label(kind),13,0xFF10284C,true);
-        pinLabel.setPadding(dp(10),dp(5),dp(10),dp(5));
-        pinLabel.setBackground(gradient(Color.WHITE,0xFFF1F7FE,16));
+        selectionRing=new View(this);
+        GradientDrawable outline=new GradientDrawable();
+        outline.setShape(GradientDrawable.OVAL);
+        outline.setColor((pinColor(kind)&0x00FFFFFF)|0x35000000);
+        outline.setStroke(dp(1),0xDCFFFFFF);
+        selectionRing.setBackground(outline);
+        selectionRing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        viewport.addView(selectionRing,new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.CENTER));
+
+        View centerDot=new View(this);
+        GradientDrawable center=new GradientDrawable();
+        center.setShape(GradientDrawable.OVAL);
+        center.setColor((pinColor(kind)&0x00FFFFFF)|0xAB000000);
+        center.setStroke(dp(1),Color.WHITE);
+        centerDot.setBackground(center);
+        centerDot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        viewport.addView(centerDot,new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
+
+        selectionPin=new ImageView(this);
+        selectionPin.setImageBitmap(pin(kind));
+        selectionPin.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        selectionPin.setTranslationY(-dp(26));
+        viewport.addView(selectionPin,new FrameLayout.LayoutParams(dp(46),dp(54),Gravity.CENTER));
+        pinLabel=text(label(kind),13,ink,true);
+        pinLabel.setPadding(dp(11),dp(5),dp(11),dp(5));
+        pinLabel.setBackground(gradient(surface,surface,16));
         pinLabel.setElevation(dp(2));
-        pinLabel.setTranslationY(-dp(63));
+        pinLabel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if (b-t!=ob-ot) v.setTranslationY(labelOffset(cameraMoving));
+        });
         viewport.addView(pinLabel,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
-        locate=button("⊙",0xFF124480);
-        locate.setTextSize(23);
-        locate.setPadding(0,0,0,0);
+
+        locate=new android.widget.ImageButton(this);
+        locate.setImageResource(R.drawable.ic_tiva_map_locate);
+        locate.setImageTintList(android.content.res.ColorStateList.valueOf(ink));
         locate.setContentDescription("Ambil lokasi saat ini");
-        locate.setBackground(gradient(Color.WHITE,0xFFF1F7FE,14));
-        locate.setElevation(dp(3));
+        locate.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x330A71E0),gradient(surface,surface,14),null));
+        locate.setElevation(dp(4));
         locate.setEnabled(false);
         locate.setOnClickListener(v->requestLocation());
         FrameLayout.LayoutParams locationParams=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.BOTTOM|Gravity.END);
-        locationParams.setMargins(dp(10),0,dp(12),dp(15));
+        locationParams.setMarginEnd(dp(12));
+        locationParams.bottomMargin=dp(14);
         viewport.addView(locate,locationParams);
         page.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
 
         LinearLayout sheet=new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setPadding(dp(14),dp(9),dp(14),dp(8));
-        sheet.setBackground(gradient(Color.WHITE,0xFFF8FBFF,16));
-        TextView pointLabel=text(label(kind),12,pinColor(kind),true);
-        sheet.addView(pointLabel);
-        address=text("Menyiapkan peta…",16,0xFF10284C,true);
-        address.setMaxLines(2);
+        sheet.setPadding(dp(14),dp(10),dp(14),dp(8));
+        sheet.setBackground(gradient(surface,surface,20));
+        sheet.setElevation(dp(4));
+        LinearLayout addressRow=new LinearLayout(this);
+        addressRow.setGravity(Gravity.CENTER_VERTICAL);
+        addressRow.setMinimumHeight(dp(49));
+        ImageView pointIcon=new ImageView(this);
+        pointIcon.setImageBitmap(pin(kind));
+        pointIcon.setPadding(dp(9),dp(8),dp(9),dp(8));
+        pointIcon.setBackground(gradient((pinColor(kind)&0x00FFFFFF)|(dark?0x55000000:0x20000000),
+                (pinColor(kind)&0x00FFFFFF)|(dark?0x55000000:0x20000000),12));
+        pointIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addressRow.addView(pointIcon,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        LinearLayout labels=new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(10),0,0,0);
+        address=text("Menyiapkan peta…",16,ink,true);
+        address.setMaxLines(1);
         address.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        address.setOnClickListener(v->new TransivaAlertDialogBuilder(this)
-                .setTitle(label(kind)).setMessage(address.getText()).setPositiveButton("Tutup",null).show());
-        sheet.addView(address);
-        TextView hint=text("Geser peta untuk menyesuaikan titik",12,0xFF405975,false);
-        hint.setPadding(0,dp(2),0,dp(8));
-        sheet.addView(hint);
+        labels.addView(address);
+        addressArea=text(label(kind),12,muted,false);
+        addressArea.setMaxLines(1);
+        addressArea.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        labels.addView(addressArea);
+        addressRow.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        addressRow.setOnClickListener(v->{
+            if (displayedAddress.isEmpty()) return;
+            TextView full=text(displayedAddress,15,ink,false);
+            full.setTextIsSelectable(true);
+            full.setPadding(dp(20),dp(9),dp(20),dp(9));
+            android.widget.ScrollView content=new android.widget.ScrollView(this);
+            content.addView(full);
+            new TransivaAlertDialogBuilder(this).setTitle(label(kind)).setView(content)
+                    .setPositiveButton("Tutup",null).show();
+        });
+        sheet.addView(addressRow,new LinearLayout.LayoutParams(-1,-2));
         routeUpdate=button("Rute diperbarui · Tinjau",0xFF124480);
         routeUpdate.setBackground(gradient(0xFFE0F0FF,0xFFF0F7FF,12));
         routeUpdate.setOnClickListener(v->reviewRoute());
@@ -202,7 +249,9 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         usePoint.setEnabled(false);
         usePoint.setAlpha(.55f);
         usePoint.setOnClickListener(v->confirm());
-        sheet.addView(usePoint,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams confirmLayout=new LinearLayout.LayoutParams(-1,-2);
+        confirmLayout.topMargin=dp(8);
+        sheet.addView(usePoint,confirmLayout);
         page.addView(sheet);
         setContentView(page);
     }
@@ -293,7 +342,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
                     if (query.isEmpty()) return;
                     LatLng center=googleMap.getCameraPosition().target;
                     long selection=selectionVersion;
-                    address.setText("Mencari titik…");
+                    showAddress("Mencari titik…","");
                     geocoder.execute(()->{
                         double[] coordinates=null;
                         try {
@@ -380,7 +429,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         invalidateAddress();
         selected=point;
         resolved="";
-        address.setText(coordinates(point));
+        showAddress(coordinates(point),label(kind));
         updateConfirmButton();
         locate.setEnabled(locationRequest==null);
         int version=selectionVersion;
@@ -395,11 +444,72 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
             main.post(()->{
                 if (version!=selectionVersion || isFinishing() || isDestroyed()) return;
                 resolved=ready;
-                if (!resolved.isEmpty()) address.setText(resolved);
+                if (!resolved.isEmpty()) renderResolvedAddress(resolved);
                 if (confirming) finishPoint(point,resolved.isEmpty()?coordinates(point):resolved);
             });
         });
         main.postDelayed(addressDebounce,350L);
+    }
+
+    private void showAddress(String headline,String subline) {
+        address.setText(headline);
+        addressArea.setText(subline);
+        addressArea.setVisibility(subline.isEmpty()?View.GONE:View.VISIBLE);
+        displayedAddress=subline.isEmpty()?"":headline;
+    }
+
+    private void renderResolvedAddress(String full) {
+        String[] lines=full.split(",\s*",3);
+        if (lines.length>=3) {
+            String[] area=lines[2].split(",\s*",3);
+            showAddress(lines[0]+" · "+lines[1],area.length>1?area[0]+", "+area[1]:area[0]);
+        } else if (lines.length==2) showAddress(lines[0],lines[1]);
+        else showAddress(full,label(kind));
+        displayedAddress=full;
+    }
+
+    private boolean motionEnabled() {
+        return android.os.Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled();
+    }
+
+    private float labelOffset(boolean lifted) {
+        return -dp(lifted?66:57)-pinLabel.getHeight()/2f;
+    }
+
+    private void liftSelection() {
+        if (!motionEnabled()) return;
+        selectionPin.animate().cancel();
+        pinLabel.animate().cancel();
+        selectionRing.animate().cancel();
+        selectionPin.animate().translationY(-dp(35)).setDuration(145).start();
+        pinLabel.animate().translationY(labelOffset(true)).setDuration(145).start();
+        selectionRing.animate().scaleX(.76f).scaleY(.76f).alpha(.55f).setDuration(145).start();
+    }
+
+    private void settleSelection(boolean confirmed) {
+        if (!motionEnabled()) {
+            selectionPin.setTranslationY(-dp(26));
+            pinLabel.setTranslationY(labelOffset(false));
+            selectionRing.setScaleX(1f);
+            selectionRing.setScaleY(1f);
+            selectionRing.setAlpha(1f);
+            return;
+        }
+        selectionPin.animate().cancel();
+        pinLabel.animate().cancel();
+        selectionRing.animate().cancel();
+        long duration=confirmed?220:185;
+        if (confirmed) landingAt=android.os.SystemClock.uptimeMillis()+duration;
+        if (confirmed) selectionPin.setTranslationY(-dp(30));
+        selectionPin.animate().translationY(-dp(26)).setDuration(duration)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(.85f)).start();
+        pinLabel.animate().translationY(labelOffset(false)).setDuration(duration)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        selectionRing.setScaleX(confirmed?.72f:.84f);
+        selectionRing.setScaleY(confirmed?.72f:.84f);
+        selectionRing.setAlpha(.95f);
+        selectionRing.animate().scaleX(confirmed?1.34f:1.05f).scaleY(confirmed?1.34f:1.05f)
+                .alpha(confirmed?.24f:.72f).setDuration(duration).start();
     }
 
     private void confirm() {
@@ -408,12 +518,8 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         confirming=true;
         LatLng point=selected;
         googleMap.getUiSettings().setAllGesturesEnabled(false);
-        if (android.os.Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            landingAt=android.os.SystemClock.uptimeMillis()+200L;
-            selectionShadow.animate().scaleX(1.24f).setDuration(180).start();
-            selectionPin.animate().translationY(-dp(23)).setDuration(195)
-                    .setInterpolator(new android.view.animation.BounceInterpolator()).start();
-        }
+        usePoint.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        settleSelection(true);
         if (!resolved.isEmpty()) {
             finishPoint(point,resolved);
             return;
@@ -499,7 +605,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
     }
 
     private static int pinColor(String type) {
-        return "delivery".equals(type)?0xFFDA382E:"stop".equals(type)?0xFF9A5707:0xFF08785B;
+        return "delivery".equals(type)?0xFFDB464C:"stop".equals(type)?0xFF145CCD:0xFF08785B;
     }
 
     private Bitmap pin(String type) {
@@ -509,11 +615,17 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(pinColor(type));
         Path shape=new Path();
-        shape.moveTo(20,46);
+        shape.moveTo(20,44);
         shape.cubicTo(15,38,2,29,2,19);
         shape.cubicTo(2,-4,38,-4,38,19);
-        shape.cubicTo(38,29,25,38,20,46);
+        shape.cubicTo(38,29,25,38,20,44);
+        shape.close();
         canvas.drawPath(shape,paint);
+        paint.setColor(Color.WHITE);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.5f);
+        canvas.drawPath(shape,paint);
+        paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.WHITE);
         if ("delivery".equals(type)) {
             canvas.drawRect(12,10,14,28,paint);

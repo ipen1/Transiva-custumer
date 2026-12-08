@@ -42,6 +42,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private boolean writingContact, serviceMenu, returningFromChat;
     private int editingStop=-1;
     private JSONArray stops=new JSONArray();
+    private JSONObject stopPricing;
+    private boolean stopPolicyChecked;
     private java.util.Set<String> shownBubbles=new java.util.HashSet<>();
     private final java.util.Set<String> currentBubbles=new java.util.HashSet<>();
     private JSONArray foodCart=new JSONArray();
@@ -161,6 +163,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         else if ("food".equals(kind) && reviewFood && delivery!=null && foodQuote==null && !typing && problem.isEmpty()) quoteFood();
         else if (requiresRouteReview() && pickup!=null && delivery!=null && routeQuote==null
                 && contact.isEmpty() && !typing && problem.isEmpty()) quoteRoute();
+        else if (needsRideStopPolicy() && !stopPolicyChecked && !typing) loadRideStopPolicy();
         else if ("food".equals(kind) && !reviewFood && options.length()==0 && !loading && problem.isEmpty()) {
             loadFood(restaurant==null?0:restaurant.optInt("id"),0);
         }
@@ -199,21 +202,28 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void saveDraft(Bundle out) {
         out.putString("tiva.kind",kind);
         out.putString("tiva.detail",detail);
+        out.putString("tiva.receiver_name",receiverName);
+        out.putString("tiva.receiver_phone",receiverPhone);
         out.putString("tiva.menu_search",menuSearch);
         out.putString("tiva.cart",foodCart.toString());
         out.putString("tiva.stops",stops.toString());
         out.putBoolean("tiva.review",reviewFood);
         save(out,"tiva.pickup",pickup);
         save(out,"tiva.delivery",delivery);
+        save(out,"tiva.stop_pricing",stopPricing);
         save(out,"tiva.restaurant",restaurant);
     }
 
     private void restoreDraft(Bundle draft) {
         kind=draft.getString("tiva.kind","");
         detail=draft.getString("tiva.detail","");
+        receiverName=draft.getString("tiva.receiver_name","");
+        receiverPhone=draft.getString("tiva.receiver_phone","");
         menuSearch=draft.getString("tiva.menu_search","");
         pickup=parse(draft,"tiva.pickup");
         delivery=parse(draft,"tiva.delivery");
+        stopPricing=parse(draft,"tiva.stop_pricing");
+        stopPolicyChecked=stopPricing!=null;
         restaurant=parse(draft,"tiva.restaurant");
         try { foodCart=new JSONArray(draft.getString("tiva.cart","[]")); }
         catch (org.json.JSONException ignored) { foodCart=new JSONArray(); }
@@ -263,13 +273,13 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             }
             if (driverBusy) {
                 bubble("Driver sedang sibuk. Ojek dan Belanja bisa masuk antrean setelah driver menyetujui permintaan dan kamu memesan.",false);
-                serviceRow("ride","Pesan ojek",R.drawable.ic_service_ride_premium,"#DCEFFF",
-                        "shop","Belanja",R.drawable.ic_service_shop_premium,"#DCF8E9");
+                serviceRow("ride","Pesan ojek",R.drawable.tiva_service_ride_3d,"#DFF0FD",
+                        "shop","Belanja",R.drawable.tiva_service_shop_3d,"#E1F7EB");
             } else {
-                serviceRow("food","Pesan makan",R.drawable.ic_service_food_premium,"#FFF0DC",
-                        "ride","Pesan ojek",R.drawable.ic_service_ride_premium,"#DCEFFF");
-                serviceRow("send","Kirim barang",R.drawable.ic_service_send_premium,"#EEE7FF",
-                        "shop","Belanja",R.drawable.ic_service_shop_premium,"#DCF8E9");
+                serviceRow("food","Pesan makan",R.drawable.tiva_service_food_3d,"#FFF2DC",
+                        "ride","Pesan ojek",R.drawable.tiva_service_ride_3d,"#DFF0FD");
+                serviceRow("send","Kirim barang",R.drawable.tiva_service_send_3d,"#F1E8FC",
+                        "shop","Belanja",R.drawable.tiva_service_shop_3d,"#E1F7EB");
             }
             scroll.scrollTo(0,0);
             return;
@@ -283,8 +293,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 foodControls();
                 return;
             }
-            showCart(contact.isEmpty() && !loading);
             int selectedStores = cartStores().size();
+            if (delivery==null || selectedStores!=1 || !contact.isEmpty()) showCart(contact.isEmpty() && !loading);
             if (selectedStores > 1 && contact.isEmpty()) {
                 boolean groupAvailable = FoodDeliveryChoice.supportsGroup(selectedStores);
                 bubble(groupAvailable ? "Pilih cara mengantar pesanan dari beberapa toko."
@@ -319,7 +329,16 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 return;
             }
             bubble(pickup.optString("address"),true);
-            bubble("ride".equals(kind)?"Sip, sudah aku catat. Tujuannya ke mana?":"Sudah aku catat. Mau diantar ke mana?",false);
+            if ("ride".equals(kind)) {
+                for (int i=0; i<stops.length(); i++) {
+                    JSONObject stop=stops.optJSONObject(i);
+                    if (stop!=null) bubble("Singgah "+(i+1)+" · "+TivaSimpelReviewCard.shortAddress(stop.optString("address")),true);
+                }
+                if (delivery==null) {
+                    showRideNextStep();
+                    return;
+                }
+            } else bubble("Sudah aku catat. Mau diantar ke mana?",false);
         }
         if (delivery==null) {
             addPrimary("Tentukan alamat pengantaran",()->pick(DELIVERY));
@@ -328,23 +347,18 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         } else {
             bubble(delivery.optString("address"),true);
             if (status.isEmpty() && problem.isEmpty() && contact.isEmpty() && !loading) {
-                bubble(requiresRouteReview()?"Cek dulu rinciannya. Kalau sudah pas, aku kirim ke "+driverName+"."
-                        :"Alamatnya sudah siap. Kirim ke "+driverName+" kalau semuanya sudah pas.",false);
+                bubble("Cek dulu "+("ride".equals(kind)?"rutenya":"rinciannya")+", ya.",false);
             }
             if (!status.isEmpty()) bubble(status,false);
             if (!problem.isEmpty()) bubble(problem,false);
-            if (contact.isEmpty() && "food".equals(kind) && foodQuote!=null) addFoodSummary();
-            if (contact.isEmpty() && requiresRouteReview()) addRouteSummary();
+            if (contact.isEmpty() && "food".equals(kind)) addFoodSummary();
+            if (contact.isEmpty() && requiresRouteReview()) renderReview(true);
             if (contact.isEmpty() && !loading) {
                 if ("food".equals(kind) && foodQuote==null) addPrimary("Hitung subtotal dan ongkir",this::quoteFood);
                 else if (requiresRouteReview() && routeQuote==null) addPrimary("Hitung estimasi ongkir",this::quoteRoute);
+                else if ("send".equals(kind) && receiverPhone.isEmpty()) addPrimary("Isi penerima paket",this::askRecipient);
                 else addPrimary("Kirim ke "+driverName,this::submit);
-                if ("food".equals(kind)) addAction("Ubah keranjang",this::editCart);
-                if (requiresRouteReview()) {
-                    addRouteEdits();
-                    if ("shop".equals(kind)) addAction("Ubah daftar belanja",()->{detail="";routeQuote=null;render();});
-                } else addAction("Ubah alamat pengantaran",()->pick(DELIVERY));
-                addAction("Kembali ke layanan",this::reset);
+                addServiceBack();
             }
             if (acceptedContact!=null) addPrimary("Buka chat driver",this::openDriverChat);
             else if (!contact.isEmpty() && !terminal()) addAction("Batalkan permintaan",this::cancel);
@@ -353,7 +367,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 addAction("Lihat semua driver",this::chooseAnotherDriver);
             }
         }
-        scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        scroll.post(()->scroll.smoothScrollTo(0,actions.getBottom()+dp(12)));
     }
 
     private static String question(String type) {
@@ -387,6 +401,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         serviceMenu=true;
         editingStop=-1;
         stops=new JSONArray();
+        stopPricing=null;
+        stopPolicyChecked=false;
         kind="";detail="";problem="";status="";menuSearch="";
         receiverName="";receiverPhone="";quotedAt=0;
         restaurant=null;pickup=null;delivery=null;more=false;reviewFood=false;
@@ -432,7 +448,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 JSONObject store=item.optJSONObject("restaurant");
                 if (store==null) continue;
                 addFoodCard(null,item,store.optString("name")+" · "+menuPrice(item),
-                        R.drawable.ic_service_food_premium,()->{
+                        R.drawable.tiva_service_food_3d,()->{
                     restaurant=store;
                     clearOptions();
                     more=false;
@@ -441,12 +457,12 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 });
             } else if (restaurant==null) {
                 String distance=String.format(new java.util.Locale("id","ID"),"%.1f km",item.optDouble("distance_km",0));
-                addFoodCard(restaurants,item,distance,R.drawable.ic_service_food_premium,()->{
+                addFoodCard(restaurants,item,distance,R.drawable.tiva_service_food_3d,()->{
                     restaurant=item;
                     showTyping(()->loadFood(item.optInt("id"),0));
                 });
             } else {
-                addFoodCard(null,item,menuPrice(item),R.drawable.ic_service_food_premium,()->startMenu(item));
+                addFoodCard(null,item,menuPrice(item),R.drawable.tiva_service_food_3d,()->startMenu(item));
             }
         }
         int restaurantId=restaurant==null?0:restaurant.optInt("id");
@@ -677,52 +693,119 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                         .put("pickup",quotedPickup).put("delivery",quotedDelivery).put("stops",quotedStops),14000),response->{
             status="";
             routeQuote=response.optJSONObject("quote");
+            if ("ride".equals(quotedKind) && routeQuote!=null) stopPricing=routeQuote.optJSONObject("stop_pricing");
             quotedAt=android.os.SystemClock.elapsedRealtime();
             if (routeQuote==null) problem="Estimasi ongkir belum tersedia. Coba lagi.";
         },true);
     }
 
-    private void addRouteEdits() {
-        LinearLayout row=new LinearLayout(this);
-        actions.addView(row,new LinearLayout.LayoutParams(-1,-2));
-        Button from=button("shop".equals(kind)?"Ubah toko":"Ubah jemput",()->pick(PICKUP));
-        Button to=button("Ubah tujuan",()->pick(DELIVERY));
-        LinearLayout.LayoutParams space=new LinearLayout.LayoutParams(0,-2,1);
-        space.setMargins(0,dp(5),dp(6),0);
-        row.addView(from,space);
-        LinearLayout.LayoutParams end=new LinearLayout.LayoutParams(0,-2,1);
-        end.topMargin=dp(5);
-        row.addView(to,end);
-        if ("ride".equals(kind) && routeQuote!=null && routeQuote.optJSONObject("stop_pricing")!=null
-                && stops.length()<CustomerStopPricing.maxStops(routeQuote.optJSONObject("stop_pricing"))) {
-            addAction("Tambah titik singgah ("+stops.length()+"/"+
-                    CustomerStopPricing.maxStops(routeQuote.optJSONObject("stop_pricing"))+")",()->pickStop(stops.length()));
+    private boolean needsRideStopPolicy() {
+        return "ride".equals(kind) && pickup!=null && delivery==null && stopPricing==null && contact.isEmpty();
+    }
+
+    private void loadRideStopPolicy() {
+        if (!needsRideStopPolicy() || loading) { render(); return; }
+        stopPolicyChecked=true;
+        perform(()->TransivaHttpRepository.postJson(this,ApiConfig.server("ride_stop_config.php"),
+                new JSONObject().put("service_type","Transbike"),8000),response->{
+            stopPricing=response.optJSONObject("stop_pricing");
+            if (stopPricing==null) problem="Batas persinggahan belum tersedia.";
+        },true);
+    }
+
+    private void showRideNextStep() {
+        int limit=stopPricing==null?0:CustomerStopPricing.maxStops(stopPricing);
+        boolean canAdd=stops.length()<limit;
+        if (loading) {
+            bubble("Aku cek pilihan singgah dulu, ya.",false);
+            return;
+        }
+        if (stops.length()>0) renderReview(false);
+        if (canAdd) {
+            bubble(stops.length()==0?"Mau singgah dulu atau langsung ke tujuan?"
+                    :"Mau tambah singgah atau lanjut ke tujuan?",false);
+            addPrimary("Tambah singgah · "+stops.length()+"/"+limit,()->pickStop(stops.length()));
+            addAction(stops.length()==0?"Langsung ke tujuan":"Lanjut ke tujuan",()->pick(DELIVERY));
+        } else {
+            bubble(limit>0?"Semua titik singgah sudah dicatat. Sekarang pilih tujuan, ya."
+                    :"Sekarang pilih tujuan, ya.",false);
+            addPrimary(stops.length()==0?"Langsung ke tujuan":"Lanjut ke tujuan",()->pick(DELIVERY));
+            if (stopPricing==null) {
+                if (!problem.isEmpty()) bubble(problem,false);
+                addAction("Cek lagi pilihan singgah",this::loadRideStopPolicy);
+            }
+        }
+        addServiceBack();
+        scroll.post(()->scroll.smoothScrollTo(0,actions.getBottom()+dp(12)));
+    }
+
+    private void renderReview(boolean withDelivery) {
+        boolean ride="ride".equals(kind), shop="shop".equals(kind);
+        String heading=ride?(withDelivery?"Tinjau perjalanan":"Rute sementara"):shop?"Tinjau pesanan belanja":"Tinjau kiriman";
+        String caption=ride?(stops.length()==0?"Ojek · Langsung ke tujuan":"Ojek · "+stops.length()+" titik singgah")
+                :shop?"Belanja":"Kirim barang";
+        TivaSimpelReviewCard card=new TivaSimpelReviewCard(this,actions,heading,caption);
+        boolean editable=!loading;
+        String from=shop?"Toko":ride?"Jemput":"Ambil barang";
+        card.point(from,pickup.optString("address"),0,true,!withDelivery && stops.length()==0,
+                editable?()->pick(PICKUP):null,false);
+        for (int i=0; i<stops.length(); i++) {
+            int position=i;
+            JSONObject stop=stops.optJSONObject(position);
+            if (stop!=null) card.point("Singgah "+(position+1),stop.optString("address"),position+1,
+                    false,!withDelivery && i==stops.length()-1,editable?()->showStopMenu(position):null,true);
+        }
+        if (withDelivery) card.point("Antar",delivery.optString("address"),-1,false,true,
+                editable?()->pick(DELIVERY):null,false);
+        if (ride && withDelivery && editable && stopPricing!=null && stops.length()<CustomerStopPricing.maxStops(stopPricing)) {
+            card.link("+ Tambah titik singgah",()->pickStop(stops.length()));
+        }
+        if (!ride) card.detail(shop?"Daftar belanja":"Isi kiriman",detail,editable?this::editOrderDetail:null);
+        if (!ride && !shop && !receiverName.isEmpty()) {
+            card.detail("Penerima",receiverName+" · "+receiverPhone,editable?this::askRecipient:null);
+        }
+        if (withDelivery && routeQuote!=null) {
+            card.divider();
+            card.money(ride?"Estimasi tarif":"Estimasi ongkir",routeQuote.optLong("total"),true);
+            JSONObject pricing=routeQuote.optJSONObject("stop_pricing");
+            if (stops.length()>0 && pricing!=null) card.money("Termasuk biaya singgah",pricing.optLong("total_stop_fee"),false);
+            if (shop) card.note("Di luar harga barang belanjaan.");
         }
     }
 
-    private void addRouteSummary() {
+    private void editOrderDetail() {
         boolean shopping="shop".equals(kind);
-        LinearLayout card=detailCard(actions,shopping?"Tinjau pesanan belanja":"Tinjau perjalanan","#FFFFFF");
-        card.addView(label((shopping?"Toko":"Jemput")+" · "+pickup.optString("address"),14,"#164F40",true));
-        for (int index=0;index<stops.length();index++) {
-            int position=index;
-            JSONObject stop=stops.optJSONObject(position);
-            if (stop==null) continue;
-            card.addView(label("Singgah "+(position+1)+" · "+stop.optString("address"),14,"#124880",true));
-            if (!loading) {
-                LinearLayout controls=new LinearLayout(this);
-                controls.addView(button("Ubah singgah "+(position+1),()->pickStop(position)),new LinearLayout.LayoutParams(0,-2,1));
-                controls.addView(button("Hapus singgah "+(position+1),()->updateStop(position,null)),new LinearLayout.LayoutParams(0,-2,1));
-                card.addView(controls);
+        EditText field=new EditText(this);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(shopping?2000:300)});
+        field.setText(detail);
+        field.setMinLines(2);
+        field.setMaxLines(6);
+        LinearLayout panel=new LinearLayout(this);
+        panel.setPadding(dp(18),0,dp(18),0);
+        panel.addView(field,new LinearLayout.LayoutParams(-1,-2));
+        AlertDialog dialog=new TransivaAlertDialogBuilder(this)
+                .setTitle(shopping?"Ubah daftar belanja":"Ubah isi kiriman")
+                .setView(panel).setNegativeButton("Batal",null).setPositiveButton("Simpan",null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String revised=field.getText().toString().trim();
+            if (revised.isEmpty()) { field.setError("Isi dulu, ya."); return; }
+            if (!revised.equals(detail)) {
+                detail=revised;
+                key=UUID.randomUUID().toString();
             }
-        }
-        card.addView(label("Antar · "+delivery.optString("address"),14,"#164F40",false));
-        if (shopping) card.addView(label("Daftar belanja · "+detail,14,"#164F40",false));
-        if (routeQuote==null) return;
-        addMoney(card,shopping?"Estimasi ongkir":"Estimasi tarif",routeQuote.optLong("total"),true);
-        JSONObject pricing=routeQuote.optJSONObject("stop_pricing");
-        if (stops.length()>0 && pricing!=null) addMoney(card,"Biaya singgah dalam estimasi",pricing.optLong("total_stop_fee"),false);
-        if (shopping) card.addView(label("Di luar harga barang belanjaan.",13,"#164F40",false));
+            dialog.dismiss();
+            render();
+        }));
+        dialog.show();
+    }
+
+    private void showStopMenu(int position) {
+        new TransivaAlertDialogBuilder(this).setTitle("Singgah "+(position+1))
+                .setItems(new String[]{"Ubah titik","Hapus titik"},(dialog,choice)->{
+                    if (choice==0) pickStop(position);
+                    else updateStop(position,null);
+                }).setNegativeButton("Tutup",null).show();
     }
 
     private void quoteFood() {
@@ -747,20 +830,23 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void addFoodSummary() {
-        LinearLayout card=detailCard(actions,"Estimasi dari server","#E3F7EE");
-        addMoney(card,"Subtotal menu",foodQuote.optLong("food_total"),false);
-        addMoney(card,"Ongkir",foodQuote.optLong("delivery_fee"),false);
-        addMoney(card,"Total estimasi",foodQuote.optLong("total"),true);
+        TivaSimpelReviewCard card=new TivaSimpelReviewCard(this,actions,"Tinjau pesanan makan","Pesan makan");
+        JSONObject first=foodCart.optJSONObject(0);
+        String store=first==null?"Restoran":first.optString("restaurant_name","Restoran");
+        boolean sameStore=restaurant!=null && first!=null && restaurant.optInt("id")==first.optInt("restaurant_id");
+        JSONObject storePoint=sameStore?restaurant.optJSONObject("pickup"):null;
+        card.point(store,storePoint==null?"Titik ambil makanan":storePoint.optString("address"),0,true,false,null,false);
+        card.point("Antar",delivery.optString("address"),-1,false,true,!loading?()->pick(DELIVERY):null,false);
+        card.divider();
+        renderCartRows(card.view(),false);
+        if (!loading) card.link("Ubah keranjang",this::editCart);
+        if (foodQuote==null) return;
+        card.divider();
+        card.money("Subtotal menu",foodQuote.optLong("food_total"),false);
+        card.money("Ongkir",foodQuote.optLong("delivery_fee"),false);
+        card.money("Total estimasi",foodQuote.optLong("total"),true);
         String eta=FoodTripEstimate.checkoutLabel(foodQuote);
-        if (!eta.isEmpty()) card.addView(label(eta,12,"#164F40",false));
-    }
-
-    private void addMoney(LinearLayout card,String title,long amount,boolean bold) {
-        LinearLayout row=new LinearLayout(this);
-        row.addView(label(title,14,"#164F40",bold),new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(label("Rp "+java.text.NumberFormat.getIntegerInstance(new java.util.Locale("id","ID")).format(amount),
-                14,"#164F40",true));
-        card.addView(row);
+        if (!eta.isEmpty()) card.note(eta);
     }
 
     private void serviceRow(String leftKind,String leftLabel,int leftArt,String leftColor,
@@ -774,23 +860,48 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void addService(LinearLayout row,String service,String title,int art,String color,int gap) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(10),dp(8),dp(10),dp(10));
+        card.setPadding(dp(12),dp(6),dp(12),dp(9));
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(CustomerUiPrimitives.roundStroke(this,color,"#FFFFFF",dp(16),1));
+        boolean dark=CustomerAppSettings.isDarkMode(this);
+        String surface=dark?serviceTileDarkColor(service):color;
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x201B66D4),
+                CustomerUiPrimitives.roundStroke(this,surface,dark?"#37506B":"#FFFFFF",dp(20),1),null));
         ImageView image=new ImageView(this);
         image.setImageResource(art);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(image,new LinearLayout.LayoutParams(-1,dp(65)));
-        card.addView(label(title+" ›",16,"#10294A",true));
+        int width=getResources().getConfiguration().screenWidthDp;
+        int artHeight=width<350?86:width>480?128:110;
+        card.addView(image,new LinearLayout.LayoutParams(-1,dp(artHeight)));
+        LinearLayout footer=new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setMinimumHeight(dp(36));
+        String ink=dark?"#F4F8FF":"#10294A";
+        footer.addView(label(title,16,ink,true),new LinearLayout.LayoutParams(0,-2,1));
+        TextView chevron=label("›",24,ink,true);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        footer.addView(chevron);
+        card.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        card.setContentDescription(title);
         card.setFocusable(true);
         card.setOnClickListener(v->showTyping(()->selectKind(service)));
         boolean serviceAvailable=contact.isEmpty() || terminal();
         card.setEnabled(serviceAvailable);
         card.setAlpha(serviceAvailable?1f:.55f);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
-        lp.setMargins(dp(gap),dp(8),0,0);
+        lp.topMargin=dp(8);
+        lp.setMarginStart(dp(gap));
         row.addView(card,lp);
+    }
+
+    private String serviceTileDarkColor(String service) {
+        switch (service) {
+            case "food": return "#362D26";
+            case "ride": return "#182D47";
+            case "send": return "#2D2543";
+            default: return "#1B3631";
+        }
     }
 
     private void addFoodCard(LinearLayout restaurants, JSONObject item, String caption, int placeholder, Runnable click) {
@@ -1114,6 +1225,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void pickStop(int position) {
+        if (loading || !"ride".equals(kind) || position<0 || position>stops.length()) return;
+        if (position==stops.length() && (stopPricing==null || position>=CustomerStopPricing.maxStops(stopPricing))) return;
         editingStop=position;
         pick(STOP);
     }
@@ -1130,7 +1243,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         routeQuote=null;
         quotedAt=0;
         key=UUID.randomUUID().toString();
-        quoteRoute();
+        if (delivery==null) showTyping(this::render);
+        else quoteRoute();
     }
 
     private static boolean samePoint(JSONObject first,JSONObject second) {
@@ -1150,9 +1264,13 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void pick(int request) {
         boolean isPickup=request==PICKUP;
         JSONObject seed=request==STOP?stops.optJSONObject(editingStop):isPickup?pickup:delivery;
+        if (seed==null && (request==STOP || (request==DELIVERY && "ride".equals(kind)))) {
+            seed=stops.length()>0?stops.optJSONObject(stops.length()-1):pickup;
+        }
         Intent picker=new Intent(this,TransSendContactPointActivity.class)
                 .putExtra("point_kind",request==STOP?"stop":isPickup?"pickup":"delivery")
                 .putExtra("editing_stop",request==STOP?editingStop:-1)
+                .putExtra("tiva_picker",true)
                 .putExtra("saved_stops",stops.toString())
                 .putExtra("lat",seed==null?lat:seed.optDouble("lat"))
                 .putExtra("lng",seed==null?lng:seed.optDouble("lng"));
@@ -1198,7 +1316,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 if (pickup!=null && !pickup.toString().equals(point.toString())) key=UUID.randomUUID().toString();
                 pickup=point;
                 routeQuote=null;
-                showTyping(requiresRouteReview() && delivery!=null?this::quoteRoute:this::render);
+                if (needsRideStopPolicy()) showTyping(this::loadRideStopPolicy);
+                else showTyping(requiresRouteReview() && delivery!=null?this::quoteRoute:this::render);
             }
             else {
                 if (delivery!=null && !delivery.toString().equals(point.toString())) key=UUID.randomUUID().toString();
@@ -1250,15 +1369,16 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         phone.setText(receiverPhone);
         fields.addView(name);fields.addView(phone);
         android.app.AlertDialog dialog=new TransivaAlertDialogBuilder(this).setTitle("Penerima paket")
-                .setView(fields).setNegativeButton("Kembali",null).setPositiveButton("Kirim pesanan",null).create();
+                .setView(fields).setNegativeButton("Kembali",null).setPositiveButton("Simpan penerima",null).create();
         dialog.setOnShowListener(ignored->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String label=name.getText().toString().trim();
             String number=phone.getText().toString().trim().replace(" ","").replace("-","");
             if (label.isEmpty() || label.length()>100) { name.setError("Nama penerima wajib diisi"); return; }
             if (!number.matches("[+]?[0-9]{8,16}")) { phone.setError("Periksa nomor HP penerima"); return; }
+            if (!label.equals(receiverName) || !number.equals(receiverPhone)) key=UUID.randomUUID().toString();
             receiverName=label;receiverPhone=number;
             dialog.dismiss();
-            submit();
+            render();
         }));
         dialog.show();
     }
@@ -1414,6 +1534,14 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=dp(5);
         actions.addView(option,lp);
+    }
+
+    private void addServiceBack() {
+        Button back=button("Kembali ke layanan",this::reset);
+        back.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x201B66D4),
+                CustomerUiPrimitives.round("#F2F6FC",dp(12)),null));
+        actions.addView(back,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private void addPrimary(String name,Runnable click) {

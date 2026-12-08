@@ -19,10 +19,14 @@ final class TransivaMapLayers {
     private TransivaMapLayers() {}
 
     static void install(FrameLayout host, GoogleMap map) {
+        install(host,map,false);
+    }
+
+    static void install(FrameLayout host, GoogleMap map, boolean defaultSatellite) {
         Context context = host.getContext();
         SharedPreferences preferences = context.getSharedPreferences("transiva_map_layers", Context.MODE_PRIVATE);
         boolean dark = CustomerAppSettings.isDarkMode(context);
-        boolean satellite = preferences.getBoolean("satellite", false);
+        boolean satellite = preferences.getBoolean("satellite", defaultSatellite);
         apply(context, map, dark, satellite);
 
         View existing = host.findViewWithTag(BUTTON);
@@ -33,7 +37,7 @@ final class TransivaMapLayers {
         button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         button.setImageTintList(ColorStateList.valueOf(dark ? 0xffe8f2ff : 0xff164676));
         GradientDrawable surface = new GradientDrawable();
-        surface.setColor(dark ? 0xff142337 : 0xfff5faff);
+        surface.setColor(dark ? 0xff142337 : 0xffffffff);
         surface.setCornerRadius(dp(context, 14));
         surface.setStroke(dp(context, 1), dark ? 0xff46627c : 0xffcedeed);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x406799ea), surface, null));

@@ -108,6 +108,11 @@
     void close();
 }
 
+# The release instrumentation APK constructs the real card to check its height.
+-keep class com.transiva.app.TransSimpelDriverCard {
+    <init>(android.content.Context, org.json.JSONObject, java.lang.Runnable);
+}
+
 # FoodCartStoreTest calls these members from the separate release test APK.
 -keep class com.transiva.app.FoodCartStore {
     <init>(android.content.Context, int);

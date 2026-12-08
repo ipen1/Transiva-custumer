@@ -37,6 +37,8 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test -e "
   ALTER TABLE native_api_tokens ADD COLUMN IF NOT EXISTS fcm_token TEXT;
   ALTER TABLE customer_devices ADD COLUMN IF NOT EXISTS fcm_token TEXT;
+  ALTER TABLE customer_devices ADD COLUMN IF NOT EXISTS user_id INT;
+  UPDATE customer_devices d JOIN users u ON u.active_customer_device_id=d.id SET d.user_id=u.id;
 "
 "${client[@]}" courier_test < web/migrations/upgrade_fcm_ownership.sql
 "${client[@]}" courier_test -e "
@@ -53,6 +55,7 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "${client[@]}" courier_test < web/migrations/upgrade_driver_order_timeline.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_checkout.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_recovery.sql
+"${client[@]}" courier_test < web/migrations/upgrade_driver_appreciation_20261208.sql
 "${client[@]}" courier_test < web/migrations/duitku_driver_deposits.sql
 "$TRANSIVA_TEST_PHP" routecache.php
 

@@ -84,6 +84,7 @@ def verify_grouped_food(request, db, tokens):
     assert db(f"SELECT COUNT(*) FROM driver_transaction_receipts WHERE order_id={parent_id}") == '1'
     assert db(f"SELECT COUNT(*) FROM driver_order_fee_holds WHERE order_id={parent_id} AND state='consumed'") == '1'
     print('PASS grouped TransFood: one chosen driver, two merchants, ordered GPS pickups, one cash receipt')
+    feedback_group = group_id
 
     group_id = offer('trans_simpel')
     before = db("SELECT balance FROM users WHERE id=2")
@@ -172,3 +173,29 @@ def verify_grouped_food(request, db, tokens):
     assert db(f"SELECT COUNT(*) FROM driver_transaction_receipts WHERE order_id={parent}") == '1'
     assert db(f"SELECT COUNT(*) FROM orders WHERE order_id='{assigned['stores'][1]['order_id']}' AND status='cancelled'") == '1'
     print('PASS four stores, audited skipped outlet, revised hold, verified handover and one receipt')
+
+    feedback = ok(group('get', id=feedback_group))['feedback_order_id']
+    assert feedback == feedback_group
+    assert request('customer_tip_driver.php', {'order_id': feedback, 'action': 'status'}, actor='other-customer')[0] == 404
+    customer_id = int(db(f"SELECT customer_id FROM food_group_trips WHERE id='{feedback_group}'"))
+    original_balance = int(db(f'SELECT COALESCE(balance,0) FROM users WHERE id={customer_id}'))
+    db(f'UPDATE users SET balance=1999 WHERE id={customer_id}')
+    status, feedback_state = request('customer_tip_driver.php', {'order_id': feedback, 'action': 'status'})
+    assert status == 200 and feedback_state['driver']['name'] == 'Anna Kurir' and not feedback_state['can_tip'], feedback_state
+    assert request('customer_tip_driver.php', {'order_id': feedback, 'amount': 2000})[0] == 409
+    status, review = request('customer_food_order_review.php', {'order_id': feedback, 'driver': {'rating': 5}})
+    assert status == 200 and review['driver_saved'], review
+
+    db(f'UPDATE users SET balance=5000 WHERE id={customer_id}')
+    driver_before = int(db('SELECT balance FROM users WHERE id=2'))
+    tip = {'order_id': feedback, 'amount': 2000}
+    status, eligible = request('customer_tip_driver.php', {'order_id': feedback, 'action': 'status'})
+    assert status == 200 and eligible['can_tip'] and eligible['customer_rating'] == 5, eligible
+    status, sent = request('customer_tip_driver.php', tip)
+    assert status == 200 and sent['tip_amount'] == 2000 and sent['customer_balance'] == 3000, sent
+    status, replayed = request('customer_tip_driver.php', tip)
+    assert status == 200 and replayed['replayed'] and replayed['customer_balance'] == 3000, replayed
+    assert int(db('SELECT balance FROM users WHERE id=2')) == driver_before + 2000
+    assert db(f"SELECT COUNT(*) FROM wallet_transactions WHERE type='driver_tip_sent' AND reference='TIP-orders-{feedback}'") == '1'
+    db(f'UPDATE users SET balance={original_balance} WHERE id={customer_id}')
+    print('PASS driver profile, rating, TransPay minimum, customer ownership, and one tip debit/credit')

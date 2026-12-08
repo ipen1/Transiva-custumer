@@ -33,7 +33,8 @@ def allowed(path):
 
 def package(source, output):
     required = {"native_auth.php", "maintenance/check_coordinated_release.php",
-                "migrations/upgrade_three_stops.sql", "migrations/upgrade_trans_simpel_presence.sql"}
+                "migrations/upgrade_three_stops.sql", "migrations/upgrade_trans_simpel_presence.sql",
+                "migrations/upgrade_trans_simpel_push_receipts.sql"}
     files = []
     for path in sorted(source.rglob("*")):
         rel = path.relative_to(source)

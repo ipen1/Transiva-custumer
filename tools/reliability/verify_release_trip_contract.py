@@ -10,11 +10,12 @@ for filename in (
     "migrations/upgrade_driver_order_timeline.sql", "migrations/upgrade_floating_orders.sql",
     "migrations/upgrade_ride_stop_pricing_20261129.sql", "migrations/upgrade_three_stops.sql",
     "migrations/upgrade_trans_simpel_presence.sql", "driver_trans_simpel_presence.php",
-    "maintenance/check_coordinated_release.php",
+    "maintenance/check_coordinated_release.php", "migrations/upgrade_trans_simpel_push_receipts.sql",
 ):
     if not (server / filename).is_file():
         raise SystemExit(f"Missing verified server file: {filename}")
 for filename, contract in {
+    "SimpelPushReceiptWorker.java": '"ack_received"',
     "DriverOrderTelemetryWorker.java": "driver_order_timeline_receipt.php",
     "DriverBubbleOrders.java": "reconcile(",
     "TransSimpelRoutePanel.java": "driver_propose_location.php",

@@ -98,6 +98,9 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     private boolean resumed;
     private TextView finishHint;
     private int finishSeconds = 5;
+    private CustomerTripAppreciation appreciation;
+    private JSONObject completionDriver = new JSONObject();
+    private JSONObject completionOrder;
     private final Runnable finishTick = new Runnable() {
         @Override public void run() {
             if (!resumed || isFinishing() || isDestroyed()) return;
@@ -606,6 +609,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         String status = CustomerOrderState.laterOf(lastStatus, firstNonEmpty(res.optString("status", ""), order.optString("status", "")));
         if (CustomerOrderState.isEnded(status)) {
+            completionDriver = driver;
             if (!trackingOnly && CustomerOrderState.isTrip(lastStatus) && isFinishedStatus(status)) {
                 RoyaltyRewardFeedback.completed(this, orderId, orderSource);
             }
@@ -1119,10 +1123,17 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             progress.bind(order, "", "");
             progress.bindProgress(CustomerOrderState.FINISHED);
             panel.addView(progress, tripRow(14));
-            if (!trackingOnly) addCompletionPayment(panel, order);
-            finishHint = text("Kembali ke beranda dalam 5 detik", 12, "#536B83", false);
-            finishHint.setGravity(Gravity.CENTER);
-            panel.addView(finishHint, tripRow(12));
+            if (!trackingOnly) {
+                completionOrder = order;
+                addCompletionPayment(panel, order);
+                Button feedback = smallButton("Beri rating dan tip", "#EFF6FF", "#1D4ED8", "#BFDBFE");
+                feedback.setOnClickListener(v -> showAppreciation());
+                panel.addView(feedback, tripRow(10));
+            } else {
+                finishHint = text("Kembali ke beranda dalam 5 detik", 12, "#536B83", false);
+                finishHint.setGravity(Gravity.CENTER);
+                panel.addView(finishHint, tripRow(12));
+            }
         }
 
         if (reportOfflineSubmitted) {
@@ -1136,7 +1147,17 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         panel.addView(home, tripRow(10));
         setContentView(scroll);
         CustomerAppSettings.apply(this);
-        if (finished && resumed) mainHandler.post(finishTick);
+        if (finished && resumed) {
+            if (trackingOnly) mainHandler.post(finishTick);
+            else showAppreciation();
+        }
+    }
+
+    private void showAppreciation() {
+        if (!resumed || isFinishing() || isDestroyed() || completionOrder == null
+                || (appreciation != null && appreciation.isShowing())) return;
+        appreciation = new CustomerTripAppreciation(this, orderId, orderSource, completionOrder,
+                completionDriver, lastDriverName, loadedDriverPhoto);
     }
 
     private void addCompletionPayment(LinearLayout panel, JSONObject order) {
@@ -1470,6 +1491,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         CustomerAppSettings.apply(this);
         mainHandler.removeCallbacks(trackingRunnable);
         if (finishHint != null && finishedCountdownStarted) mainHandler.post(finishTick);
+        if (completionOrder != null && appreciation == null) showAppreciation();
         if (trackingStarted && !finishedCountdownStarted) {
             fetchDriverPosition();
             mainHandler.postDelayed(trackingRunnable, TRACKING_MS);
@@ -1488,6 +1510,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     @Override protected void onDestroy() {
+        if (appreciation != null) appreciation.dismiss();
         closeEntertainment();
         routeGeneration.incrementAndGet();
         featureRuntime.destroy();

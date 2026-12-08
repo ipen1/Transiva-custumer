@@ -28,6 +28,8 @@ public final class FoodGroupActivity extends Activity {
     private int driverId;
     private String driverName;
     private boolean busy, visible;
+    private String promptedFeedback="";
+    private CustomerTripAppreciation appreciation;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -47,6 +49,7 @@ public final class FoodGroupActivity extends Activity {
                 key = state.getString("key", key);
                 driverId = state.getInt("driver", driverId);
                 driverName = state.getString("name", driverName);
+                promptedFeedback = state.getString("prompted_feedback","");
             }
         } catch (JSONException invalid) {
             error = "Rincian checkout belum tersedia.";
@@ -92,7 +95,20 @@ public final class FoodGroupActivity extends Activity {
         state.putString("key", key);
         state.putInt("driver", driverId);
         state.putString("name", driverName);
+        state.putString("prompted_feedback",promptedFeedback);
         super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onDestroy() {
+        if(appreciation!=null)appreciation.dismiss();
+        super.onDestroy();
+    }
+
+    private void showAppreciation(String orderId) {
+        if(!visible||isFinishing()||isDestroyed()||(appreciation!=null&&appreciation.isShowing()))return;
+        promptedFeedback=orderId;
+        appreciation=new CustomerTripAppreciation(this,orderId,"orders",new JSONObject(),new JSONObject(),
+                trip.optString("driver_name"),"");
     }
 
     private JSONObject payload(String action) {
@@ -312,6 +328,14 @@ public final class FoodGroupActivity extends Activity {
                 if (issue != null && "open".equals(issue.optString("status"))) line("Laporan #" + issue.optInt("id") + " menunggu Admin", 14);
                 if (issue != null && "resolved".equals(issue.optString("status"))) line(issue.optString("resolution"), 14);
                 details(trip, false);
+                String feedbackId=trip.optString("feedback_order_id");
+                if("finished".equals(state)&&!feedbackId.isEmpty()){
+                    button("Beri rating dan tip",() -> showAppreciation(feedbackId));
+                    if(!feedbackId.equals(promptedFeedback))main.post(() -> {
+                        if(trip!=null && feedbackId.equals(trip.optString("feedback_order_id"))
+                                && !feedbackId.equals(promptedFeedback))showAppreciation(feedbackId);
+                    });
+                }
                 if (isAssigned(state) && !"finished".equals(state)) button("Laporkan kendala", this::report);
                 if (trip.optBoolean("can_cancel")) button("Batalkan pesanan", () ->
                         new TransivaAlertDialogBuilder(this).setMessage("Batalkan seluruh pesanan gabungan?")

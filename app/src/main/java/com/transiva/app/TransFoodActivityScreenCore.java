@@ -151,7 +151,8 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     };
     private boolean editingCheckoutAddress;
     private int royaltyVoucherDiscount;
-    private String royaltyVoucherNote="",royaltyPreviewKey="";
+    private String royaltyVoucherNote="";
+    private final FoodCheckoutVoucher checkoutVoucher = new FoodCheckoutVoucher();
     private int checkoutQuoteGeneration;
     private String checkoutEta="";
     private boolean checkoutQuoteReady, checkoutQuoteLoading;
@@ -796,38 +797,14 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private int foodHomeInset() {
-        return dp(12) + Math.max(0, checkoutWidth - dp(680)) / 2;
-    }
-
-    private int merchantColumns() {
-        float width = checkoutWidth > 0 ? (checkoutWidth - 2 * foodHomeInset())
-                / getResources().getDisplayMetrics().density : getResources().getConfiguration().screenWidthDp - 24;
-        float fontScale = getResources().getConfiguration().fontScale;
-        if (width < 270 || fontScale >= 1.6f) return 1;
-        return width >= 550 && fontScale <= 1.2f ? 3 : 2;
+        return FoodRestaurantGrid.inset(checkoutWidth, dp(12), dp(680));
     }
 
     protected void addRestaurantGrid(LinearLayout parent, List<JSONObject> data) {
-        int columns = merchantColumns();
-        for (int i = 0; i < data.size(); i += columns) {
-            List<JSONObject> stores = new ArrayList<>(data.subList(i, Math.min(i + columns, data.size())));
-            String key = "merchant-row:" + stores.get(0).optInt("id");
-            FoodDeferredCard row = new FoodDeferredCard(this, key, columns + ":" + stores, () -> {
-                LinearLayout group = new LinearLayout(this);
-                group.setBaselineAligned(false);
-                LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(-1, -2);
-                groupParams.bottomMargin = dp(10);
-                group.setLayoutParams(groupParams);
-                for (int col = 0; col < columns; col++) {
-                    View cell = col < stores.size() ? createRestaurantCard(stores.get(col)) : new View(this);
-                    LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -1, 1);
-                    if (col > 0) slot.setMarginStart(dp(10));
-                    group.addView(cell, slot);
-                }
-                return group;
-            });
-            addWithMarginTo(parent, row, 0, 0, 0, dp(10));
-        }
+        float width = checkoutWidth > 0 ? (checkoutWidth - 2 * foodHomeInset())
+                / getResources().getDisplayMetrics().density : getResources().getConfiguration().screenWidthDp - 24;
+        int columns = FoodRestaurantGrid.columns(width, getResources().getConfiguration().fontScale);
+        FoodRestaurantGrid.add(this, parent, data, columns, dp(10), this::createRestaurantCard);
     }
 
     private String searchCardSignature(MenuSearchItem item){return (checkoutWidth < dp(330))+":"+item.menuName+":"+item.category+":"+item.price+":"+item.originalPrice+":"+item.image+":"+item.restaurant.toString()+":"+item.discountPercent+":"+item.discountActive+":"+item.toppingRequired+":"+item.stock+":"+item.trackStock+":"+item.active;}
@@ -1984,7 +1961,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             if (splitBillManager != null && splitBillManager.groupSize() > 1) splitBillManager.clear();
             paymentMethod = initialMethod;
         }
-        royaltyPreviewKey = "";
+        checkoutVoucher.invalidate();
         leaveVirtualFood();
         ++menuLoadGeneration;featureRuntime.cancel("food-menus");featureRuntime.cancel("food-social");menusRequestLoading=false;
         currentScreen = 2;
@@ -2110,16 +2087,15 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void refreshCheckoutVoucher(double grossTotal) {
-        String expected = checkoutQuoteGeneration + ":" + voucherCode + ":" + Math.round(grossTotal) + ":" + standardFee;
-        if (expected.equals(royaltyPreviewKey)) return;
-        royaltyPreviewKey = expected;
+        if (!checkoutVoucher.begin(checkoutQuoteGeneration, voucherCode, grossTotal, standardFee)) return;
+        String expected = checkoutVoucher.current();
         royaltyVoucherDiscount = 0;
         royaltyVoucherNote = "";
         if (voucherCode.isEmpty() || !checkoutQuoteReady) return;
         royaltyVoucherNote = "Memeriksa potongan voucher…";
         RoyaltyVoucherPicker.preview(this, voucherCode, (int) Math.round(grossTotal),
                 (int) Math.round(standardFee), (discount, note) -> {
-                    if (!expected.equals(royaltyPreviewKey) || currentScreen != 2 || isFinishing() || isDestroyed()) return;
+                    if (!checkoutVoucher.matches(expected) || currentScreen != 2 || isFinishing() || isDestroyed()) return;
                     royaltyVoucherDiscount = discount;
                     royaltyVoucherNote = note;
                     renderCheckout();
@@ -2135,7 +2111,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
                 (int) Math.round(standardFee), voucherCode, (selected, discount) -> {
                     if (currentScreen != 2 || foodOrderSubmitting || isFinishing() || isDestroyed()) return;
                     voucherCode = selected;
-                    royaltyPreviewKey = "";
+                    checkoutVoucher.invalidate();
                     renderCheckout();
                 });
     }

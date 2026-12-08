@@ -36,18 +36,22 @@ public class TransSimpelDriverCardTest {
 
                 for (String state : new String[]{"idle", "unavailable"}) {
                     list.removeAllViews();
-                    TransSimpelDriverCard card = new TransSimpelDriverCard(context, driver(state), () -> {});
+                    View card = new TransSimpelDriverCard(context, driver(state), () -> {});
                     list.addView(card, new LinearLayout.LayoutParams(-1, -2));
                     viewport.measure(exact(context, width), exact(context, 640));
                     assertTrue("A single " + state + " card must fit below 160 dp at width " + width,
-                            card.getMeasuredHeight() > 0 && card.getMeasuredHeight() <= CustomerUiPrimitives.dp(context, 160));
+                            card.getMeasuredHeight() > 0 && card.getMeasuredHeight() <= pixels(context, 160));
                 }
             }
         });
     }
 
     private static int exact(Context context, int dp) {
-        return View.MeasureSpec.makeMeasureSpec(CustomerUiPrimitives.dp(context, dp), View.MeasureSpec.EXACTLY);
+        return View.MeasureSpec.makeMeasureSpec(pixels(context, dp), View.MeasureSpec.EXACTLY);
+    }
+
+    private static int pixels(Context context, int dp) {
+        return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
 
     private static JSONObject driver(String state) {

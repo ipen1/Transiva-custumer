@@ -116,11 +116,11 @@ final class OrderChatStyle {
         view.setContentDescription(time + (!mine ? "" : read ? " Dibaca" : delivered ? " Diterima" : " Terkirim"));
     }
 
-    void decorate(LinearLayout wrapper, JSONObject item, boolean mine) {
+    void decorate(LinearLayout wrapper, JSONObject item, boolean mine, boolean simpel) {
         LinearLayout bubble = new LinearLayout(activity);
         bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(dp(10), dp(6), dp(10), dp(5));
-        theme(bubble, view -> view.setBackground(bubbleFill(mine)));
+        theme(bubble, view -> view.setBackground(simpel?SimpelChatBubble.background(activity,mine,dark()):bubbleFill(mine)));
         while (wrapper.getChildCount() > 0) {
             View child = wrapper.getChildAt(0);
             android.view.ViewGroup.LayoutParams previous = child.getLayoutParams();

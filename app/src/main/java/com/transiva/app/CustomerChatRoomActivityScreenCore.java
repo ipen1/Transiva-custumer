@@ -26,7 +26,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.SparseArray;
-import android.view.animation.DecelerateInterpolator;
 import android.os.Environment;
 import android.text.InputType;
 import android.view.Gravity;
@@ -1365,7 +1364,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
         if(mine)receiptViews.put(message.optInt("id",0),timestamp);
-        chatStyle.decorate(wrapper,message,mine);
+        chatStyle.decorate(wrapper,message,mine,simpelPanel!=null);
 
         messageViews.put(message.optInt("id"),wrapper);
         if (animate) animateMessage(wrapper, mine);
@@ -1382,37 +1381,9 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         chatStyle.receipt(receipt,message,true);
     }
 
-    protected void animateMessage(View view, boolean mine) {
-        if (android.os.Build.VERSION.SDK_INT>=26 && !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
-        if (mine && view instanceof LinearLayout) {
-            View content=((LinearLayout)view).getChildAt(0);
-            if (content!=null) {
-                content.setAlpha(0f);
-                content.setTranslationY(dp(18));
-                content.post(()->{
-                    float diameter=dp(20);
-                    content.setPivotX(content.getWidth()-dp(12));
-                    content.setPivotY(content.getHeight());
-                    content.setScaleX(Math.min(.7f,diameter/Math.max(1,content.getWidth())));
-                    content.setScaleY(Math.min(.78f,diameter/Math.max(1,content.getHeight())));
-                    content.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                            .setDuration(270).setInterpolator(new DecelerateInterpolator()).start();
-                });
-                return;
-            }
-        }
-        view.setAlpha(0f);
-        view.setTranslationX(dp(mine ? 18 : -18));
-        view.setScaleX(0.97f);
-        view.setScaleY(0.97f);
-        view.animate()
-                .alpha(1f)
-                .translationX(0f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(260)
-                .setInterpolator(new DecelerateInterpolator())
-                .start();
+    protected void animateMessage(View wrapper, boolean mine) {
+        View message=wrapper instanceof LinearLayout?((LinearLayout)wrapper).getChildAt(0):wrapper;
+        if (message!=null) SimpelChatBubble.reveal(message);
     }
 
     protected void loadRemoteImage(ImageView target, String imageUrl) {

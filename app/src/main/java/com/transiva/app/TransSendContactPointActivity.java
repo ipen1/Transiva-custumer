@@ -125,15 +125,16 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         LinearLayout header=new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(8),dp(2),dp(12),dp(2));
-        header.setBackground(gradient(0xFF092D78,0xFF075FCF,0));
-        Button back=button("‹",0xFFFFFFFF);
+        header.setBackgroundColor(Color.WHITE);
+        header.setElevation(dp(2));
+        Button back=button("‹",0xFF10284C);
         back.setTextSize(30);
         back.setBackgroundColor(Color.TRANSPARENT);
         back.setContentDescription("Kembali");
         back.setOnClickListener(v->finish());
         header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        String title="delivery".equals(kind)?"Tentukan alamat pengantaran":"stop".equals(kind)?"Atur titik singgah":"Atur titik jemput";
-        header.addView(text(title,19,Color.WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
+        String title="Atur "+label(kind).toLowerCase(java.util.Locale.ROOT);
+        header.addView(text(title,18,0xFF10284C,true),new LinearLayout.LayoutParams(0,-2,1));
         page.addView(header);
         if (getIntent().getBooleanExtra("allow_search",false)) {
             Button search=button("Cari alamat atau tempel link Google Maps",0xFF124480);
@@ -163,26 +164,32 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         pinLabel.setElevation(dp(2));
         pinLabel.setTranslationY(-dp(63));
         viewport.addView(pinLabel,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
-        locate=button("⊙  Ambil lokasi",0xFF124480);
-        locate.setBackground(gradient(Color.WHITE,0xFFF1F7FE,21));
+        locate=button("⊙",0xFF124480);
+        locate.setTextSize(23);
+        locate.setPadding(0,0,0,0);
+        locate.setContentDescription("Ambil lokasi saat ini");
+        locate.setBackground(gradient(Color.WHITE,0xFFF1F7FE,14));
         locate.setElevation(dp(3));
         locate.setEnabled(false);
         locate.setOnClickListener(v->requestLocation());
-        FrameLayout.LayoutParams locationParams=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
+        FrameLayout.LayoutParams locationParams=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.BOTTOM|Gravity.END);
         locationParams.setMargins(dp(10),0,dp(12),dp(15));
         viewport.addView(locate,locationParams);
         page.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
 
         LinearLayout sheet=new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setPadding(dp(14),dp(10),dp(14),dp(10));
+        sheet.setPadding(dp(14),dp(9),dp(14),dp(8));
         sheet.setBackground(gradient(Color.WHITE,0xFFF8FBFF,16));
         TextView pointLabel=text(label(kind),12,pinColor(kind),true);
         sheet.addView(pointLabel);
         address=text("Menyiapkan peta…",16,0xFF10284C,true);
         address.setMaxLines(2);
+        address.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        address.setOnClickListener(v->new TransivaAlertDialogBuilder(this)
+                .setTitle(label(kind)).setMessage(address.getText()).setPositiveButton("Tutup",null).show());
         sheet.addView(address);
-        TextView hint=text("Geser peta untuk menyesuaikan titik.",13,0xFF405975,false);
+        TextView hint=text("Geser peta untuk menyesuaikan titik",12,0xFF405975,false);
         hint.setPadding(0,dp(2),0,dp(8));
         sheet.addView(hint);
         routeUpdate=button("Rute diperbarui · Tinjau",0xFF124480);
@@ -190,7 +197,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         routeUpdate.setOnClickListener(v->reviewRoute());
         routeUpdate.setVisibility(latestRoute==null?View.GONE:View.VISIBLE);
         sheet.addView(routeUpdate);
-        usePoint=button("✓  Pakai Titik Ini",Color.WHITE);
+        usePoint=button("Pakai "+label(kind).toLowerCase(java.util.Locale.ROOT),Color.WHITE);
         usePoint.setBackground(gradient(0xFF0735B7,0xFF0879EB,13));
         usePoint.setEnabled(false);
         usePoint.setAlpha(.55f);
@@ -212,15 +219,30 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         for (String type:new String[]{"pickup","delivery","stop"}) {
             if (type.equals(kind)) continue;
             JSONObject point=baseRoute==null?parse(getIntent().getStringExtra("saved_"+type)):baseRoute.optJSONObject(type);
-            if (point==null) continue;
-            double lat=point.optDouble("lat"),lng=point.optDouble("lng");
-            if (!valid(lat,lng)) continue;
-            Bitmap image=Bitmap.createScaledBitmap(pin(type),dp(28),dp(32),true);
-            com.google.android.gms.maps.model.Marker marker=googleMap.addMarker(new MarkerOptions()
-                    .position(new LatLng(lat,lng)).anchor(.5f,1f).title(label(type))
-                    .snippet(point.optString("address")).icon(BitmapDescriptorFactory.fromBitmap(image)));
-            if (marker!=null) sharedMarkers.add(marker);
+            addSavedMarker(type,label(type),point);
         }
+        try {
+            org.json.JSONArray stops=baseRoute==null
+                    ? new org.json.JSONArray(getIntent().getStringExtra("saved_stops")==null
+                        ? "[]" : getIntent().getStringExtra("saved_stops"))
+                    : baseRoute.optJSONArray("stops");
+            int editing=getIntent().getIntExtra("editing_stop","stop".equals(kind)?0:-1);
+            for (int i=0;stops!=null && i<stops.length();i++) {
+                if (i==editing || (i==0 && baseRoute!=null && !"stop".equals(kind))) continue;
+                addSavedMarker("stop","Singgah "+(i+1),stops.optJSONObject(i));
+            }
+        } catch (org.json.JSONException ignored) { }
+    }
+
+    private void addSavedMarker(String type,String title,JSONObject point) {
+        if (point==null) return;
+        double lat=point.optDouble("lat"),lng=point.optDouble("lng");
+        if (!valid(lat,lng)) return;
+        Bitmap image=Bitmap.createScaledBitmap(pin(type),dp(28),dp(32),true);
+        com.google.android.gms.maps.model.Marker marker=googleMap.addMarker(new MarkerOptions()
+                .position(new LatLng(lat,lng)).anchor(.5f,1f).title(title)
+                .snippet(point.optString("address")).icon(BitmapDescriptorFactory.fromBitmap(image)));
+        if (marker!=null) sharedMarkers.add(marker);
     }
 
     private void loadRoute() {

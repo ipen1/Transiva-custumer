@@ -241,6 +241,10 @@ for number,kind,service in [(1,'ride','Transbike'),(2,'shop','TransShop')]:
     code,g=invite(draft)
     assert code==200,(code,g)
     gid=g['contact']['id']
+    if kind == 'ride':
+        pending = action('get', gid, actor='driver')[1]['contact']['tiva_brief']['messages']
+        assert ['tiva', 'Mau singgah dulu atau langsung ke tujuan?'] in pending
+        assert pending.index(['customer', 'Langsung ke tujuan']) < pending.index(['customer', b['address']])
     assert action('active_list',actor='driver')[0]==403
     code,active=action('active_list')
     assert code==200 and active['contacts'][0]['id']==gid and active['contacts'][0]['state']=='pending',(code,active)
@@ -349,6 +353,15 @@ assert action('ack_received', three_stop_contact, actor='driver')[0] == 200
 assert action('ack_received', three_stop_contact, actor='driver')[0] == 200
 assert db(f"SELECT COUNT(*) FROM trans_simpel_push_receipts WHERE contact_id='{three_stop_contact}'") == '1'
 assert action('get', three_stop_contact)[1]['contact']['state'] == 'pending'
+messages = action('get', three_stop_contact, actor='driver')[1]['contact']['tiva_brief']['messages']
+previous = messages.index(['tiva', 'Mau singgah dulu atau langsung ke tujuan?'])
+for index, point in enumerate(stops, 1):
+    position = messages.index(['customer', f"Singgah {index} · {point['address']}"])
+    assert previous < position
+    previous = position
+assert messages[previous + 1:previous + 3] == [['customer', 'Lanjut ke tujuan'], ['customer', b['address']]]
+assert messages.count(['tiva', 'Mau tambah singgah atau lanjut ke tujuan?']) == 2
+
 code, accepted = action('accept', three_stop_contact, actor='driver')
 assert code == 200, (code, accepted)
 code, booked = route(three_stop_contact, 'get', actor='driver')

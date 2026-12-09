@@ -48,8 +48,10 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService geocoder=Executors.newSingleThreadExecutor();
     private MapView mapView;
+    private TransSendInlinePointSearch inlineSearch;
     private GoogleMap googleMap;
-    private LatLng selected;
+    private LatLng selected, pendingSearchPoint, searchResultPoint;
+    private String searchResultAddress="";
     private TextView address, addressArea, pinLabel;
     private Button usePoint, routeUpdate;
     private android.widget.ImageButton locate;
@@ -101,7 +103,10 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
             updateSavedMarkers();
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(seed,ZOOM));
             map.setOnCameraMoveStartedListener(reason->{
-                if (reason==GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) cancelLocation();
+                if (reason==GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
+                    cancelLocation();
+                    searchResultPoint=null;
+                }
                 cameraMoving=true;
                 invalidateAddress();
                 if (!confirming) {
@@ -121,6 +126,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
                 locate.setEnabled(true);
                 showAddress("Geser peta atau ambil lokasi","");
             }
+            applySearchPreview();
         });
     }
 
@@ -145,10 +151,15 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         String title="Atur "+label(kind).toLowerCase(java.util.Locale.ROOT);
         header.addView(text(title,18,ink,true),new LinearLayout.LayoutParams(0,-2,1));
         page.addView(header);
-        if (getIntent().getBooleanExtra("allow_search",false)) {
-            Button search=button("Cari alamat atau tempel link Google Maps",0xFF124480);
-            search.setOnClickListener(v->searchPoint());
-            page.addView(search,new LinearLayout.LayoutParams(-1,dp(46)));
+        boolean simpel = getIntent().getBooleanExtra("tiva_picker",false);
+        if (simpel || getIntent().getBooleanExtra("allow_search",false)) {
+            String hint="Cari "+("pickup".equals(kind)?"jemput":"stop".equals(kind)?"singgah":"tujuan")+" / link Maps";
+            inlineSearch=new TransSendInlinePointSearch(this,routeNetwork,this::searchCenter,hint,null,this::previewSearchPoint);
+            LinearLayout.LayoutParams searchSize=new LinearLayout.LayoutParams(-1,-2);
+            searchSize.setMargins(dp(12),0,dp(12),dp(4));
+            page.addView(inlineSearch.view(),searchSize);
+            page.setFocusableInTouchMode(true);
+            page.requestFocus();
         }
 
         FrameLayout viewport=new FrameLayout(this);
@@ -245,7 +256,8 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         routeUpdate.setVisibility(latestRoute==null?View.GONE:View.VISIBLE);
         sheet.addView(routeUpdate);
         usePoint=button("Pakai "+label(kind).toLowerCase(java.util.Locale.ROOT),Color.WHITE);
-        usePoint.setBackground(gradient(0xFF0735B7,0xFF0879EB,13));
+        if (simpel) TivaPointStyle.forKind(kind).apply(this,usePoint);
+        else usePoint.setBackground(gradient(0xFF0735B7,0xFF0879EB,13));
         usePoint.setEnabled(false);
         usePoint.setAlpha(.55f);
         usePoint.setOnClickListener(v->confirm());
@@ -331,52 +343,30 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         main.postDelayed(routePoll,4500L);
     }
 
-    private void searchPoint() {
-        if (googleMap==null || confirming) return;
-        android.widget.EditText field=new android.widget.EditText(this);
-        field.setSingleLine(true);
-        field.setHint("Alamat, koordinat, atau link Maps");
-        new TransivaAlertDialogBuilder(this).setTitle("Cari titik").setView(field)
-                .setNegativeButton("Batal",null).setPositiveButton("Cari",(dialog,which)->{
-                    String query=field.getText().toString().trim();
-                    if (query.isEmpty()) return;
-                    LatLng center=googleMap.getCameraPosition().target;
-                    long selection=selectionVersion;
-                    showAddress("Mencari titik…","");
-                    geocoder.execute(()->{
-                        double[] coordinates=null;
-                        try {
-                            String link=TransportMapsInput.findLink(query);
-                            if (!link.isEmpty()) {
-                                if (link.contains("maps.app.goo.gl/") || link.contains("goo.gl/maps")) {
-                                    JSONObject result=TransivaHttpRepository.postJson(this,ApiConfig.server("resolve_google_maps.php"),
-                                            new JSONObject().put("url",link),10000);
-                                    link=result.optString("url",link);
-                                }
-                                coordinates=TransportMapsInput.coordinates(link);
-                            } else {
-                                coordinates=TransportMapsInput.coordinates(query);
-                                if(coordinates==null) {
-                                    Geocoder search=new Geocoder(this,new Locale("id","ID"));
-                                    List<Address> results=search.getFromLocationName(query,1,Math.max(-90,center.latitude-.7),
-                                            Math.max(-180,center.longitude-.7),Math.min(90,center.latitude+.7),Math.min(180,center.longitude+.7));
-                                    if(results==null || results.isEmpty()) results=search.getFromLocationName(query,1);
-                                    if(results!=null && !results.isEmpty()) coordinates=new double[]{results.get(0).getLatitude(),results.get(0).getLongitude()};
-                                }
-                            }
-                        } catch (Exception ignored) { }
-                        double[] point=coordinates;
-                        main.post(()->{
-                            if (isFinishing() || isDestroyed() || confirming || selection!=selectionVersion || googleMap==null) return;
-                            if (point==null || !valid(point[0],point[1])) {
-                                updateSelection(googleMap.getCameraPosition().target);
-                                Toast.makeText(this,"Titik belum ditemukan. Coba alamat atau link lain.",Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(point[0],point[1]),ZOOM));
-                        });
-                    });
-                }).show();
+    private LatLng searchCenter() {
+        if (googleMap!=null) return googleMap.getCameraPosition().target;
+        double lat=getIntent().getDoubleExtra("lat",Double.NaN);
+        double lng=getIntent().getDoubleExtra("lng",Double.NaN);
+        return valid(lat,lng)?new LatLng(lat,lng):DEFAULT_CENTER;
+    }
+
+    private void previewSearchPoint(double lat,double lng,String matchedAddress) {
+        if (confirming || isFinishing() || isDestroyed() || !valid(lat,lng)) return;
+        inlineSearch.reset();
+        cancelLocation();
+        pendingSearchPoint=new LatLng(lat,lng);
+        searchResultPoint=pendingSearchPoint;
+        searchResultAddress=matchedAddress==null?"":matchedAddress.trim();
+        applySearchPreview();
+    }
+
+    private void applySearchPreview() {
+        if (googleMap==null || pendingSearchPoint==null) return;
+        LatLng point=pendingSearchPoint;
+        pendingSearchPoint=null;
+        googleMap.stopAnimation();
+        googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(point,ZOOM));
+        if (!cameraMoving) updateSelection(point);
     }
 
     private boolean pointChanged() {
@@ -428,10 +418,15 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         if (confirming || !valid(point.latitude,point.longitude)) return;
         invalidateAddress();
         selected=point;
-        resolved="";
-        showAddress(coordinates(point),label(kind));
+        boolean matched=searchResultPoint!=null
+                && Math.abs(searchResultPoint.latitude-point.latitude)<0.000001
+                && Math.abs(searchResultPoint.longitude-point.longitude)<0.000001;
+        resolved=matched?searchResultAddress:"";
+        if (resolved.isEmpty()) showAddress(coordinates(point),label(kind));
+        else renderResolvedAddress(resolved);
         updateConfirmButton();
         locate.setEnabled(locationRequest==null);
+        if (!resolved.isEmpty()) return;
         int version=selectionVersion;
         addressDebounce=()->addressRead=geocoder.submit(()->{
             String found="";
@@ -555,6 +550,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
             requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION);
             return;
         }
+        searchResultPoint=null;
         CancellationTokenSource request=new CancellationTokenSource();
         locationRequest=request;
         locate.setEnabled(false);
@@ -604,7 +600,8 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         return "delivery".equals(type)?"Titik antar":"stop".equals(type)?"Titik singgah":"Titik jemput";
     }
 
-    private static int pinColor(String type) {
+    private int pinColor(String type) {
+        if (getIntent().getBooleanExtra("tiva_picker",false)) return TivaPointStyle.forKind(type).accent;
         return "delivery".equals(type)?0xFFDB464C:"stop".equals(type)?0xFF145CCD:0xFF08785B;
     }
 
@@ -682,6 +679,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
     @Override protected void onStop() { mapView.onStop(); super.onStop(); }
     @Override public void onLowMemory() { super.onLowMemory(); mapView.onLowMemory(); }
     @Override protected void onDestroy() {
+        if (inlineSearch!=null) inlineSearch.close();
         invalidateAddress();
         main.removeCallbacksAndMessages(null);
         geocoder.shutdownNow();

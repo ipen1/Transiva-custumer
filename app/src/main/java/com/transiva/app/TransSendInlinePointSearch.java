@@ -2,6 +2,11 @@ package com.transiva.app;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.location.Address;
 import android.location.Geocoder;
 import android.os.Handler;
@@ -33,11 +38,12 @@ import java.util.Locale;
 /** Inline address search. The chosen result moves the existing map before confirmation. */
 final class TransSendInlinePointSearch {
     interface Selection { void picked(double lat,double lng,String address); }
+    interface MapCenter { LatLng get(); }
 
     private final Activity host;
     private final CustomerLifecycleNetworkScope network;
     private final Selection selection;
-    private final LatLng center;
+    private final MapCenter mapCenter;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinearLayout panel, results;
     private final ScrollView scroll;
@@ -50,7 +56,13 @@ final class TransSendInlinePointSearch {
 
     TransSendInlinePointSearch(Activity host,CustomerLifecycleNetworkScope network,LatLng center,
                               String hint,Runnable closePanel,Selection selection) {
-        this.host=host;this.network=network;this.center=center;this.selection=selection;
+        this(host, network, () -> center, hint, closePanel, selection);
+    }
+
+    TransSendInlinePointSearch(Activity host, CustomerLifecycleNetworkScope network,
+                              MapCenter mapCenter,
+                              String hint, Runnable closePanel, Selection selection) {
+        this.host=host;this.network=network;this.mapCenter=mapCenter;this.selection=selection;
         panel=new LinearLayout(host);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(0,dp(4),0,dp(4));
@@ -62,21 +74,45 @@ final class TransSendInlinePointSearch {
         input.setHint(hint);
         input.setContentDescription(hint);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        input.setPadding(dp(10),0,dp(6),0);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        input.setPaddingRelative(dp(10),0,dp(6),0);
         boolean dark=CustomerAppSettings.isDarkMode(host);
-        android.graphics.drawable.GradientDrawable searchSurface=new android.graphics.drawable.GradientDrawable();
-        searchSurface.setColor(dark?0xff18283d:0xffffffff);
+        int ink=dark?0xffeff7ff:0xff0b3a78;
+        GradientDrawable searchSurface=new GradientDrawable();
+        searchSurface.setColor(dark?0xff18283d:0xfff7fbff);
         searchSurface.setCornerRadius(dp(12));
-        searchSurface.setStroke(dp(1),dark?0xff45617d:0xffa9ccff);
-        input.setBackground(searchSurface);
-        input.setTextColor(dark?0xffeff7ff:0xff0b3a78);
+        searchSurface.setStroke(dp(1),dark?0xff45617d:0xffccdff5);
+        boolean persistent=closePanel==null;
+        if (persistent) {
+            row.setBackground(searchSurface);
+            input.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            input.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_smart_search,0,0,0);
+            input.setCompoundDrawableTintList(ColorStateList.valueOf(dark?0xff9bc9ff:0xff1e62b7));
+            input.setCompoundDrawablePadding(dp(7));
+            row.setPaddingRelative(0,0,dp(4),0);
+        } else input.setBackground(searchSurface);
+        input.setTextColor(ink);
         input.setHintTextColor(dark?0xffaabbd0:0xff66758a);
-        row.addView(input,new LinearLayout.LayoutParams(0,dp(48),1));
-        Button hide=new Button(host);
-        hide.setAllCaps(false);
-        hide.setText("Peta");
-        hide.setOnClickListener(v->closePanel.run());
-        row.addView(hide,new LinearLayout.LayoutParams(-2,dp(48)));
+        row.addView(input,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button action=new Button(host);
+        action.setAllCaps(false);
+        action.setText(persistent?"Tempel":"Peta");
+        if (persistent) {
+            action.setContentDescription("Tempel alamat atau link Maps");
+            action.setTextColor(dark?0xffb9dcff:0xff0954ad);
+            action.setTextSize(12);
+            action.setMinWidth(0);
+            action.setMinimumWidth(0);
+            action.setMinimumHeight(0);
+            action.setMinHeight(0);
+            action.setPaddingRelative(dp(8),0,dp(8),0);
+            GradientDrawable fill=new GradientDrawable();
+            fill.setCornerRadius(dp(9));
+            fill.setColor(dark?0xff244260:0xffe7f1ff);
+            action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x300876e3),fill,null));
+        }
+        action.setOnClickListener(v->{if(persistent)paste();else closePanel.run();});
+        row.addView(action,new LinearLayout.LayoutParams(-2,dp(persistent?38:44)));
         panel.addView(row);
         scroll=new ScrollView(host);
         results=new LinearLayout(host);
@@ -117,6 +153,26 @@ final class TransSendInlinePointSearch {
         if(input.hasFocus())hideKeyboard();
     }
 
+    void reset() {
+        input.setText("");
+        hideKeyboard();
+    }
+
+    private void paste() {
+        ClipboardManager clipboard=(ClipboardManager)host.getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData clip=clipboard==null?null:clipboard.getPrimaryClip();
+        CharSequence value=clip==null||clip.getItemCount()==0?null:clip.getItemAt(0).coerceToText(host);
+        if (value==null || value.toString().trim().isEmpty()) {
+            android.widget.Toast.makeText(host,"Belum ada alamat atau link yang disalin.",android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String query=value.toString().trim();
+        input.setText(query);
+        input.setSelection(input.length());
+        schedule(query,0);
+        hideKeyboard();
+    }
+
     private void hideKeyboard() {
         InputMethodManager keyboard=(InputMethodManager)host.getSystemService(Context.INPUT_METHOD_SERVICE);
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(input.getWindowToken(),0);
@@ -138,6 +194,7 @@ final class TransSendInlinePointSearch {
 
     private void search(String query,int ticket) {
         if(!current(ticket)) return;
+        LatLng center=mapCenter.get();
         showStatus("Mencari lokasi…");
         String link=TransportMapsInput.findLink(query);
         double[] coordinate=TransportMapsInput.coordinates(link.isEmpty()?query:link);
@@ -146,17 +203,17 @@ final class TransSendInlinePointSearch {
             return;
         }
         if(!link.isEmpty()||placesSearch==null){
-            searchFallback(query,link,ticket);
+            searchFallback(query,link,center,ticket);
             return;
         }
         placesSearch.search(query,center.latitude,center.longitude,token,new TransportPlaceSearch.Callback(){
             public void onResults(List<TransportSearchRanking.Result> matches,boolean wider,boolean complete){
                 if(!current(ticket))return;
-                if(matches.isEmpty()){if(complete)searchFallback(query,"",ticket);return;}
+                if(matches.isEmpty()){if(complete)searchFallback(query,"",center,ticket);return;}
                 results.removeAllViews();
                 for(TransportSearchRanking.Result match:matches) addResult(match.name,match.address,()->pickResult(match,ticket));
             }
-            public void onFailure(){ if(current(ticket))searchFallback(query,"",ticket); }
+            public void onFailure(){ if(current(ticket))searchFallback(query,"",center,ticket); }
         });
     }
 
@@ -179,7 +236,7 @@ final class TransSendInlinePointSearch {
         }).addOnFailureListener(error->{if(current(pick))showStatus("Lokasi belum ditemukan. Geser peta atau cari lagi.");});
     }
 
-    private void searchFallback(String query,String link,int ticket) {
+    private void searchFallback(String query,String link,LatLng center,int ticket) {
         network.execute(()->{
             double[] coordinates=null;
             String label="";

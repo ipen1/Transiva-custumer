@@ -136,6 +136,18 @@ final class TivaSimpelReviewCard {
         card.addView(action);
     }
 
+    void pointAction(String name,TivaPointStyle style,Runnable click) {
+        android.widget.Button button=new android.widget.Button(activity);
+        button.setAllCaps(false);
+        button.setText(name);
+        button.setTypeface(null,android.graphics.Typeface.BOLD);
+        style.apply(activity,button);
+        button.setOnClickListener(v->click.run());
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=dp(5);
+        card.addView(button,params);
+    }
+
     static String shortAddress(String raw) {
         if (raw==null) return "";
         String address=raw.trim().replaceAll("\\s+"," ");
@@ -176,7 +188,7 @@ final class TivaSimpelReviewCard {
             paint.setColor(dark?0xFF48698E:0xFFAFCDF6);
             paint.setStrokeWidth(unit*2);
             canvas.drawLine(x,first?y:0,x,last?y:getHeight(),paint);
-            paint.setColor(number==0?0xFF087C5C:number<0?0xFFC94B4B:0xFF105BCC);
+            paint.setColor((number==0?TivaPointStyle.PICKUP:number<0?TivaPointStyle.DELIVERY:TivaPointStyle.STOP).accent);
             canvas.drawCircle(x,y,unit*12,paint);
             paint.setColor(0xFFFFFFFF);
             if (number>0) {

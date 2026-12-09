@@ -324,7 +324,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             }
             bubble("shop".equals(kind)?"Belanjanya di mana?":("send".equals(kind)?"Barangnya diambil dari mana?":"Siap! Kamu mau dijemput di mana?"),false);
             if (pickup==null) {
-                addAction("shop".equals(kind)?"Ambil lokasi toko":"Ambil lokasi jemput",()->pick(PICKUP));
+                addPointAction("shop".equals(kind)?"Ambil lokasi toko":"Ambil lokasi jemput",TivaPointStyle.PICKUP,()->pick(PICKUP));
                 addAction("Kembali ke layanan",this::reset);
                 return;
             }
@@ -341,7 +341,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             } else bubble("Sudah aku catat. Mau diantar ke mana?",false);
         }
         if (delivery==null) {
-            addPrimary("Tentukan alamat pengantaran",()->pick(DELIVERY));
+            addPointAction("Tentukan alamat pengantaran",TivaPointStyle.DELIVERY,()->pick(DELIVERY));
             if ("food".equals(kind)) addAction("Ubah keranjang",this::editCart);
             addAction("Kembali ke layanan",this::reset);
         } else {
@@ -724,12 +724,12 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         if (canAdd) {
             bubble(stops.length()==0?"Mau singgah dulu atau langsung ke tujuan?"
                     :"Mau tambah singgah atau lanjut ke tujuan?",false);
-            addPrimary("Tambah singgah · "+stops.length()+"/"+limit,()->pickStop(stops.length()));
-            addAction(stops.length()==0?"Langsung ke tujuan":"Lanjut ke tujuan",()->pick(DELIVERY));
+            addPointAction("Tambah singgah · "+stops.length()+"/"+limit,TivaPointStyle.STOP,()->pickStop(stops.length()));
+            addPointAction(stops.length()==0?"Langsung ke tujuan":"Lanjut ke tujuan",TivaPointStyle.DELIVERY,()->pick(DELIVERY));
         } else {
             bubble(limit>0?"Semua titik singgah sudah dicatat. Sekarang pilih tujuan, ya."
                     :"Sekarang pilih tujuan, ya.",false);
-            addPrimary(stops.length()==0?"Langsung ke tujuan":"Lanjut ke tujuan",()->pick(DELIVERY));
+            addPointAction(stops.length()==0?"Langsung ke tujuan":"Lanjut ke tujuan",TivaPointStyle.DELIVERY,()->pick(DELIVERY));
             if (stopPricing==null) {
                 if (!problem.isEmpty()) bubble(problem,false);
                 addAction("Cek lagi pilihan singgah",this::loadRideStopPolicy);
@@ -758,7 +758,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         if (withDelivery) card.point("Antar",delivery.optString("address"),-1,false,true,
                 editable?()->pick(DELIVERY):null,false);
         if (ride && withDelivery && editable && stopPricing!=null && stops.length()<CustomerStopPricing.maxStops(stopPricing)) {
-            card.link("+ Tambah titik singgah",()->pickStop(stops.length()));
+            card.pointAction("+ Tambah titik singgah",TivaPointStyle.STOP,()->pickStop(stops.length()));
         }
         if (!ride) card.detail(shop?"Daftar belanja":"Isi kiriman",detail,editable?this::editOrderDetail:null);
         if (!ride && !shop && !receiverName.isEmpty()) {
@@ -1527,6 +1527,14 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         String bubbleKey=identity;
         for (int occurrence=2;!currentBubbles.add(bubbleKey);occurrence++) bubbleKey=identity+"\u0001"+occurrence;
         if (!shownBubbles.contains(bubbleKey)) SimpelChatBubble.reveal(view);
+    }
+
+    private void addPointAction(String title,TivaPointStyle style,Runnable click) {
+        Button point=button(title,click);
+        style.apply(this,point);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=dp(5);
+        actions.addView(point,params);
     }
 
     private void addAction(String name,Runnable click) {

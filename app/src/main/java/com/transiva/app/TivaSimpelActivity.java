@@ -317,15 +317,15 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                     if (groupAvailable) {
                         addPrimary(FoodDeliveryChoice.GROUP_LABEL,this::openGroupFood);
                         addAction(FoodDeliveryChoice.SPLIT_LABEL,this::confirmSplitDelivery);
-                        addAction("Bandingkan pengantaran",this::compareGroupFood);
+                        addStyledAction("Bandingkan pengantaran",TivaActionStyle.Role.REVIEW,this::compareGroupFood);
                     } else addPrimary(FoodDeliveryChoice.SPLIT_LABEL,this::confirmSplitDelivery);
-                    addAction("Lacak pesanan gabungan",()->startActivity(new Intent(this,FoodGroupActivity.class)));
+                    addStyledAction("Lacak pesanan gabungan",TivaActionStyle.Role.REVIEW,()->startActivity(new Intent(this,FoodGroupActivity.class)));
                 }
-                addAction("Lanjut pilih menu",this::editCart);
+                addStyledAction("Lanjut pilih menu",TivaActionStyle.Role.CART,this::editCart);
                 return;
             }
             if (foodCart.length()==0 && contact.isEmpty()) {
-                addAction("Pilih menu",this::editCart);
+                addStyledAction("Pilih menu",TivaActionStyle.Role.CART,this::editCart);
                 return;
             }
             if (delivery==null) bubble("Mau diantar ke mana?",false);
@@ -339,7 +339,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             bubble("shop".equals(kind)?"Belanjanya di mana?":("send".equals(kind)?"Barangnya diambil dari mana?":"Siap! Kamu mau dijemput di mana?"),false);
             if (pickup==null) {
                 addPointAction("shop".equals(kind)?"Ambil lokasi toko":"Ambil lokasi jemput",TivaPointStyle.PICKUP,()->pick(PICKUP));
-                addAction("Kembali ke layanan",this::reset);
+                addStyledAction("Kembali ke layanan",TivaActionStyle.Role.BACK,this::reset);
                 return;
             }
             bubble(pickup.optString("address"),true);
@@ -356,8 +356,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         }
         if (delivery==null) {
             addPointAction("Tentukan alamat pengantaran",TivaPointStyle.DELIVERY,()->pick(DELIVERY));
-            if ("food".equals(kind)) addAction("Ubah keranjang",this::editCart);
-            addAction("Kembali ke layanan",this::reset);
+            if ("food".equals(kind)) addStyledAction("Ubah keranjang",TivaActionStyle.Role.CART,this::editCart);
+            addStyledAction("Kembali ke layanan",TivaActionStyle.Role.BACK,this::reset);
         } else {
             bubble(delivery.optString("address"),true);
             if (status.isEmpty() && problem.isEmpty() && contact.isEmpty() && !loading) {
@@ -368,17 +368,17 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             if (contact.isEmpty() && "food".equals(kind)) addFoodSummary();
             if (contact.isEmpty() && requiresRouteReview()) renderReview(true);
             if (contact.isEmpty() && !loading) {
-                if ("food".equals(kind) && foodQuote==null) addPrimary("Hitung subtotal dan ongkir",this::quoteFood);
-                else if (requiresRouteReview() && routeQuote==null) addPrimary("Hitung estimasi ongkir",this::quoteRoute);
+                if ("food".equals(kind) && foodQuote==null) addStyledAction("Hitung subtotal dan ongkir",TivaActionStyle.Role.REVIEW,this::quoteFood);
+                else if (requiresRouteReview() && routeQuote==null) addStyledAction("Hitung estimasi ongkir",TivaActionStyle.Role.REVIEW,this::quoteRoute);
                 else if ("send".equals(kind) && receiverPhone.isEmpty()) addPrimary("Isi penerima paket",this::askRecipient);
-                else addPrimary("Kirim ke "+driverName,this::submit);
+                else addStyledAction("Kirim ke "+driverName,TivaActionStyle.Role.SEND,this::submit);
                 addServiceBack();
             }
-            if (acceptedContact!=null) addPrimary("Buka chat driver",this::openDriverChat);
-            else if (!contact.isEmpty() && !terminal()) addAction("Batalkan permintaan",this::cancel);
+            if (acceptedContact!=null) addStyledAction("Buka chat driver",TivaActionStyle.Role.CHAT,this::openDriverChat);
+            else if (!contact.isEmpty() && !terminal()) addStyledAction("Batalkan permintaan",TivaActionStyle.Role.CANCEL,this::cancel);
             if (terminal()) {
-                if (!"cancelled".equals(contactState)) addPrimary("Sarankan driver terdekat",this::recommendDrivers);
-                addAction("Lihat semua driver",this::chooseAnotherDriver);
+                if (!"cancelled".equals(contactState)) addStyledAction("Sarankan driver terdekat",TivaActionStyle.Role.SEARCH,this::recommendDrivers);
+                addStyledAction("Lihat semua driver",TivaActionStyle.Role.SEARCH,this::chooseAnotherDriver);
             }
         }
         scroll.post(()->scroll.smoothScrollTo(0,actions.getBottom()+dp(12)));
@@ -433,7 +433,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         if (loading) { bubble("Lagi memuat pilihan…",false);return; }
         if (restaurant==null) {
             addMenuSearch();
-            if (!menuSearch.isEmpty()) addAction("Hapus pencarian",()->{menuSearch="";loadFood(0,0);});
+            if (!menuSearch.isEmpty()) addStyledAction("Hapus pencarian",TivaActionStyle.Role.SEARCH,()->{menuSearch="";loadFood(0,0);});
         }
         boolean searching=restaurant==null && !menuSearch.isEmpty();
         if (options.length()==0 && problem.isEmpty()) bubble(searching
@@ -480,10 +480,10 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             }
         }
         int restaurantId=restaurant==null?0:restaurant.optInt("id");
-        if (more) addAction("Tampilkan lainnya",()->loadFood(restaurantId,nextOffset));
-        if (!problem.isEmpty()) addAction("Muat ulang",()->loadFood(restaurantId,0));
-        if (restaurant!=null) addAction("Pilih restoran lain",this::changeRestaurant);
-        addAction("Kembali ke layanan",this::reset);
+        if (more) addStyledAction("Tampilkan lainnya",TivaActionStyle.Role.SEARCH,()->loadFood(restaurantId,nextOffset));
+        if (!problem.isEmpty()) addStyledAction("Muat ulang",TivaActionStyle.Role.SEARCH,()->loadFood(restaurantId,0));
+        if (restaurant!=null) addStyledAction("Pilih restoran lain",TivaActionStyle.Role.RESTAURANT,this::changeRestaurant);
+        addStyledAction("Kembali ke layanan",TivaActionStyle.Role.BACK,this::reset);
     }
 
     private void addMenuSearch() {
@@ -758,7 +758,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             addPointAction(stops.length()==0?"Langsung ke tujuan":"Lanjut ke tujuan",TivaPointStyle.DELIVERY,()->pick(DELIVERY));
             if (stopPricing==null) {
                 if (!problem.isEmpty()) bubble(problem,false);
-                addAction("Cek lagi pilihan singgah",this::loadRideStopPolicy);
+                addStyledAction("Cek lagi pilihan singgah",TivaActionStyle.Role.REVIEW,this::loadRideStopPolicy);
             }
         }
         addServiceBack();
@@ -1240,7 +1240,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                     .hideSoftInputFromWindow(field.getWindowToken(),0);
             showTyping(requiresRouteReview() && pickup!=null && delivery!=null?this::quoteRoute:this::render);
         });
-        addAction("Kembali ke layanan",this::reset);
+        addStyledAction("Kembali ke layanan",TivaActionStyle.Role.BACK,this::reset);
     }
 
     private void pickStop(int position) {
@@ -1307,7 +1307,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 foodQuote=null;
                 reviewFood=false;
                 render();
-                addAction("Lacak pesanan gabungan",()->startActivity(new Intent(this,FoodGroupActivity.class)));
+                addStyledAction("Lacak pesanan gabungan",TivaActionStyle.Role.REVIEW,()->startActivity(new Intent(this,FoodGroupActivity.class)));
             }
             return;
         }
@@ -1557,22 +1557,22 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     private void addAction(String name,Runnable click) {
-        Button option=button(name,click);
-        TivaActionStyle.service(this,option,kind,false);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.topMargin=dp(5);
-        actions.addView(option,lp);
+        addStyledAction(name,TivaActionStyle.Role.REVIEW,click);
     }
 
     private void addServiceBack() {
-        addAction("Kembali ke layanan",this::reset);
+        addStyledAction("Kembali ke layanan",TivaActionStyle.Role.BACK,this::reset);
     }
 
     private void addPrimary(String name,Runnable click) {
+        addStyledAction(name,TivaActionStyle.Role.CONTINUE,click);
+    }
+
+    private void addStyledAction(String name,TivaActionStyle.Role role,Runnable click) {
         Button action=button(name,click);
-        TivaActionStyle.service(this,action,kind,true);
+        role.style(this,action);
         LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(-1,-2);
-        gap.topMargin=dp(6);
+        gap.topMargin=dp(5);
         actions.addView(action,gap);
     }
 

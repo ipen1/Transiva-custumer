@@ -14,21 +14,21 @@ import android.widget.Button;
 final class TivaActionStyle {
     private TivaActionStyle() {}
 
-    static int art(String service) {
-        if ("food".equals(service)) return R.drawable.tiva_service_food_3d;
-        if ("ride".equals(service)) return R.drawable.tiva_service_ride_3d;
-        if ("shop".equals(service)) return R.drawable.tiva_service_shop_3d;
-        if ("send".equals(service)) return R.drawable.tiva_service_send_3d;
-        return R.drawable.tiva_ai_avatar;
-    }
+    enum Role {
+        BACK(0xff354764,0xff506783,R.drawable.ic_smart_home),
+        CONTINUE(0xff163b9f,0xff0869cc,R.drawable.ic_food_home_chevron),
+        SEND(0xff1544b3,0xff076cc8,R.drawable.ic_nav2_chat),
+        CART(0xff075c47,0xff097755,R.drawable.ic_food_cart_premium),
+        RESTAURANT(0xff963c13,0xffa75019,R.drawable.tiva_service_food_3d),
+        CHAT(0xff50328e,0xff7048a3,R.drawable.ic_nav2_chat),
+        SEARCH(0xff214b87,0xff2864aa,R.drawable.ic_smart_search),
+        REVIEW(0xff45418c,0xff6159a2,R.drawable.ic_checkout_note),
+        CANCEL(0xff9a2635,0xffb43648,R.drawable.ic_checkout_note);
 
-    static void service(Context host,Button button,String service,boolean primary) {
-        int start=0xff284985,end=0xff2864aa;
-        if ("food".equals(service)) { start=0xff943b10; end=0xffad4c12; }
-        else if ("shop".equals(service)) { start=0xff075945; end=0xff087958; }
-        else if ("send".equals(service)) { start=0xff56318b; end=0xff7643a4; }
-        else if ("ride".equals(service) || primary) { start=0xff143da2; end=0xff0768c8; }
-        apply(host,button,start,end,art(service));
+        final int start,end,icon;
+        Role(int start,int end,int icon) { this.start=start;this.end=end;this.icon=icon; }
+
+        void style(Context context,Button button) { apply(context,button,start,end,icon); }
     }
 
     static void apply(Context host,Button button,int start,int end,int icon) {

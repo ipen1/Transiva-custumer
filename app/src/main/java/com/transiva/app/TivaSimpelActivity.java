@@ -31,7 +31,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private final JSONArray options=new JSONArray();
     private LinearLayout messages, actions;
     private ScrollView scroll;
-    private Button cartDock;
+    private Button cartDock, checkoutDock;
+    private LinearLayout foodDock;
     private LinearLayout cartDialogItems;
     private boolean driverBusy;
     private String kind="", detail="", contact="", key=UUID.randomUUID().toString();
@@ -142,11 +143,24 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         body.addView(actions);
         scroll.addView(body);
         page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        foodDock=new LinearLayout(this);
+        boolean stack=getResources().getConfiguration().screenWidthDp<340
+                || getResources().getConfiguration().fontScale>=1.3f;
+        foodDock.setOrientation(stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        foodDock.setGravity(Gravity.CENTER_VERTICAL);
+        foodDock.setPadding(dp(6),dp(6),dp(6),dp(6));
+        foodDock.setBackground(CustomerUiPrimitives.roundStroke(this,"#FFFFFF","#CBDEF4",dp(16),1));
         cartDock=button("Keranjang",this::openCart);
-        cartDock.setMinHeight(dp(48));
+        TivaActionStyle.apply(this,cartDock,0xff17483d,0xff117254,R.drawable.ic_food_cart_premium);
+        checkoutDock=button("Checkout",this::beginFoodCheckout);
+        TivaActionStyle.apply(this,checkoutDock,0xff153eac,0xff0766c5,R.drawable.tiva_service_food_3d);
+        foodDock.addView(cartDock,new LinearLayout.LayoutParams(stack?-1:0,-2,stack?0:1.25f));
+        LinearLayout.LayoutParams next=new LinearLayout.LayoutParams(stack?-1:0,-2,stack?0:1f);
+        if (stack) next.topMargin=dp(5); else next.setMarginStart(dp(6));
+        foodDock.addView(checkoutDock,next);
         LinearLayout.LayoutParams dockParams=new LinearLayout.LayoutParams(-1,-2);
-        dockParams.setMargins(dp(14),dp(4),dp(14),dp(8));
-        page.addView(cartDock,dockParams);
+        dockParams.setMargins(dp(12),dp(3),dp(12),dp(7));
+        page.addView(foodDock,dockParams);
         setContentView(page);
         CustomerAppSettings.apply(this);
     }
@@ -262,7 +276,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         messages.removeAllViews();
         actions.removeAllViews();
         updateCartDock();
-        if (serviceMenu) cartDock.setVisibility(View.GONE);
+        if (serviceMenu) foodDock.setVisibility(View.GONE);
         bubble("Hai! Mau kubantu pesan apa?",false);
         if (serviceMenu || kind.isEmpty()) {
             if (!contact.isEmpty()) {
@@ -273,13 +287,13 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             }
             if (driverBusy) {
                 bubble("Driver sedang sibuk. Ojek dan Belanja bisa masuk antrean setelah driver menyetujui permintaan dan kamu memesan.",false);
-                serviceRow("ride","Pesan ojek",R.drawable.tiva_service_ride_3d,"#DFF0FD",
-                        "shop","Belanja",R.drawable.tiva_service_shop_3d,"#E1F7EB");
+                serviceRow("ride","Pesan ojek",R.drawable.tiva_service_ride_3d,
+                        "shop","Belanja",R.drawable.tiva_service_shop_3d);
             } else {
-                serviceRow("food","Pesan makan",R.drawable.tiva_service_food_3d,"#FFF2DC",
-                        "ride","Pesan ojek",R.drawable.tiva_service_ride_3d,"#DFF0FD");
-                serviceRow("send","Kirim barang",R.drawable.tiva_service_send_3d,"#F1E8FC",
-                        "shop","Belanja",R.drawable.tiva_service_shop_3d,"#E1F7EB");
+                serviceRow("food","Pesan makan",R.drawable.tiva_service_food_3d,
+                        "ride","Pesan ojek",R.drawable.tiva_service_ride_3d);
+                serviceRow("send","Kirim barang",R.drawable.tiva_service_send_3d,
+                        "shop","Belanja",R.drawable.tiva_service_shop_3d);
             }
             scroll.scrollTo(0,0);
             return;
@@ -511,8 +525,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         });
         Button submit = button("Cari menu", search);
         submit.setTextSize(13);
-        submit.setTextColor(0xFFFFFFFF);
-        submit.setBackground(CustomerUiPrimitives.round("#075ACB", dp(10)));
+        TivaActionStyle.apply(this,submit,0xff153eac,0xff0766c5,0);
         searchRow.addView(submit, new LinearLayout.LayoutParams(stack ? -1 : -2, -2));
         actions.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -543,7 +556,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
 
     private void updateCartDock() {
         if (cartDock == null) return;
-        cartDock.setVisibility("food".equals(kind) && !reviewFood && contact.isEmpty()
+        foodDock.setVisibility("food".equals(kind) && !reviewFood && !serviceMenu && contact.isEmpty()
                 && (restaurant != null || foodCart.length()>0) ? View.VISIBLE : View.GONE);
         int portions=0;
         long subtotal=0;
@@ -556,8 +569,13 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             priced&=line.has("menu_unit_price");
         }
         String price=priced && portions>0?" · "+TivaFoodMenuDialog.money(subtotal):"";
-        cartDock.setText(portions==0?"Keranjang kosong":"Keranjang · "+portions+" porsi"+price);
-        cartDock.setEnabled(portions>0 && !loading);
+                cartDock.setText(portions==0?"Keranjang kosong":"Keranjang ("+portions+")"+(price.isEmpty()?"":"\n"+TivaFoodMenuDialog.money(subtotal)));
+        cartDock.setContentDescription("Keranjang · "+portions+" porsi"+price);
+        boolean ready=portions>0 && !loading && !typing;
+        cartDock.setEnabled(ready);
+        checkoutDock.setEnabled(ready);
+        cartDock.setAlpha(ready?1f:.62f);
+        checkoutDock.setAlpha(ready?1f:.62f);
     }
 
     private void openCart() {
@@ -571,13 +589,16 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         renderCartRows(items,true);
         AlertDialog dialog=new TransivaAlertDialogBuilder(this).setTitle("Keranjang")
                 .setView(list).setNegativeButton("Pilih menu",null)
-                .setPositiveButton("Lanjut",(d,w)->{
-                    if (loading || foodCart.length()==0) return;
-                    reviewFood=true;
-                    if (delivery==null || cartStores().size()!=1) render(); else quoteFood();
-                }).create();
+                .setPositiveButton("Checkout",(d,w)->beginFoodCheckout()).create();
         dialog.setOnDismissListener(d->cartDialogItems=null);
         dialog.show();
+        TivaActionStyle.apply(this,dialog.getButton(AlertDialog.BUTTON_POSITIVE),0xff153eac,0xff0766c5,0);
+    }
+
+    private void beginFoodCheckout() {
+        if (loading || typing || foodCart.length()==0 || !contact.isEmpty()) return;
+        reviewFood=true;
+        if (delivery==null || cartStores().size()!=1) render(); else quoteFood();
     }
 
     private void renderCartRows(LinearLayout card, boolean editable) {
@@ -605,7 +626,12 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 Button plus=button("+",()->changeQuantity(position,1));
                 plus.setContentDescription("Tambah "+line.optString("name"));
                 plus.setEnabled(canIncrease(line));
+                TivaActionStyle.apply(this,minus,0xff343f89,0xff4a59a9,0);
+                TivaActionStyle.apply(this,plus,0xff075945,0xff087958,0);
+                plus.setAlpha(plus.isEnabled()?1f:.55f);
                 for (Button control:new Button[]{minus,plus}) {
+                    control.setTextSize(17);
+                    control.setGravity(Gravity.CENTER);
                     control.setPadding(0,0,0,0);
                     LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(dp(48),-2);
                     gap.setMarginStart(dp(4));
@@ -849,40 +875,38 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         if (!eta.isEmpty()) card.note(eta);
     }
 
-    private void serviceRow(String leftKind,String leftLabel,int leftArt,String leftColor,
-                            String rightKind,String rightLabel,int rightArt,String rightColor) {
+    private void serviceRow(String leftKind,String leftLabel,int leftArt,
+                            String rightKind,String rightLabel,int rightArt) {
         LinearLayout row=new LinearLayout(this);
         actions.addView(row,new LinearLayout.LayoutParams(-1,-2));
-        addService(row,leftKind,leftLabel,leftArt,leftColor,0);
-        addService(row,rightKind,rightLabel,rightArt,rightColor,8);
+        addService(row,leftKind,leftLabel,leftArt,0);
+        addService(row,rightKind,rightLabel,rightArt,8);
     }
 
-    private void addService(LinearLayout row,String service,String title,int art,String color,int gap) {
+    private void addService(LinearLayout row,String service,String title,int art,int gap) {
         LinearLayout card=new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12),dp(6),dp(12),dp(9));
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setPadding(dp(5),dp(5),dp(7),dp(5));
+        card.setMinimumHeight(dp(58));
         card.setGravity(Gravity.CENTER_VERTICAL);
-        boolean dark=CustomerAppSettings.isDarkMode(this);
-        String surface=dark?serviceTileDarkColor(service):color;
+        int start=0xff153ea5,end=0xff076acb;
+        if ("food".equals(service)) { start=0xff8f3717; end=0xffad4c12; }
+        else if ("send".equals(service)) { start=0xff56318b; end=0xff7643a4; }
+        else if ("shop".equals(service)) { start=0xff075945; end=0xff087958; }
+        android.graphics.drawable.GradientDrawable gradient=new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{start,end});
+        gradient.setCornerRadius(dp(14));
+        gradient.setStroke(dp(1),0x42ffffff);
         card.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x201B66D4),
-                CustomerUiPrimitives.roundStroke(this,surface,dark?"#37506B":"#FFFFFF",dp(20),1),null));
+                android.content.res.ColorStateList.valueOf(0x32ffffff),gradient,null));
         ImageView image=new ImageView(this);
         image.setImageResource(art);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        int width=getResources().getConfiguration().screenWidthDp;
-        int artHeight=width<350?86:width>480?128:110;
-        card.addView(image,new LinearLayout.LayoutParams(-1,dp(artHeight)));
-        LinearLayout footer=new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.setMinimumHeight(dp(36));
-        String ink=dark?"#F4F8FF":"#10294A";
-        footer.addView(label(title,16,ink,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView chevron=label("›",24,ink,true);
-        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        footer.addView(chevron);
-        card.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        card.addView(image,new LinearLayout.LayoutParams(dp(45),dp(45)));
+        TextView name=label(title,14,"#FFFFFF",true);
+        name.setPaddingRelative(dp(4),0,0,0);
+        card.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         card.setContentDescription(title);
         card.setFocusable(true);
         card.setOnClickListener(v->showTyping(()->selectKind(service)));
@@ -893,15 +917,6 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         lp.topMargin=dp(8);
         lp.setMarginStart(dp(gap));
         row.addView(card,lp);
-    }
-
-    private String serviceTileDarkColor(String service) {
-        switch (service) {
-            case "food": return "#362D26";
-            case "ride": return "#182D47";
-            case "send": return "#2D2543";
-            default: return "#1B3631";
-        }
     }
 
     private void addFoodCard(LinearLayout restaurants, JSONObject item, String caption, int placeholder, Runnable click) {
@@ -935,9 +950,13 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             distance.setBackground(CustomerUiPrimitives.round("#DEF6EB",dp(16)));
             row.addView(distance);
         }
-        TextView arrow=label(store?" ›":" +",21,"#075DCF",true);
+        TextView arrow=label(store?"›":"+",18,"#FFFFFF",true);
+        arrow.setGravity(Gravity.CENTER);
+        arrow.setBackground(CustomerUiPrimitives.gradient("#1541A8","#086ACC",dp(9)));
         arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(arrow);
+        LinearLayout.LayoutParams arrowSize=new LinearLayout.LayoutParams(dp(27),dp(27));
+        arrowSize.setMarginStart(dp(6));
+        row.addView(arrow,arrowSize);
         row.setFocusable(true);
         row.setForeground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x24075ACB), null,
@@ -1531,7 +1550,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
 
     private void addPointAction(String title,TivaPointStyle style,Runnable click) {
         Button point=button(title,click);
-        style.apply(this,point);
+        TivaActionStyle.apply(this,point,style.start,style.accent,R.drawable.ic_checkout_pin);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
         params.topMargin=dp(5);
         actions.addView(point,params);
@@ -1539,23 +1558,19 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
 
     private void addAction(String name,Runnable click) {
         Button option=button(name,click);
+        TivaActionStyle.service(this,option,kind,false);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=dp(5);
         actions.addView(option,lp);
     }
 
     private void addServiceBack() {
-        Button back=button("Kembali ke layanan",this::reset);
-        back.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x201B66D4),
-                CustomerUiPrimitives.round("#F2F6FC",dp(12)),null));
-        actions.addView(back,new LinearLayout.LayoutParams(-1,-2));
+        addAction("Kembali ke layanan",this::reset);
     }
 
     private void addPrimary(String name,Runnable click) {
         Button action=button(name,click);
-        action.setTextColor(0xFFFFFFFF);
-        action.setBackground(CustomerUiPrimitives.gradient("#093AAE","#087CE4",dp(15)));
+        TivaActionStyle.service(this,action,kind,true);
         LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(-1,-2);
         gap.topMargin=dp(6);
         actions.addView(action,gap);

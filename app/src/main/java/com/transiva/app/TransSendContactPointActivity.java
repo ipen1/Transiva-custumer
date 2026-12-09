@@ -51,7 +51,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
     private TransSendInlinePointSearch inlineSearch;
     private GoogleMap googleMap;
     private LatLng selected, pendingSearchPoint, searchResultPoint;
-    private String searchResultAddress="";
+    private String searchResultAddress="", searchResultTitle="";
     private TextView address, addressArea, pinLabel;
     private Button usePoint, routeUpdate;
     private android.widget.ImageButton locate;
@@ -83,7 +83,14 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
             String title=intent.getStringExtra("title");
             kind=title!=null && title.toLowerCase(Locale.ROOT).contains("antar")?"delivery":"pickup";
         }
+        if (saved!=null && saved.containsKey("search_lat")) {
+            searchResultPoint=new LatLng(saved.getDouble("search_lat"),saved.getDouble("search_lng"));
+            searchResultTitle=saved.getString("search_title","");
+            searchResultAddress=saved.getString("search_address","");
+            pendingSearchPoint=searchResultPoint;
+        }
         buildScreen();
+        if (inlineSearch!=null && searchResultPoint!=null) inlineSearch.showSelection(searchResultTitle);
         CustomerWindowPolicy.setBarColorsIfChanged(getWindow(), 0xFF07265E, 0xFF0C1E37);
 
         Bundle mapState=saved==null?null:saved.getBundle("simpel_map");
@@ -105,7 +112,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
             map.setOnCameraMoveStartedListener(reason->{
                 if (reason==GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
                     cancelLocation();
-                    searchResultPoint=null;
+                    clearSearchSelection();
                 }
                 cameraMoving=true;
                 invalidateAddress();
@@ -235,7 +242,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         address.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labels.addView(address);
         addressArea=text(label(kind),12,muted,false);
-        addressArea.setMaxLines(1);
+        addressArea.setMaxLines(2);
         addressArea.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labels.addView(addressArea);
         addressRow.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
@@ -350,9 +357,10 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         return valid(lat,lng)?new LatLng(lat,lng):DEFAULT_CENTER;
     }
 
-    private void previewSearchPoint(double lat,double lng,String matchedAddress) {
+    private void previewSearchPoint(double lat,double lng,String matchedTitle,String matchedAddress) {
         if (confirming || isFinishing() || isDestroyed() || !valid(lat,lng)) return;
-        inlineSearch.reset();
+        searchResultTitle=matchedTitle==null?"":matchedTitle.trim();
+        inlineSearch.showSelection(searchResultTitle);
         cancelLocation();
         pendingSearchPoint=new LatLng(lat,lng);
         searchResultPoint=pendingSearchPoint;
@@ -364,7 +372,6 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         if (googleMap==null || pendingSearchPoint==null) return;
         LatLng point=pendingSearchPoint;
         pendingSearchPoint=null;
-        googleMap.stopAnimation();
         googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(point,ZOOM));
         if (!cameraMoving) updateSelection(point);
     }
@@ -389,6 +396,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
 
     private void adoptRoute(boolean center) {
         if (latestRoute==null || routeClosed || confirming) return;
+        if (center) clearSearchSelection();
         baseRoute=latestRoute;
         latestRoute=null;
         routeUpdate.setVisibility(View.GONE);
@@ -419,10 +427,12 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         invalidateAddress();
         selected=point;
         boolean matched=searchResultPoint!=null
-                && Math.abs(searchResultPoint.latitude-point.latitude)<0.000001
-                && Math.abs(searchResultPoint.longitude-point.longitude)<0.000001;
+                && Math.abs(searchResultPoint.latitude-point.latitude)<=0.00002
+                && Math.abs(searchResultPoint.longitude-point.longitude)<=0.00002;
+        if (matched) selected=searchResultPoint;
         resolved=matched?searchResultAddress:"";
         if (resolved.isEmpty()) showAddress(coordinates(point),label(kind));
+        else if (matched) renderSearchAddress(resolved);
         else renderResolvedAddress(resolved);
         updateConfirmButton();
         locate.setEnabled(locationRequest==null);
@@ -439,7 +449,9 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
             main.post(()->{
                 if (version!=selectionVersion || isFinishing() || isDestroyed()) return;
                 resolved=ready;
-                if (!resolved.isEmpty()) renderResolvedAddress(resolved);
+                if (!resolved.isEmpty()) {
+                    if (matched) renderSearchAddress(resolved); else renderResolvedAddress(resolved);
+                }
                 if (confirming) finishPoint(point,resolved.isEmpty()?coordinates(point):resolved);
             });
         });
@@ -451,6 +463,18 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         addressArea.setText(subline);
         addressArea.setVisibility(subline.isEmpty()?View.GONE:View.VISIBLE);
         displayedAddress=subline.isEmpty()?"":headline;
+    }
+
+    private void clearSearchSelection() {
+        if (searchResultPoint!=null && inlineSearch!=null) inlineSearch.showSelection("");
+        searchResultPoint=null;
+        pendingSearchPoint=null;
+    }
+
+    private void renderSearchAddress(String full) {
+        if (searchResultTitle.isEmpty()) { renderResolvedAddress(full); return; }
+        showAddress(searchResultTitle,full.equals(searchResultTitle)?label(kind):full);
+        displayedAddress=full;
     }
 
     private void renderResolvedAddress(String full) {
@@ -550,7 +574,6 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
             requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION);
             return;
         }
-        searchResultPoint=null;
         CancellationTokenSource request=new CancellationTokenSource();
         locationRequest=request;
         locate.setEnabled(false);
@@ -564,6 +587,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
                         cancelLocation();
                         android.location.Location location=task.isSuccessful()?task.getResult():null;
                         if (location!=null && valid(location.getLatitude(),location.getLongitude())) {
+                            clearSearchSelection();
                             googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(
                                     new LatLng(location.getLatitude(),location.getLongitude()),ZOOM));
                             updateSelection(googleMap.getCameraPosition().target);
@@ -693,6 +717,12 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         Bundle map=new Bundle();
         mapView.onSaveInstanceState(map);
         out.putBundle("simpel_map",map);
+        if (searchResultPoint!=null) {
+            out.putDouble("search_lat",searchResultPoint.latitude);
+            out.putDouble("search_lng",searchResultPoint.longitude);
+            out.putString("search_title",searchResultTitle);
+            out.putString("search_address",searchResultAddress);
+        }
         if (baseRoute!=null) out.putString("route_base",baseRoute.toString());
         if (latestRoute!=null) out.putString("route_latest",latestRoute.toString());
         if (googleMap!=null) {

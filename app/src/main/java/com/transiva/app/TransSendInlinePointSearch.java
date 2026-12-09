@@ -38,11 +38,14 @@ import java.util.Locale;
 /** Inline address search. The chosen result moves the existing map before confirmation. */
 final class TransSendInlinePointSearch {
     interface Selection { void picked(double lat,double lng,String address); }
+    interface PlaceSelection { void picked(double lat,double lng,String title,String address); }
     interface MapCenter { LatLng get(); }
 
     private final Activity host;
     private final CustomerLifecycleNetworkScope network;
-    private final Selection selection;
+    private final PlaceSelection selection;
+    private final boolean dark;
+    private boolean settingSelection;
     private final MapCenter mapCenter;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinearLayout panel, results;
@@ -56,12 +59,12 @@ final class TransSendInlinePointSearch {
 
     TransSendInlinePointSearch(Activity host,CustomerLifecycleNetworkScope network,LatLng center,
                               String hint,Runnable closePanel,Selection selection) {
-        this(host, network, () -> center, hint, closePanel, selection);
+        this(host, network, () -> center, hint, closePanel, (lat,lng,title,address) -> selection.picked(lat,lng,address));
     }
 
     TransSendInlinePointSearch(Activity host, CustomerLifecycleNetworkScope network,
                               MapCenter mapCenter,
-                              String hint, Runnable closePanel, Selection selection) {
+                              String hint, Runnable closePanel, PlaceSelection selection) {
         this.host=host;this.network=network;this.mapCenter=mapCenter;this.selection=selection;
         panel=new LinearLayout(host);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -76,7 +79,7 @@ final class TransSendInlinePointSearch {
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         input.setPaddingRelative(dp(10),0,dp(6),0);
-        boolean dark=CustomerAppSettings.isDarkMode(host);
+        dark=CustomerAppSettings.isDarkMode(host);
         int ink=dark?0xffeff7ff:0xff0b3a78;
         GradientDrawable searchSurface=new GradientDrawable();
         searchSurface.setColor(dark?0xff18283d:0xfff7fbff);
@@ -114,11 +117,19 @@ final class TransSendInlinePointSearch {
         action.setOnClickListener(v->{if(persistent)paste();else closePanel.run();});
         row.addView(action,new LinearLayout.LayoutParams(-2,dp(persistent?38:44)));
         panel.addView(row);
-        scroll=new ScrollView(host);
+        scroll=new ScrollView(host) {
+            @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                int limit=Math.min(dp(174),host.getResources().getDisplayMetrics().heightPixels/4);
+                if (MeasureSpec.getMode(heightSpec)!=MeasureSpec.UNSPECIFIED) {
+                    limit=Math.min(limit,MeasureSpec.getSize(heightSpec));
+                }
+                super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(limit,MeasureSpec.AT_MOST));
+            }
+        };
         results=new LinearLayout(host);
         results.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(results);
-        panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(116)));
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
         scroll.setVisibility(View.GONE);
         try {
             if (!Places.isInitialized()) {
@@ -133,7 +144,7 @@ final class TransSendInlinePointSearch {
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
             public void onTextChanged(CharSequence s,int start,int before,int count) {}
-            public void afterTextChanged(Editable s) { schedule(s.toString().trim(),300); }
+            public void afterTextChanged(Editable s) { if(!settingSelection) schedule(s.toString().trim(),300); }
         });
         input.setOnEditorActionListener((v,id,event)->{
             if(id!=EditorInfo.IME_ACTION_SEARCH)return false;
@@ -153,9 +164,18 @@ final class TransSendInlinePointSearch {
         if(input.hasFocus())hideKeyboard();
     }
 
-    void reset() {
-        input.setText("");
-        hideKeyboard();
+    void showSelection(String title) {
+        request++;
+        main.removeCallbacksAndMessages(null);
+        if(placesSearch!=null)placesSearch.cancel();
+        results.removeAllViews();
+        scroll.setVisibility(View.GONE);
+        settingSelection=true;
+        try {
+            input.setText(title);
+            input.setSelection(input.length());
+        } finally { settingSelection=false; }
+        if(!title.isEmpty()) hideKeyboard();
     }
 
     private void paste() {
@@ -199,7 +219,7 @@ final class TransSendInlinePointSearch {
         String link=TransportMapsInput.findLink(query);
         double[] coordinate=TransportMapsInput.coordinates(link.isEmpty()?query:link);
         if (coordinate!=null && TransportSearchRanking.valid(coordinate[0],coordinate[1])) {
-            selection.picked(coordinate[0],coordinate[1],"");
+            selection.picked(coordinate[0],coordinate[1],link.isEmpty()?query:"Titik dari Google Maps","");
             return;
         }
         if(!link.isEmpty()||placesSearch==null){
@@ -220,7 +240,7 @@ final class TransSendInlinePointSearch {
     private void pickResult(TransportSearchRanking.Result match,int ticket) {
         if(!current(ticket))return;
         if(match.hasCoordinates()) {
-            selection.picked(match.latitude,match.longitude,address(match.name,match.address));
+            selection.picked(match.latitude,match.longitude,match.name,address(match.name,match.address));
             return;
         }
         final int pick=++request;
@@ -232,7 +252,8 @@ final class TransSendInlinePointSearch {
             if(!current(pick))return;
             LatLng point=response.getPlace().getLocation();
             if(point==null)showStatus("Lokasi belum ditemukan. Geser peta atau cari lagi.");
-            else selection.picked(point.latitude,point.longitude,address(match.name,response.getPlace().getFormattedAddress()));
+            else selection.picked(point.latitude,point.longitude,match.name,
+                    address(address(match.name,response.getPlace().getFormattedAddress()),match.address));
         }).addOnFailureListener(error->{if(current(pick))showStatus("Lokasi belum ditemukan. Geser peta atau cari lagi.");});
     }
 
@@ -240,6 +261,7 @@ final class TransSendInlinePointSearch {
         network.execute(()->{
             double[] coordinates=null;
             String label="";
+            String displayTitle=query;
             try {
                 if(!link.isEmpty()) {
                     JSONObject response=TransivaHttpRepository.postJson(host,ApiConfig.server("resolve_google_maps.php"),
@@ -252,20 +274,22 @@ final class TransSendInlinePointSearch {
                     if(found!=null && !found.isEmpty()) {
                         Address first=found.get(0);
                         coordinates=new double[]{first.getLatitude(),first.getLongitude()};
-                        label=address(query,first.getAddressLine(0));
+                        displayTitle=address(query,first.getFeatureName());
+                        label=address(displayTitle,first.getAddressLine(0));
                     }
                 }
             } catch(Exception ignored) { }
             final double[] point=coordinates;
             final String name=label;
+            final String title=displayTitle;
             network.post(main,()->{
                 if(!current(ticket))return;
                 if(point==null || !TransportSearchRanking.valid(point[0],point[1])) {
                     showStatus("Lokasi belum ditemukan. Geser peta atau cari lagi.");
-                } else if(!link.isEmpty()) selection.picked(point[0],point[1],"");
+                } else if(!link.isEmpty()) selection.picked(point[0],point[1],"Titik dari Google Maps","");
                 else {
                     results.removeAllViews();
-                    addResult(query,name,()->selection.picked(point[0],point[1],name));
+                    addResult(title,name,()->selection.picked(point[0],point[1],title,name));
                 }
             });
         },()->main.post(()->{if(current(ticket))showStatus("Pencarian sedang sibuk. Coba lagi.");}));
@@ -280,14 +304,52 @@ final class TransSendInlinePointSearch {
     }
 
     private void addResult(String title,String subtitle,Runnable action) {
-        Button row=new Button(host);
-        row.setAllCaps(false);
-        row.setMinHeight(dp(48));
-        row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        row.setTextSize(12);
-        row.setText(subtitle==null || subtitle.isEmpty() || subtitle.equals(title)?title:title+"\n"+subtitle);
+        LinearLayout row=new LinearLayout(host);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(54));
+        row.setPaddingRelative(dp(8),dp(6),dp(9),dp(6));
+        GradientDrawable surface=new GradientDrawable();
+        surface.setColor(dark?0xff192c43:0xfff7fbff);
+        surface.setCornerRadius(dp(12));
+        surface.setStroke(dp(1),dark?0xff344c67:0xffd6e6f8);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x280d70df),surface,null));
+        android.widget.ImageView icon=new android.widget.ImageView(host);
+        icon.setImageResource(R.drawable.ic_checkout_pin);
+        icon.setColorFilter(dark?0xffa6d1ff:0xff0b59bb);
+        icon.setPadding(dp(6),dp(6),dp(6),dp(6));
+        GradientDrawable iconBg=new GradientDrawable();
+        iconBg.setCornerRadius(dp(9));
+        iconBg.setColor(dark?0xff284361:0xffe4efff);
+        icon.setBackground(iconBg);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));
+        LinearLayout copy=new LinearLayout(host);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPaddingRelative(dp(9),0,dp(7),0);
+        copy.addView(resultText(title,13,dark?0xffeff7ff:0xff10284c,true,1));
+        if (subtitle!=null && !subtitle.isEmpty() && !subtitle.equals(title)) {
+            copy.addView(resultText(subtitle,11,dark?0xffb6cce5:0xff46617c,false,2));
+        }
+        row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=resultText("›",20,dark?0xffa6d1ff:0xff0b59bb,true,1);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(arrow);
+        row.setFocusable(true);
         row.setOnClickListener(v->action.run());
-        results.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=dp(4);
+        results.addView(row,params);
+    }
+
+    private TextView resultText(String value,int size,int color,boolean bold,int lines) {
+        TextView label=new TextView(host);
+        label.setText(value);
+        label.setTextSize(size);
+        label.setTextColor(color);
+        label.setMaxLines(lines);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (bold) label.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return label;
     }
 
     private static String address(String name,String full){return full==null||full.trim().isEmpty()?name:full;}

@@ -141,7 +141,7 @@ final class TivaSimpelReviewCard {
         button.setAllCaps(false);
         button.setText(name);
         button.setTypeface(null,android.graphics.Typeface.BOLD);
-        style.apply(activity,button);
+        TivaActionStyle.apply(activity,button,style.start,style.accent,R.drawable.ic_checkout_pin);
         button.setOnClickListener(v->click.run());
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
         params.topMargin=dp(5);

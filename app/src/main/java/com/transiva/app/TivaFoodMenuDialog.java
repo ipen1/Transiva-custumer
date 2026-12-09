@@ -95,7 +95,10 @@ final class TivaFoodMenuDialog {
         dialog = new TransivaAlertDialogBuilder(host).setTitle(menu.optString("name"))
                 .setView(panel).setNegativeButton("Batal", null)
                 .setPositiveButton("Tambah ke keranjang", (d, w) -> onAdd.accept(lines())).create();
-        dialog.setOnShowListener(d -> update());
+        dialog.setOnShowListener(d -> {
+            TivaActionStyle.apply(host,dialog.getButton(AlertDialog.BUTTON_POSITIVE),0xff153eac,0xff0766c5,0);
+            update();
+        });
         dialog.show();
     }
 
@@ -199,7 +202,9 @@ final class TivaFoodMenuDialog {
             button.setMinWidth(0);
             button.setMinimumWidth(0);
             button.setPadding(0, 0, 0, 0);
-            button.setBackground(CustomerUiPrimitives.round("#185BB0", dp(12)));
+            TivaActionStyle.apply(host,button,delta>0?0xff075945:0xff343f89,delta>0?0xff087958:0xff4a59a9,0);
+            button.setTextSize(18);
+            button.setGravity(Gravity.CENTER);
             button.setContentDescription(accessibility);
             button.setOnClickListener(v -> {
                 if (delta > 0 && "variant".equals(type)) {

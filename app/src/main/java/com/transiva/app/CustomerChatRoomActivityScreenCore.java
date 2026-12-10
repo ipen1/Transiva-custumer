@@ -164,6 +164,8 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     private ChatRoomChrome chatChrome;
     private TransSendContactPanel courierPanel;
     private TransSimpelRoutePanel simpelPanel;
+    private boolean simpelCompletionEligible;
+    private String completedSimpelId="", completedSimpelSource="";
     protected Button voiceButton;
     protected ProgressBar progress;
     protected LinearLayout inputCard;
@@ -235,6 +237,14 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         readIntent();
+        if (savedInstanceState!=null) {
+            completedSimpelId=savedInstanceState.getString("simpel.completed_id","");
+            completedSimpelSource=savedInstanceState.getString("simpel.completed_source","");
+        }
+        simpelCompletionEligible=!readOnly && completedSimpelId.isEmpty();
+        if (TransSimpelRoutePanel.contactId(orderId,"").equals(orderId) && !orderId.isEmpty()) {
+            orderSource="pickup_orders";
+        }
         String contactId = getIntent().getStringExtra(TransSendContactClient.EXTRA_CONTACT);
         String simpelId=TransSimpelRoutePanel.contactId(orderId,roomId);
         if (!simpelId.isEmpty() && (orderType.toLowerCase(java.util.Locale.ROOT).contains("simpel")
@@ -987,6 +997,20 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     }
     private String receiptIdQuery() { return OrderChatStyle.receiptIds(receiptViews); }
 
+    void onSimpelCompletion(String id,String source,String status) {
+        if (!simpelCompletionEligible || id.isEmpty() || !CustomerOrderState.isFinished(status)) return;
+        simpelCompletionEligible=false;
+        completedSimpelId=id;
+        completedSimpelSource=source;
+        openSimpelFeedback();
+    }
+
+    private boolean openSimpelFeedback() {
+        if (!chatVisible || completedSimpelId.isEmpty() || isFinishing() || isDestroyed()) return false;
+        TivaSimpelActivity.showCompleted(this,completedSimpelId,completedSimpelSource,participantName,participantPhoto);
+        return true;
+    }
+
     protected void handleResponse(
             JSONObject response,
             boolean reset
@@ -1019,6 +1043,12 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         }
         if (courierPanel != null) courierPanel.updateStatus(orderStatus);
         if ("Trans Simpel".equals(response.optString("service_type"))) orderType = "Trans Simpel";
+        if (response.optBoolean("success") && "Trans Simpel".equals(orderType)) {
+            String official=response.optString("simpel_order_id");
+            if (official.isEmpty() && TransSimpelRoutePanel.contactId(orderId,"").isEmpty()) official=orderId;
+            onSimpelCompletion(official,first(response.optString("simpel_source"),orderSource),orderStatus);
+            if (isFinishing()) return;
+        }
         boolean ended =
                 response.optBoolean(
                         "ended",
@@ -1860,6 +1890,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         if (chatStability != null) chatStability.onResume();
         featureRuntime.onResume();
         chatVisible = true;
+        if (openSimpelFeedback()) return;
         readVisibilityGeneration++;
         focusedSinceElapsedMs = hasWindowFocus()
                 ? SystemClock.elapsedRealtime() : 0L;
@@ -1897,6 +1928,8 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (courierPanel != null) courierPanel.save(out);
+        out.putString("simpel.completed_id",completedSimpelId);
+        out.putString("simpel.completed_source",completedSimpelSource);
         if (simpelPanel != null) simpelPanel.save(out);
     }
 

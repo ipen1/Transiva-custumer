@@ -615,6 +615,14 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             }
             lastStatus = status;
             CustomerOrderBreadcrumbs.state(orderId, status, orderSource);
+            if (!trackingOnly && order.optBoolean("is_trans_simpel") && isFinishedStatus(status)) {
+                closeEntertainment();
+                if (clearActiveOrder()) stopRideProtection();
+                TivaSimpelActivity.showCompleted(this,orderId,orderSource,
+                        firstNonEmpty(driver.optString("name"),order.optString("driver"),"Driver Transiva"),
+                        CustomerDriverIdentity.portrait(driver,order,res));
+                return;
+            }
             showTripEnd(order);
             return;
         }

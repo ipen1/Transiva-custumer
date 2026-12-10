@@ -58,9 +58,56 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private TextView driverIdentity;
     private boolean checkingDrivers;
     private boolean more, loading, visible, opened;
+    private CustomerTripAppreciation completion;
+    private static final String COMPLETED_ORDER="tiva.completed_order";
+
+    static void showCompleted(android.app.Activity activity,String orderId,String source,
+                              String name,String photo) {
+        if (orderId.isEmpty() || activity.isFinishing() || activity.isDestroyed()) return;
+        CustomerOrderBreadcrumbs.state(orderId,"finished",source);
+        android.content.SharedPreferences prefs=activity.getSharedPreferences("transiva",MODE_PRIVATE);
+        if (orderId.equals(prefs.getString("active_order_id",""))) {
+            prefs.edit().remove("active_order_id").remove("active_order_status").remove("active_order_type")
+                    .remove("active_service_name").remove("active_order_price").remove("active_order_source")
+                    .remove("pickup_lat").remove("pickup_lng").remove("delivery_lat").remove("delivery_lng")
+                    .remove("active_driver_type").apply();
+            activity.stopService(new Intent(activity,TripGuardianService.class));
+            activity.stopService(new Intent(activity,AudioProtectService.class));
+        }
+        activity.startActivity(new Intent(activity,TivaSimpelActivity.class)
+                .putExtra(COMPLETED_ORDER,orderId).putExtra("source",source)
+                .putExtra("driver_name",name).putExtra("driver_photo",photo));
+        activity.finish();
+    }
+
+    private void showCompletion(String orderId) {
+        LinearLayout page=new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        TextView heading=label("Tiva AI  ·  Trans Simpel",16,"#FFFFFF",true);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(18),0,dp(18),0);
+        heading.setBackgroundColor(0xFF1359C0);
+        page.addView(heading,new LinearLayout.LayoutParams(-1,dp(54)));
+        setContentView(page);
+        completion=new CustomerTripAppreciation(this,orderId,getIntent().getStringExtra("source"),
+                new JSONObject(),new JSONObject(),getIntent().getStringExtra("driver_name"),
+                getIntent().getStringExtra("driver_photo"),page,this::goToDashboard);
+    }
+
+    private void goToDashboard() {
+        startActivity(new Intent(this,CustomerDashboardActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        String completed=getIntent().getStringExtra(COMPLETED_ORDER);
+        if (completed!=null && !completed.isEmpty()) {
+            registerCustomBackNavigation();
+            showCompletion(completed);
+            return;
+        }
         driver=getIntent().getIntExtra("driver_id",0);
         driverBusy=getIntent().getBooleanExtra("driver_busy",false);
         driverName=CallPeerIdentity.first(getIntent().getStringExtra("driver_name"),"driver pilihanmu");
@@ -90,6 +137,10 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     @Override public void onBackPressed() {
+        if (completion!=null) {
+            if (!completion.isBusy()) goToDashboard();
+            return;
+        }
         if (writingContact) return;
         if (serviceMenu || (kind.isEmpty() && !typing)) {
             finish();
@@ -167,6 +218,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (completion!=null) return;
         visible=true;
         if (returningFromChat) {
             returningFromChat=false;
@@ -190,6 +242,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     }
 
     @Override protected void onDestroy() {
+        if (completion!=null) completion.dismiss();
         main.removeCallbacksAndMessages(null);
         network.destroy();
         super.onDestroy();
@@ -197,6 +250,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        if (completion!=null) return;
         saveDraft(out);
         out.putInt("tiva.selected_driver",driver);
         out.putString("tiva.selected_driver_name",driverName);

@@ -510,7 +510,8 @@ final class TransSimpelRoutePanel {
 
     private void render(JSONObject update) {
         int revision=update.optInt("revision");
-        if (route!=null && revision<route.optInt("revision")) return;
+        if (route!=null && update.optString("state").equals(route.optString("state"))
+                && revision<route.optInt("revision")) return;
         if (route!=null && !route.isNull("total") && update.isNull("total")) quotedRevision=-1;
         route=update;
         String state=route.optString("state");
@@ -519,6 +520,10 @@ final class TransSimpelRoutePanel {
         boolean waiting="waiting_driver".equals(state);
         routeScroll.setVisibility(editable || ordered || waiting || "accepted".equals(state) ? View.VISIBLE : View.GONE);
         String phase=route.optString("order_status");
+        if (ordered && activity instanceof CustomerChatRoomActivityScreenCore) {
+            ((CustomerChatRoomActivityScreenCore)activity).onSimpelCompletion(
+                    route.optString("order_id"),route.optString("source","orders"),phase);
+        }
         String caption="arrived_pickup".equals(phase)?"Tiba di jemput":
                 "on_delivery".equals(phase)||"picked_up".equals(phase)?"Menuju antar":
                 "arrived_delivery".equals(phase)?"Tiba di tujuan":

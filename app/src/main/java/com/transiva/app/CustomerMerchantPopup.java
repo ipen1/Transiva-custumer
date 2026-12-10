@@ -22,13 +22,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Locale;
-import java.util.function.Supplier;
 
 /** Renders a single selected merchant above its pin without dimming the map. */
 final class CustomerMerchantPopup {
+    interface MapProvider {
+        GoogleMap currentMap();
+    }
+
     private final FrameLayout map;
     private final Context context;
-    private final Supplier<GoogleMap> googleMap;
+    private final MapProvider mapProvider;
     private final Handler main = new Handler(Looper.getMainLooper());
     private LinearLayout card;
     private Marker selected;
@@ -36,10 +39,10 @@ final class CustomerMerchantPopup {
     private int accent;
     private boolean dark;
 
-    CustomerMerchantPopup(FrameLayout map, Supplier<GoogleMap> googleMap) {
+    CustomerMerchantPopup(FrameLayout map, MapProvider mapProvider) {
         this.map = map;
         this.context = map.getContext();
-        this.googleMap = googleMap;
+        this.mapProvider = mapProvider;
         map.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {}
             @Override public void onViewDetachedFromWindow(View view) { dismiss(); }
@@ -122,7 +125,7 @@ final class CustomerMerchantPopup {
     }
 
     void position() {
-        GoogleMap google = googleMap.get();
+        GoogleMap google = mapProvider.currentMap();
         if (card == null || google == null || selected == null) return;
         Point p = google.getProjection().toScreenLocation(selected.getPosition());
         boolean visible = p.x >= 0 && p.x <= map.getWidth() && p.y >= 0 && p.y <= map.getHeight();

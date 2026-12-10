@@ -21,10 +21,13 @@ import org.json.JSONObject;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.function.Consumer;
 
 /** A text conversation belonging to one authenticated Barber order. */
 final class BarberOrderChat {
+    private interface ResponseCallback {
+        void onResponse(JSONObject data);
+    }
+
     interface Api {
         JSONObject read(long before) throws Exception;
         JSONObject send(JSONObject message) throws Exception;
@@ -187,7 +190,7 @@ final class BarberOrderChat {
         });
     }
 
-    private void execute(Callable<JSONObject> task, Consumer<JSONObject> update) {
+    private void execute(Callable<JSONObject> task, ResponseCallback update) {
         main.removeCallbacks(poll);
         busy = true;
         controls();
@@ -202,7 +205,7 @@ final class BarberOrderChat {
                     return;
                 }
                 busy = false;
-                update.accept(data);
+                update.onResponse(data);
                 controls();
                 if (!busy) main.postDelayed(poll, 4500);
             });

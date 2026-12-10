@@ -9,24 +9,13 @@ import org.json.JSONObject;
 final class CustomerMerchantShortcut {
     private CustomerMerchantShortcut() {}
 
-    static void show(Context context,String name,String type,JSONObject shop,boolean barberDirectory) {
-        int id=shop.optInt("id");
-        if(id<=0)return;
-        int artwork=CustomerMerchantMarker.resource(type);
-        if(artwork==R.drawable.map_merchant_barber && barberDirectory){
-            CustomerBarberCard.show(context,name,shop,true);
-            return;
-        }
-        String bio=shop.optString("bio","").trim();
-        new TransivaAlertDialogBuilder(context).setTitle(name)
-                .setMessage(bio.isEmpty()?type:bio).setNegativeButton("Tutup",null)
-                .setPositiveButton("Lihat detail",(d,w)->{
-                    if(artwork==R.drawable.map_merchant_barber) openBarber(context,id);
-                    else if(artwork==R.drawable.map_merchant_food) context.startActivity(
-                            new Intent(context,TransFoodActivity.class).putExtra("story_restaurant_id",id)
-                                    .putExtra("story_restaurant_name",name));
-                    else openShop(context,id);
-                }).show();
+    static void open(Context context, String name, String type, int id) {
+        int artwork = CustomerMerchantMarker.resource(type);
+        if (artwork == R.drawable.map_merchant_barber) openBarber(context, id);
+        else if (artwork == R.drawable.map_merchant_food) context.startActivity(
+                new Intent(context, TransFoodActivity.class).putExtra("story_restaurant_id", id)
+                        .putExtra("story_restaurant_name", name));
+        else if (artwork == R.drawable.map_merchant_shop) openShop(context, id);
     }
 
     static void openBarber(Context context,int id) {

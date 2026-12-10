@@ -26,18 +26,25 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
     private LinearLayout panel;
     private int outlet;
     private boolean busy;
+    private BarberOrderChat chat;
     private String pendingKey="", pendingRequest="";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         outlet=getIntent().getIntExtra("outlet",0);
-        if(outlet<=0){finish();return;}
+
         if(state!=null){pendingKey=state.getString("booking_key","");pendingRequest=state.getString("booking_id","");}
         ScrollView scroll=new ScrollView(this);
         panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18),dp(14),dp(18),dp(24));
         scroll.addView(panel);setContentView(scroll);
-        load();
+        if (outlet > 0) load();
+        else {
+            panel.addView(button("Kembali", this::finish));
+            panel.addView(label("Pesanan TransBarber",24,true));
+            panel.addView(button("Muat pesanan", this::orders));
+            orders();
+        }
     }
 
     static String url(String mode,int id) { return ApiConfig.server("transbarber.php")+"?mode="+mode+"&outlet="+id; }
@@ -78,7 +85,7 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
                 String photo=item.optString("image_url");if(!photo.isEmpty()){
                     ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     panel.addView(image,new LinearLayout.LayoutParams(-1,dp(104)));
-                    TransShopImages.load(image,photo);
+                    RemoteImageLoader.loadCenterCrop(image,TransShopImages.url(photo),0);
                 }
                 panel.addView(label(item.optString("name"),17,true));
                 panel.addView(label(price(item.optInt("total"))+" · termasuk biaya layanan "+price(data.optInt("fee")),14,false));
@@ -139,44 +146,68 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
     private void orders() {
         read("customer",data->{
             if(!data.optBoolean("success")){toast(data.optString("message","Pesanan belum dapat dimuat."));return;}
-            JSONArray orders=data.optJSONArray("orders");StringBuilder lines=new StringBuilder();
-            java.util.List<JSONObject> unrated=new java.util.ArrayList<>();
-            if(orders!=null)for(int i=0;i<orders.length();i++){
-                JSONObject row=orders.optJSONObject(i);if(row==null)continue;
-                if(lines.length()>0)lines.append("\n\n");
-                lines.append("#").append(row.optLong("id")).append(" · ").append(row.optString("package_name"))
-                        .append("\n").append(status(row.optString("status"))).append(" · ")
-                        .append(price(row.optInt("base_price")+row.optInt("fee")));
-                if("finished".equals(row.optString("status"))&&row.optInt("rating")==0)unrated.add(row);
+            panel.removeAllViews();
+            panel.addView(button("Kembali", outlet>0 ? this::load : this::finish));
+            panel.addView(label("Pesanan TransBarber", 24, true));
+            panel.addView(button("Muat ulang", this::orders));
+            JSONArray orders = data.optJSONArray("orders");
+            if (orders == null || orders.length() == 0) {
+                panel.addView(label("Belum ada pesanan.", 14, false));
+                return;
             }
-            AlertDialog.Builder dialog=new TransivaAlertDialogBuilder(this).setTitle("Pesanan saya")
-                    .setMessage(lines.length()==0?"Belum ada pesanan.":lines.toString())
-                    .setPositiveButton("Tutup",null);
-            if(!unrated.isEmpty())dialog.setNeutralButton("Beri rating",(d,w)->chooseRating(unrated));
-            dialog.show();
+            for (int i=0; i<orders.length(); i++) {
+                JSONObject row = orders.optJSONObject(i);
+                if (row == null) continue;
+                String shop = row.isNull("name") ? "Barbershop" : row.optString("name", "Barbershop");
+                String state = row.optString("status");
+                panel.addView(label(shop + " · #" + row.optLong("id"), 17, true));
+                panel.addView(label(row.optString("package_name") + " · " + status(state) + " · "
+                        + price(row.optInt("base_price") + row.optInt("fee")), 14, false));
+                panel.addView(button("Chat dengan Barber", () -> openChat(row, shop)));
+                if ("finished".equals(state) && row.optInt("rating") == 0) {
+                    panel.addView(button("Beri rating", () -> rateOrder(row)));
+                }
+            }
+            CustomerAppSettings.apply(this);
         });
     }
 
-    private void chooseRating(java.util.List<JSONObject> orders) {
-        String[] names=new String[orders.size()];
-        for(int i=0;i<names.length;i++)names[i]="#"+orders.get(i).optLong("id")+" · "+orders.get(i).optString("package_name");
-        new TransivaAlertDialogBuilder(this).setTitle("Pilih pesanan").setItems(names,(d,w)->{
-            long id=orders.get(w).optLong("id");
-            new TransivaAlertDialogBuilder(this).setTitle("Beri rating Barber")
-                    .setItems(new String[]{"1 bintang","2 bintang","3 bintang","4 bintang","5 bintang"},(v,r)->rate(id,r+1)).show();
-        }).setNegativeButton("Batal",null).show();
+    private void openChat(JSONObject order, String shop) {
+        if (chat != null) chat.close();
+        long id = order.optLong("id");
+        String endpoint = url("customer", order.optInt("restaurant_id", outlet));
+        CustomerTransportSession owner = CustomerTransportSession.capture(this);
+        chat = new BarberOrderChat(this, "customer", shop, id, new BarberOrderChat.Api() {
+            @Override public JSONObject read(long before) throws Exception {
+                return TransivaHttpRepository.getJsonOnce(TransBarberProfileActivity.this,
+                        endpoint + "&action=chat&order_id=" + id + "&before_id=" + before, 8500, owner);
+            }
+            @Override public JSONObject send(JSONObject message) throws Exception {
+                return TransivaHttpRepository.postJson(TransBarberProfileActivity.this, endpoint, message, 8500, owner);
+            }
+        });
+        chat.show();
     }
 
-    private void rate(long id,int rating) {
-        network.execute(()->{
-            String feedback="Rating belum dapat dikirim.";
-            try{
-                JSONObject payload=new JSONObject().put("action","rate").put("order_id",id).put("rating",rating);
-                feedback=TransivaHttpRepository.postJson(this,url("customer",outlet),payload,8500)
-                        .optString("message",feedback);
-            }catch(Exception ignored){}
-            String result=feedback;network.post(main,()->toast(result));
-        },()->network.post(main,()->toast("Sistem sedang sibuk.")));
+    private void rateOrder(JSONObject order) {
+        new TransivaAlertDialogBuilder(this).setTitle("Beri rating Barber")
+                .setItems(new String[]{"1 bintang","2 bintang","3 bintang","4 bintang","5 bintang"},(v,r)->{
+                    int rating = r + 1;
+                    network.execute(() -> {
+                        JSONObject result = new JSONObject();
+                        try {
+                            JSONObject payload = new JSONObject().put("action","rate").put("order_id",order.optLong("id"))
+                                    .put("rating",rating);
+                            result = TransivaHttpRepository.postJson(this,
+                                    url("customer",order.optInt("restaurant_id",outlet)),payload,8500);
+                        } catch (Exception ignored) {}
+                        JSONObject response = result;
+                        network.post(main, () -> {
+                            toast(response.optString("message","Rating belum dapat dikirim."));
+                            if (response.optBoolean("success")) orders();
+                        });
+                    }, () -> network.post(main, () -> toast("Sistem sedang sibuk.")));
+                }).setNegativeButton("Batal",null).show();
     }
 
     private interface ProfileResponse {
@@ -208,6 +239,10 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putString("booking_key",pendingKey);state.putString("booking_id",pendingRequest);
+    }
+    @Override protected void onStop() {
+        if (chat != null) chat.close();
+        super.onStop();
     }
     @Override protected void onDestroy(){network.destroy();super.onDestroy();}
 }

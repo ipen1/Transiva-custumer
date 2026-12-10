@@ -66,6 +66,8 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     protected static final String TAB_HISTORY = "history";
 
     protected CustomerHistoryRepository historyRepository;
+    private final CustomerLifecycleNetworkScope barberOrdersNetwork = new CustomerLifecycleNetworkScope();
+    private TextView barberOrdersEntry;
 
     protected final Handler mainHandler =
             new Handler(Looper.getMainLooper());
@@ -135,12 +137,30 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         loadHistory();
     }
 
+    private void refreshBarberOrders() {
+        if (userId <= 0 || barberOrdersEntry == null) return;
+        barberOrdersNetwork.execute(() -> {
+            try {
+                JSONArray list = TransivaHttpRepository.getJsonOnce(this,
+                        TransBarberProfileActivity.url("customer", 0), 8500).optJSONArray("orders");
+                JSONObject latest = list == null ? null : list.optJSONObject(0);
+                if (latest == null) return;
+                barberOrdersNetwork.post(mainHandler, () -> {
+                    String name = latest.isNull("name") ? "Barbershop" : latest.optString("name", "Barbershop");
+                    barberOrdersEntry.setText("Pesanan TransBarber  ›\n" + name + " · "
+                            + TransBarberProfileActivity.status(latest.optString("status")));
+                });
+            } catch (Exception ignored) {}
+        });
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         featureRuntime.onResume();
         CustomerAppSettings.apply(this);
         activityVisible = true;
+        refreshBarberOrders();
         androidx.core.content.ContextCompat.registerReceiver(this,queueUpdates,
                 new android.content.IntentFilter(TransivaFirebaseService.ACTION_QUEUE_UPDATE),
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -172,6 +192,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
     @Override
     protected void onDestroy() {
+        barberOrdersNetwork.destroy();
         cancelHistoryRead();
         featureRuntime.destroy();
         activityVisible = false;
@@ -250,6 +271,21 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         buildHeader();
         buildSummary();
+        barberOrdersEntry = new TextView(this);
+        barberOrdersEntry.setText("Pesanan TransBarber  ›");
+        barberOrdersEntry.setTextSize(14);
+        barberOrdersEntry.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        barberOrdersEntry.setTextColor(0xff572298);
+        barberOrdersEntry.setPadding(dp(12), dp(10), dp(12), dp(10));
+        barberOrdersEntry.setMinHeight(dp(48));
+        GradientDrawable barberSurface = new GradientDrawable();
+        barberSurface.setColor(0xfff2e8ff);
+        barberSurface.setCornerRadius(dp(12));
+        barberOrdersEntry.setBackground(barberSurface);
+        barberOrdersEntry.setOnClickListener(v -> startActivity(new Intent(this, TransBarberProfileActivity.class)));
+        LinearLayout.LayoutParams barberSize = new LinearLayout.LayoutParams(-1, -2);
+        barberSize.topMargin = dp(9);
+        content.addView(barberOrdersEntry, barberSize);
         buildTabs();
         buildSearch();
         buildServiceFilters();

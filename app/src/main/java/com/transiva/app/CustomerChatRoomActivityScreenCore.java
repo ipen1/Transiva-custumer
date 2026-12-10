@@ -164,6 +164,12 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     private ChatRoomChrome chatChrome;
     private TransSendContactPanel courierPanel;
     private TransSimpelRoutePanel simpelPanel;
+    private LinearLayout chatColumn;
+    private View routeAnchor;
+
+    private static boolean isSimpelService(String service) {
+        return service.trim().replace("_","").replace(" ","").equalsIgnoreCase("TransSimpel");
+    }
     private boolean simpelCompletionEligible;
     private String completedSimpelId="", completedSimpelSource="";
     protected Button voiceButton;
@@ -248,8 +254,8 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         }
         String contactId = getIntent().getStringExtra(TransSendContactClient.EXTRA_CONTACT);
         String simpelId=TransSimpelRoutePanel.contactId(orderId,roomId);
-        if (!simpelId.isEmpty() && (orderType.toLowerCase(java.util.Locale.ROOT).contains("simpel")
-                || !orderId.equals(simpelId))) {
+        if (!readOnly && !simpelId.isEmpty() && (isSimpelService(orderType)
+                || orderType.trim().isEmpty() || "pickup".equalsIgnoreCase(orderType))) {
             simpelPanel = new TransSimpelRoutePanel(this,simpelId);
             simpelPanel.restore(savedInstanceState);
         } else if (contactId != null && contactId.equals(orderId) && !readOnly) {
@@ -418,6 +424,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout root =
                 simpelPanel == null ? new LinearLayout(this) : simpelPanel.createLayout();
 
+        chatColumn = root;
         root.setOrientation(
                 LinearLayout.VERTICAL
         );
@@ -462,7 +469,8 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         chatStyle.overflow(chatChrome.addHeaderAction(header, "more", "Opsi percakapan"),this::openSearch,
                 query -> CustomerMessageApi.get(chatExtrasEndpoint()+query,chatRequests.session()),null);
         root.addView(header);
-        root.addView(new ActiveCallBanner(this),new LinearLayout.LayoutParams(-1,-2));
+        routeAnchor = new ActiveCallBanner(this);
+        root.addView(routeAnchor, new LinearLayout.LayoutParams(-1,-2));
         if (simpelPanel != null) {
             LinearLayout.LayoutParams routeParams=new LinearLayout.LayoutParams(-1,-2);
             routeParams.topMargin=dp(5);
@@ -1044,7 +1052,17 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
             }
         }
         if (courierPanel != null) courierPanel.updateStatus(orderStatus);
-        if ("Trans Simpel".equals(response.optString("service_type"))) orderType = "Trans Simpel";
+        if (response.optBoolean("success") && isSimpelService(response.optString("service_type"))) {
+            orderType = "Trans Simpel";
+            String contact = TransSimpelRoutePanel.contactId(orderId, response.optString("room_id", roomId));
+            if (!readOnly && !response.optBoolean("ended") && simpelPanel == null && !contact.isEmpty()) {
+                simpelPanel = new TransSimpelRoutePanel(this, contact);
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+                size.topMargin = dp(5);
+                chatColumn.addView(simpelPanel.view(), chatColumn.indexOfChild(routeAnchor) + 1, size);
+                if (chatVisible) simpelPanel.resume();
+            }
+        }
         if (response.optBoolean("success") && "Trans Simpel".equals(orderType)) {
             String official=response.optString("simpel_order_id");
             if (official.isEmpty() && TransSimpelRoutePanel.contactId(orderId,"").isEmpty()) official=orderId;

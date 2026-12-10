@@ -311,6 +311,7 @@ final class TransSimpelRoutePanel {
         if (map==null || route==null || !map.isReady()) return;
         JSONObject from=route.optJSONObject("pickup"), to=route.optJSONObject("delivery");
         if (from==null || to==null) return;
+        map.setMerchantPickupService(kind());
         map.setPickup(from.optDouble("lat"),from.optDouble("lng"),from.optString("address"));
         map.setDelivery(to.optDouble("lat"),to.optDouble("lng"),to.optString("address"));
         JSONObject ecosystem=route.optJSONObject("ecosystem");

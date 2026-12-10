@@ -2659,7 +2659,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     ""
             );
 
-            if (mapView != null) mapView.addPlace(lat, lng, name, type, address);
+            if (mapView != null) mapView.addPlace(lat, lng, name,
+                    CustomerMerchantMarker.title(item.optString("account_category"), type), address);
         }
     }
 

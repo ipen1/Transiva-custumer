@@ -89,6 +89,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private boolean fullTripGestures;
     private CenterActionListener centerActionListener;
     private Marker pickupMarker;
+    private int merchantPickupResource;
     private Marker deliveryMarker;
     private Marker tripDriverMarker;
     private Polyline routePolyline;
@@ -300,7 +301,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE && gestureListener != null) gestureListener.onGestureStart();
             });
         }
-        if (shopDeliveryClick != null || routePointClick != null) bindPickerMarkerClick();
+        bindPickerMarkerClick();
         LatLng c = map.getCameraPosition().target;
         if (listener != null) listener.onReady(c.latitude, c.longitude);
     }
@@ -336,6 +337,11 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     private void bindPickerMarkerClick() {
         googleMap.setOnMarkerClickListener(marker -> {
+            Object action = marker.getTag();
+            if (action instanceof Runnable) {
+                ((Runnable)action).run();
+                return true;
+            }
             if (shopDeliveryClick != null && marker.equals(deliveryMarker)) {
                 shopDeliveryClick.run();
                 return true;
@@ -354,7 +360,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (centerPin != null) {
             boolean delivery = "delivery".equals(selectionMode);
             centerPin.setImageResource(shopDeliveryClick != null
-                    ? (delivery ? R.drawable.map_shop_delivery_pin : R.drawable.map_shop_pickup_pin)
+                    ? (delivery ? R.drawable.map_shop_delivery_pin : R.drawable.map_merchant_shop)
                     : (delivery ? R.drawable.map_destination_pin : R.drawable.map_pickup_pin));
             if (centerAction != null) {
                 centerAction.setText(shopDeliveryClick == null ? "Pilih lokasi ini"
@@ -706,6 +712,20 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (isReady() && valid(lat,lng)) googleMap.animateCamera(CameraUpdateFactory.newLatLng(new LatLng(lat,lng)));
     }
 
+    public void setMerchantPickupService(String service) {
+        int resource = CustomerMerchantMarker.resource(service);
+        if (resource == merchantPickupResource) return;
+        merchantPickupResource = resource;
+        if (pickupMarker != null && isReady()) pickupMarker.setIcon(pickupIcon());
+    }
+
+    private BitmapDescriptor pickupIcon() {
+        int res = merchantPickupResource;
+        if (res == 0 && shopDeliveryClick != null) res = R.drawable.map_merchant_shop;
+        return res == 0 ? icon(R.drawable.map_pickup_pin, PICKER_PIN_WIDTH_DP, PICKER_PIN_HEIGHT_DP)
+                : icon(res, 34, 44);
+    }
+
     public void setPickup(double lat, double lng, String label) {
         if (!isReady() || !valid(lat, lng)) return;
         LatLng p = new LatLng(lat, lng);
@@ -713,8 +733,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             pickupMarker = googleMap.addMarker(new MarkerOptions()
                     .position(p)
                     .anchor(0.5f, 1f)
-                    .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_pickup_pin)
-                            : icon(R.drawable.map_pickup_pin, PICKER_PIN_WIDTH_DP, PICKER_PIN_HEIGHT_DP))
+                    .icon(pickupIcon())
                     .title(shopDeliveryClick != null ? "Lokasi Belanja" : "Lokasi Jemput"));
         } else if (!p.equals(pickupMarker.getPosition())) {
             if (checkoutPreviewRunning() && checkoutAnimation.anchorsPickup(p)) {
@@ -835,14 +854,22 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     public void addPlace(double lat, double lng, String name, String type, String address) {
+        addPlace(lat, lng, name, type, address, null);
+    }
+
+    void addPlace(double lat, double lng, String name, String type, String address, Runnable action) {
         if (!isReady() || !valid(lat, lng)) return;
+        int resource = CustomerMerchantMarker.resource(type);
         Marker m = googleMap.addMarker(new MarkerOptions()
                 .position(new LatLng(lat, lng))
                 .anchor(0.5f, 1f)
-                .icon(icon(R.drawable.ic_location_pin, 34, 34))
+                .icon(resource == 0 ? icon(R.drawable.ic_location_pin, 34, 34) : icon(resource, 32, 42))
                 .title(empty(name) ? "Lokasi" : name)
                 .snippet(join(type, address)));
-        if (m != null) placeMarkers.add(m);
+        if (m != null) {
+            m.setTag(action);
+            placeMarkers.add(m);
+        }
     }
 
     public void clearOnlineDrivers() {

@@ -1020,7 +1020,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected String findNearestPlaceName(double lat, double lng) {
-        String food = findNearestFromUrl(GET_BUSINESSES_URL, "businesses", lat, lng, 150);
+        String food = findNearestFromUrl(GET_BUSINESSES_URL + "?lat=" + lat + "&lng=" + lng
+                + "&radius_km=0.2&limit=12", "businesses", lat, lng, 150);
         if (food.length() > 0) return food;
 
         String laundry = findNearestFromUrl(GET_LAUNDRIES_URL, "laundries", lat, lng, 150);
@@ -1031,7 +1032,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected String findNearestFromUrl(String urlText, String arrayKey, double lat, double lng, double maxMeter) {
         try {
-            JSONObject res = getJson(urlText + "?v=" + System.currentTimeMillis());
+            JSONObject res = getJson(urlText + (urlText.contains("?") ? "&" : "?") + "v=" + System.currentTimeMillis());
 
             if (!res.optBoolean("success", false)) return "";
 
@@ -1069,9 +1070,14 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected void loadMapPlaces() {
-        featureRuntime.execute(() -> {
+        if (!mapReady || mapView == null) return;
+        com.google.android.gms.maps.model.LatLng center = mapView.getCenter();
+        if (!validCoord(center.latitude, center.longitude)) return;
+        String query = "?lat=" + center.latitude + "&lng=" + center.longitude + "&radius_km=10&limit=50";
+        featureRuntime.executeLatest("shop-nearby-places", CustomerLoadingCoordinator.CONTENT, () -> {
             try {
-                JSONObject food = getJson(GET_BUSINESSES_URL + "?v=" + System.currentTimeMillis());
+                JSONObject food = getJson(GET_BUSINESSES_URL + query);
+                if (!food.optBoolean("success")) return;
                 JSONObject laundry = getJson(GET_LAUNDRIES_URL + "?v=" + System.currentTimeMillis());
 
                 featureRuntime.post(mainHandler, () -> {
@@ -1109,7 +1115,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                     ""
             );
 
-            if (mapView != null) mapView.addPlace(lat, lng, name, type, address);
+            if (mapView != null) mapView.addPlace(lat, lng, name,
+                    CustomerMerchantMarker.title(item.optString("account_category"), type), address);
         }
     }
 
@@ -1760,6 +1767,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         featureRuntime.onResume();
         nearbyDriverScreenVisible = true;
         if (mapView != null) mapView.onResumeMap();
+        if (mapReady) loadMapPlaces();
         loadOnlineDrivers();
     }
 

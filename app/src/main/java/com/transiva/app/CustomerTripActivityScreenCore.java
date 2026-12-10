@@ -714,6 +714,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         String orderType = firstNonEmpty(order.optString("order_type", ""), res.optString("order_type", "")).trim().toLowerCase(Locale.US);
         String merchantStatus = firstNonEmpty(order.optString("merchant_status", ""), res.optString("merchant_status", "")).trim().toLowerCase(Locale.US);
+        if (mapView != null) mapView.setMerchantPickupService(orderType);
         bindEntertainmentStatus(status, orderType, order);
         int cookMinutes = Math.max(order.optInt("cook_minutes", 0), res.optInt("cook_minutes", 0));
         if ("food".equals(orderType) && !merchantStatus.isEmpty()) {

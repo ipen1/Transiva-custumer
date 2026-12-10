@@ -44,7 +44,7 @@ public final class CustomerMatchmakingView extends View {
     public CustomerMatchmakingView(Context context, boolean car, boolean shop) {
         super(context);
         this.shop = shop;
-        shopPin = shop ? context.getDrawable(R.drawable.map_shop_pickup_pin) : null;
+        shopPin = shop ? context.getDrawable(R.drawable.map_merchant_shop) : null;
         homePin = shop ? context.getDrawable(R.drawable.map_shop_delivery_pin) : null;
         scooter = shop ? context.getDrawable(R.drawable.map_motor_top) : null;
         shopRoute.moveTo(58, 96);

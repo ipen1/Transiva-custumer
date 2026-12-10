@@ -44,6 +44,7 @@ public class AllServicesActivity extends CustomerAdaptiveActivity {
         add(root,"✂",CustomerAdditionalService.BARBER);
         add(root,"📱",CustomerAdditionalService.DIGITAL);
         add(root,"🛒",CustomerAdditionalService.MART);
+        add(root,"✦",CustomerAdditionalService.SURPRISE);
         return scroll;
     }
     private void add(LinearLayout root, String icon, CustomerAdditionalService service) {

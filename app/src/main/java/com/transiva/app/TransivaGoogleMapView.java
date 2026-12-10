@@ -93,6 +93,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private Marker deliveryMarker;
     private Marker tripDriverMarker;
     private Polyline routePolyline;
+    private CustomerMapMerchantLabels merchantLabels;
     private Polyline checkoutCasing;
     private CheckoutRouteAnimation checkoutAnimation;
     private String checkoutGeometry = "";
@@ -132,6 +133,9 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
         nativeMapView = new MapView(context);
         addView(nativeMapView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        merchantLabels = new CustomerMapMerchantLabels(context, () -> googleMap,
+                () -> routePolyline == null ? java.util.Collections.emptyList() : routePolyline.getPoints());
+        addView(merchantLabels, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         networkBadge = new TextView(context);
         networkBadge.setText("Mode jaringan lemah • peta/rute terakhir tetap dipakai");
@@ -253,6 +257,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     @Override
     public void onMapReady(GoogleMap map) {
         googleMap = map;
+        map.setOnCameraMoveListener(() -> merchantLabels.invalidate());
         TransivaMapLayers.install(this, map);
         ready = true;
 
@@ -675,6 +680,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (routePolyline != null) {
             routePolyline.remove();
             routePolyline = null;
+            merchantLabels.invalidate();
         }
     }
 
@@ -851,6 +857,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     public void clearPlaces() {
         for (Marker m : placeMarkers) try { m.remove(); } catch (Exception ignored) {}
         placeMarkers.clear();
+        merchantLabels.clear();
     }
 
     public void addPlace(double lat, double lng, String name, String type, String address) {
@@ -874,9 +881,15 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     void addMerchantPlace(double lat, double lng, String name, String type, String address,
                           JSONObject merchant, boolean contact) {
-        Runnable click = CustomerMerchantMarker.resource(type) == R.drawable.map_merchant_barber
-                ? () -> CustomerBarberCard.show(getContext(), name, merchant, contact) : null;
-        addPlace(lat, lng, name, type, address, click);
+        int resource = CustomerMerchantMarker.resource(type);
+        if (resource == 0) { addPlace(lat,lng,name,type,address); return; }
+        if (!isReady() || !valid(lat,lng)) return;
+        Marker marker = googleMap.addMarker(new MarkerOptions().position(new LatLng(lat,lng))
+                .anchor(.5f,1f).icon(icon(resource,32,42)).title(name));
+        if (marker == null) return;
+        placeMarkers.add(marker);
+        merchantLabels.add(marker,name);
+        marker.setTag((Runnable)() -> CustomerMerchantShortcut.show(getContext(),name,type,merchant,contact));
     }
 
     void fitPlaceMarkers() {
@@ -1007,6 +1020,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             if (!routePolyline.getPoints().equals(points)) routePolyline.setPoints(points);
             routePolyline.setWidth(dpF(widthDp));
             routePolyline.setColor(color);
+            merchantLabels.invalidate();
             return;
         }
         routePolyline = googleMap.addPolyline(new PolylineOptions().addAll(points).width(dpF(widthDp))

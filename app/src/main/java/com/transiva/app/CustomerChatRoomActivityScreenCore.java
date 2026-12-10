@@ -169,6 +169,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     protected Button voiceButton;
     protected ProgressBar progress;
     protected LinearLayout inputCard;
+    private final ChatReplyUi replies = new ChatReplyUi(this,"customer",this::showHdImage,this::absoluteVoiceContent);
 
     protected String orderId = "";
     protected String orderDbId = "";
@@ -559,6 +560,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 }
         );
 
+        replies.attach(root,input);
         root.addView(inputCard, new LinearLayout.LayoutParams(-1, -2));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -1275,7 +1277,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         boolean mine = sender.equals("customer");
         String content = message.optString("message", "");
 
-        LinearLayout wrapper = new LinearLayout(this);
+        LinearLayout wrapper = replies.row(message, () -> !readOnly && !sending);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
 
@@ -1283,6 +1285,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 new LinearLayout.LayoutParams(-1, -2);
         wrapperLp.setMargins(0, dp(3), 0, dp(3));
         messagesBox.addView(wrapper, wrapperLp);
+        replies.quote(wrapper,message,messagesBox,messagesScroll,mine);
 
         if (content.startsWith(TraviSivaStickers.PREFIX)) {
             wrapper.addView(TraviSivaStickers.bubble(this, content));
@@ -1617,6 +1620,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         sending = true;
         syncComposer();
         final String originalMessage = message;
+        final long replyId = replies.selected();
         final PendingText pending = addPendingText(originalMessage);
         if (clearDraft) input.setText("");
 
@@ -1626,6 +1630,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("room_id", roomId);
                 payload.put("sender_type", "customer");
                 payload.put("message", originalMessage);
+                if(replyId>0)payload.put("reply_to_id",replyId);
                 payload.put("order_id", orderId); payload.put("order_db_id", orderDbId); payload.put("source", orderSource);
 
                 JSONObject response = sendPayload(payload);
@@ -1633,6 +1638,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 chatRequests.post(mainHandler,() -> {
                     refreshPendingMessage();
                     if (response.optBoolean("success", false)) {
+                        replies.clear(replyId);
                         sending = false;
                         syncComposer();
                         JSONObject sent=response.optJSONObject("chat");

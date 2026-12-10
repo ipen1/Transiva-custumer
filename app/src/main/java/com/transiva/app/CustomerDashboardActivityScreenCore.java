@@ -1989,23 +1989,25 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         grid.addView(serviceRow(
                 service("TransRide", "ic_service_ride_premium", TransRideActivity.class),
                 service("TransCar", "ic_service_car_premium", PassengerCarActivity.class),
-                service("TransFood", "ic_service_food_premium", TransFoodActivity.class),
-                service("TransShop", "ic_service_shop_premium", TransShopActivity.class),
-                service("TransSend", "ic_service_send_premium", TransPickupActivity.class)
+                service("TransSend", "ic_service_send_premium", TransPickupActivity.class),
+                additionalService(CustomerAdditionalService.TITIP)
         ));
 
-        CustomerAdditionalService[] services = CustomerAdditionalService.values();
-        View[] additional = new View[services.length];
-        for (int i = 0; i < services.length; i++) {
-            CustomerAdditionalService service = services[i];
-            additional[i] = serviceAction(service.title, service.artwork, true,
-                    service == CustomerAdditionalService.SURPRISE, () -> service.open(this));
-            additional[i].setContentDescription(service.title + ". " + service.description);
-        }
-        View secondaryRow = serviceRow(additional);
+        View secondaryRow = serviceRow(
+                service("TransFood", "ic_service_food_premium", TransFoodActivity.class),
+                service("TransShop", "ic_service_shop_premium", TransShopActivity.class),
+                additionalService(CustomerAdditionalService.BARBER),
+                additionalService(CustomerAdditionalService.MART)
+        );
         LinearLayout.LayoutParams secondaryLp = (LinearLayout.LayoutParams) secondaryRow.getLayoutParams();
         secondaryLp.topMargin = dp(5);
         grid.addView(secondaryRow);
+    }
+
+    private View additionalService(CustomerAdditionalService service) {
+        View view = serviceAction(service.title, service.artwork, true, false, () -> service.open(this));
+        view.setContentDescription(service.title + ". " + service.description);
+        return view;
     }
 
     protected View serviceRow(View... items) {

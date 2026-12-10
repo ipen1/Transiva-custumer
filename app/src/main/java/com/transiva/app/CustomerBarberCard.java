@@ -10,7 +10,6 @@ import android.view.Gravity;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -62,14 +61,39 @@ final class CustomerBarberCard {
             panel.addView(description, space);
         }
         if (contact) {
-            TextView action = text(context, "Hubungi", 13, Color.WHITE, true);
+            LinearLayout offers = new LinearLayout(context);
+            offers.setOrientation(LinearLayout.VERTICAL);
+            panel.addView(offers);
+            int id = shop.optInt("id");
+            CustomerLifecycleNetworkScope scope = new CustomerLifecycleNetworkScope();
+            dialog.setOnDismissListener(d -> scope.destroy());
+            scope.execute(() -> {
+                try {
+                    JSONObject profile = TransivaHttpRepository.getJsonOnce(context,
+                            TransBarberProfileActivity.url("profile",id),7000);
+                    scope.post(new android.os.Handler(android.os.Looper.getMainLooper()), () -> {
+                        JSONObject info=profile.optJSONObject("shop");
+                        if(info!=null) offers.addView(text(context,info.optInt("review_count")>0
+                                ? String.format(new Locale("id","ID"),"★ %.1f",info.optDouble("rating"))
+                                : "Belum ada ulasan",12,heading,true));
+                        org.json.JSONArray list=profile.optJSONArray("packages");
+                        if(list==null)return;
+                        for(int i=0;i<Math.min(2,list.length());i++){
+                            JSONObject item=list.optJSONObject(i);
+                            if(item!=null)offers.addView(text(context,item.optString("name")+" · "
+                                    +TransBarberProfileActivity.price(item.optInt("total")),13,secondary,true));
+                        }
+                    });
+                } catch(Exception ignored) {}
+            });
+            TextView action = text(context, "Lihat detail", 13, Color.WHITE, true);
             action.setGravity(Gravity.CENTER);
             action.setMinHeight(dp(context,44));
             GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{0xff5924a7,0xff6933c5});
             fill.setCornerRadius(dp(context,12));
             action.setBackground(fill);
-            action.setOnClickListener(v -> Toast.makeText(context, "Segera tersedia", Toast.LENGTH_SHORT).show());
+            action.setOnClickListener(v -> { dialog.dismiss(); CustomerMerchantShortcut.openBarber(context,id); });
             LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, -2);
             space.topMargin = dp(context,10);
             panel.addView(action, space);

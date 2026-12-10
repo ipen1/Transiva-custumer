@@ -1998,7 +1998,8 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         View[] additional = new View[services.length];
         for (int i = 0; i < services.length; i++) {
             CustomerAdditionalService service = services[i];
-            additional[i] = serviceAction(service.title, service.artwork, true, () -> service.open(this));
+            additional[i] = serviceAction(service.title, service.artwork, true,
+                    service == CustomerAdditionalService.SURPRISE, () -> service.open(this));
             additional[i].setContentDescription(service.title + ". " + service.description);
         }
         View secondaryRow = serviceRow(additional);
@@ -2040,10 +2041,11 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
             case "ic_service_send_premium": art = R.drawable.home_ic_service_send_premium; break;
             default: art = 0;
         }
-        return serviceAction(title, art == 0 ? drawable(icon) : art, art != 0, action);
+        return serviceAction(title, art == 0 ? drawable(icon) : art, art != 0, false, action);
     }
 
-    private View serviceAction(String title, int artworkRes, boolean premium, Runnable action) {
+    private View serviceAction(String title, int artworkRes, boolean premium,
+                               boolean floatingArtwork, Runnable action) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -2071,6 +2073,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         }
 
         CustomerServiceArtworkView artwork = new CustomerServiceArtworkView(this, artworkRes, iconSize, premium);
+        if (floatingArtwork) artwork.enableFloatingMotion();
         // AT_MOST width from the weighted menu column bounds the complete square tile.
         card.addView(artwork, new LinearLayout.LayoutParams(-2, -2));
 
@@ -2084,10 +2087,18 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         card.addView(label, labelLp);
 
         card.setOnClickListener(view -> {
+            if (floatingArtwork) {
+                action.run();
+                return;
+            }
+            recordServiceUsage(title);
+            if (!CustomerServiceArtworkView.motionEnabled(this)) {
+                action.run();
+                return;
+            }
             view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(70L)
                     .withEndAction(() -> {
                         view.animate().scaleX(1f).scaleY(1f).setDuration(100L).start();
-                        recordServiceUsage(title);
                         action.run();
                     })
                     .start();
@@ -2130,8 +2141,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     }
 
     protected void openTrackedService(String serviceName) {
-        if (("TransFood".equalsIgnoreCase(serviceName) || "TransShop".equalsIgnoreCase(serviceName))
-                && !DeliveryAddressGate.require(this, serviceName)) return;
+        if ("TransFood".equalsIgnoreCase(serviceName) && !DeliveryAddressGate.require(this, serviceName)) return;
         recordServiceUsage(serviceName);
         CustomerAdditionalService additional = CustomerAdditionalService.find(serviceName);
         if (additional != null) {

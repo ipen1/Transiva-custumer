@@ -17,6 +17,7 @@ import android.widget.TextView;
 
 public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity {
     static final String CATEGORY = "transshop_category";
+    static final String FROM_CATALOG = "from_transshop_catalog";
     static final String RETAIL = "retail";
     private static final int BLUE = 0xff0c6cea;
     private static final String[] CODES = {"fashion", "beauty", RETAIL, "elektronik", "otomotif", "atk", "sport", "kesehatan"};
@@ -92,10 +93,21 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
         allStores.setForeground(new RippleDrawable(ColorStateList.valueOf(0x250c6cea),
                 null, shape(Color.WHITE, 14)));
         allStores.setFocusable(true);
-        allStores.setOnClickListener(v -> startActivity(new Intent(this, TransShopCatalogActivity.class)));
+        allStores.setOnClickListener(v -> openCatalog(null));
         LinearLayout.LayoutParams allStoresParams = new LinearLayout.LayoutParams(-1, -2);
         allStoresParams.topMargin = dp(12);
         page.addView(allStores, allStoresParams);
+    }
+
+    private void openCatalog(String category) {
+        if (getIntent().getBooleanExtra(FROM_CATALOG, false)) {
+            Intent result = new Intent().putExtra(CATEGORY, category);
+            setResult(RESULT_OK, result);
+            finish();
+        } else {
+            startActivity(new Intent(this, TransShopCatalogActivity.class).putExtra(CATEGORY, category));
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        }
     }
 
     private View tile(int index) {
@@ -106,10 +118,7 @@ public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity 
         card.setForeground(new RippleDrawable(ColorStateList.valueOf(0x250c6cea), null, shape(Color.WHITE, 12)));
         card.setFocusable(true);
         card.setContentDescription(LABELS[index] + ", " + SUBTITLES[index]);
-        card.setOnClickListener(v -> {
-            startActivity(new Intent(this, TransShopCatalogActivity.class).putExtra(CATEGORY, CODES[index]));
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-        });
+        card.setOnClickListener(v -> openCatalog(CODES[index]));
 
         CustomerServiceArtworkView icon = new CustomerServiceArtworkView(this, ART[index], dp(70), true);
         card.addView(icon, new LinearLayout.LayoutParams(-2, -2));

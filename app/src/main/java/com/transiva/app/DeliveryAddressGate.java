@@ -94,13 +94,10 @@ public final class DeliveryAddressGate {
     String saved=profile.optString("delivery_address","").trim();
     if(!saved.isEmpty()){
      boolean food="TransFood".equalsIgnoreCase(service);
-     boolean mart="TransMart".equalsIgnoreCase(service);
-     if((food && current instanceof TransFoodActivity) || (!food && current instanceof TransShopActivity)) {
+     if((food && current instanceof TransFoodActivity) || (!food && current instanceof TransShopCatalogActivity)) {
       current.recreate();
      }else{
-      Intent intent=new Intent(current,food?TransFoodActivity.class:TransShopActivity.class);
-      if(mart)intent.putExtra(TransShopActivity.EXTRA_MART,true);
-      current.startActivity(intent);
+      current.startActivity(new Intent(current,food?TransFoodActivity.class:TransShopActivity.class));
      }
     }else explainMissing(current,service);
    }else new TransivaAlertDialogBuilder(current).setTitle("Alamat belum dapat diperiksa")

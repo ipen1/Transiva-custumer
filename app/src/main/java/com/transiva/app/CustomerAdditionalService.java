@@ -7,7 +7,8 @@ enum CustomerAdditionalService {
     TITIP("TransTitip", "Pilih toko di peta, driver belikan", R.drawable.home_ic_service_titip_premium),
     BARBER("TransBarber", "Booking pangkas rambut", R.drawable.home_ic_service_barber_premium),
     DIGITAL("TransDigital", "Pulsa, paket data dan voucher", R.drawable.home_ic_service_digital_premium),
-    MART("TransMart", "Belanja kebutuhan harian dari toko mitra", R.drawable.home_ic_service_mart_premium);
+    MART("TransMart", "Belanja kebutuhan harian dari toko mitra", R.drawable.home_ic_service_mart_premium),
+    SURPRISE("Surprise", "Menu istimewa segera hadir", R.drawable.home_ic_service_surprise_premium);
 
     final String title;
     final String description;
@@ -31,18 +32,24 @@ enum CustomerAdditionalService {
             case TITIP:
                 activity.startActivity(new Intent(activity, TransShopLegacyActivity.class));
                 break;
+            case SURPRISE:
+                announce(activity, description);
+                break;
             case MART:
-                activity.startActivity(new Intent(activity, TransShopActivity.class)
-                        .putExtra(TransShopActivity.EXTRA_MART, true));
+                announce(activity, "TransMart akan segera tersedia.");
                 break;
             case BARBER:
             case DIGITAL:
-                new TransivaAlertDialogBuilder(activity)
-                        .setTitle(title)
-                        .setMessage(description + " segera tersedia.")
-                        .setPositiveButton("Tutup", null)
-                        .show();
+                announce(activity, description + " segera tersedia.");
                 break;
         }
+    }
+
+    private void announce(Activity activity, String message) {
+        new TransivaAlertDialogBuilder(activity)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("Tutup", null)
+                .show();
     }
 }

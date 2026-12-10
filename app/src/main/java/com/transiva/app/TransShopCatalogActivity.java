@@ -1,7 +1,6 @@
 package com.transiva.app;
 
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -35,6 +34,7 @@ import java.util.Locale;
 import java.util.Set;
 
 public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
+    private static final int PICK_CATEGORY = 302;
     private static final int BLUE = 0xff0c6cea;
     private final ArrayList<JSONObject> stores = new ArrayList<>();
     private final Set<String> storeIds = new HashSet<>();
@@ -42,7 +42,8 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
     private final TransShopPageRequest request = new TransShopPageRequest();
     private final Runnable searchChange = this::startSearch;
     private EditText search;
-    private TextView status;
+    private TextView status, delivery, title;
+    private String loadedDelivery = "";
     private RecyclerView results;
     private ShopAdapter adapter;
     private String category, label, cursor = "", query = "";
@@ -51,11 +52,10 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        category = getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY);
-        label = getIntent().getBooleanExtra(TransShopActivity.EXTRA_MART, false)
-                ? "Sembako & Harian" : TransShopCategoriesActivity.label(category);
-        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
+        category = state == null ? getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY)
+                : state.getString(TransShopCategoriesActivity.CATEGORY);
+        label = TransShopCategoriesActivity.label(category);
+        boolean dark = CustomerAppSettings.isDarkMode(this);
         ink = dark ? 0xffedf5ff : 0xff143459;
         muted = dark ? 0xffb7cce5 : 0xff536d87;
         link = dark ? 0xff98cbff : 0xff075ec9;
@@ -64,6 +64,11 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         accentSurface = dark ? 0xff203957 : 0xffdfedff;
         CustomerWindowPolicy.status(getWindow(), dark ? 0xff102d5c : BLUE);
         CustomerWindowPolicy.navigation(getWindow(), 0xff05101d);
+        if (!DeliveryAddressGate.valid(this)) {
+            DeliveryAddressGate.showUnavailable(this, "TransShop");
+            DeliveryAddressGate.require(this, "TransShop");
+            return;
+        }
         LinearLayout root = column();
         root.setPadding(dp(14), dp(6), dp(14), dp(6));
         root.setBackgroundColor(background);
@@ -77,10 +82,30 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         back.setContentDescription("Kembali");
         header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
         back.setOnClickListener(view -> finish());
-        header.addView(text(getIntent().getBooleanExtra(TransShopActivity.EXTRA_MART, false)
-                ? "TransMart" : label.isEmpty() ? "Toko Terdaftar" : label, 21, true),
-                new LinearLayout.LayoutParams(0, -2, 1));
+        title = text(label.isEmpty() ? "TransShop" : label, 21, true);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView categories = text("Kategori  ›", 12, true);
+        categories.setTextColor(link);
+        categories.setGravity(Gravity.CENTER);
+        categories.setPadding(dp(12), 0, dp(12), 0);
+        categories.setMinHeight(dp(44));
+        categories.setBackground(shape(accentSurface, 12));
+        categories.setOnClickListener(view -> startActivityForResult(
+                new Intent(this, TransShopCategoriesActivity.class)
+                        .putExtra(TransShopCategoriesActivity.FROM_CATALOG, true), PICK_CATEGORY));
+        header.addView(categories, new LinearLayout.LayoutParams(-2, -2));
         add(root, header, 0);
+
+        delivery = text("", 12, true);
+        delivery.setGravity(Gravity.CENTER_VERTICAL);
+        delivery.setPadding(dp(12), dp(6), dp(12), dp(6));
+        delivery.setMinHeight(dp(44));
+        delivery.setMaxLines(2);
+        delivery.setEllipsize(TextUtils.TruncateAt.END);
+        delivery.setBackground(shape(surface, 12));
+        delivery.setOnClickListener(view -> DeliveryAddressGate.edit(this, "TransShop"));
+        add(root, delivery, 3);
+        bindDelivery();
 
         search = new EditText(this);
         search.setSingleLine(true);
@@ -101,7 +126,7 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
             search.setCompoundDrawablePadding(dp(8));
         }
         search.setPadding(dp(12), dp(8), dp(12), dp(8));
-        add(root, search, 2);
+        add(root, search, 6);
         if (state != null) search.setText(state.getString("query", ""));
 
         status = text("", 13, false);
@@ -139,6 +164,45 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         });
         status.setOnClickListener(view -> { if (failed && stores.isEmpty()) load(); });
         startSearch();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (!DeliveryAddressGate.valid(this)) {
+            if (delivery != null) recreate();
+            return;
+        }
+        if (delivery == null) {
+            recreate();
+            return;
+        }
+        String previous = loadedDelivery;
+        bindDelivery();
+        if (!previous.equals(loadedDelivery)) {
+            main.removeCallbacks(searchChange);
+            startSearch();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_CATEGORY || resultCode != RESULT_OK || data == null) return;
+        String selected = data.getStringExtra(TransShopCategoriesActivity.CATEGORY);
+        if (TextUtils.equals(category, selected)) return;
+        category = selected;
+        label = TransShopCategoriesActivity.label(category);
+        if (title == null) return;
+        title.setText(label.isEmpty() ? "TransShop" : label);
+        main.removeCallbacks(searchChange);
+        startSearch();
+    }
+
+    private void bindDelivery() {
+        String address = DeliveryAddressGate.address(this);
+        JSONObject point = DeliveryAddressGate.point(this);
+        loadedDelivery = address + "|" + (point == null ? "" : point.optDouble("lat") + "," + point.optDouble("lng"));
+        delivery.setText("Antar ke  ·  " + address + "  ›");
+        delivery.setContentDescription("Antar ke " + address + ". Ubah alamat pengantaran.");
     }
 
     private void clearResults() {
@@ -315,7 +379,8 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putString("query", search.getText().toString());
+        state.putString(TransShopCategoriesActivity.CATEGORY, category);
+        if (search != null) state.putString("query", search.getText().toString());
     }
 
     @Override protected void onDestroy() {

@@ -25,6 +25,7 @@ final class CustomerServiceArtworkView extends View {
     private final float density;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF outer=new RectF();
+    private boolean floatingMotion;
     CustomerServiceArtworkView(Context context,int resource,int preferredPixels,boolean fullTile){
         super(context);this.fullTile=fullTile;preferred=preferredPixels;density=getResources().getDisplayMetrics().density;
         artwork=resource==0?null:context.getDrawable(resource).mutate();
@@ -38,6 +39,19 @@ final class CustomerServiceArtworkView extends View {
         CustomerAppSettings.preserveArtwork(this);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
+    static boolean motionEnabled(Context context) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            return android.animation.ValueAnimator.areAnimatorsEnabled();
+        }
+        return android.provider.Settings.Global.getFloat(context.getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
+    }
+
+    void enableFloatingMotion() {
+        floatingMotion = motionEnabled(getContext());
+        invalidate();
+    }
+
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         int side=preferred;
         if(MeasureSpec.getMode(widthSpec)!=MeasureSpec.UNSPECIFIED)side=Math.min(side,MeasureSpec.getSize(widthSpec));
@@ -58,7 +72,21 @@ final class CustomerServiceArtworkView extends View {
                 artwork.setBounds(left, top, left + Math.round(visibleArt.width * factor),
                         top + Math.round(visibleArt.height * factor));
             }
-            artwork.draw(canvas);
+            if (floatingMotion && getWindowVisibility() == VISIBLE && isShown()
+                    && (android.os.Build.VERSION.SDK_INT < 26
+                    || android.animation.ValueAnimator.areAnimatorsEnabled())) {
+                float phase = (android.os.SystemClock.uptimeMillis() % 3400L) / 3400f;
+                float wave = (float) Math.sin(2 * Math.PI * phase);
+                int layer = canvas.save();
+                canvas.translate(0f, -wave * side * .032f);
+                canvas.rotate(wave * 3.2f, getWidth() / 2f, getHeight() / 2f);
+                canvas.scale(.94f, .94f, getWidth() / 2f, getHeight() / 2f);
+                artwork.draw(canvas);
+                canvas.restoreToCount(layer);
+                postInvalidateDelayed(32);
+            } else {
+                artwork.draw(canvas);
+            }
             return;
         }
         float stroke=Math.max(1,density),radius=Math.min(12*density,side/5f);

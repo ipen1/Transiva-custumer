@@ -1,6 +1,5 @@
 package com.transiva.app;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -17,8 +16,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Compact TransShop choices; existing delivery gate and shopping routes are retained. */
+/** Entry point for registered-store shopping with a saved delivery address. */
 public class TransShopActivity extends CustomerAdaptiveActivity {
+    static final String EXTRA_MART = "trans_mart";
+    private boolean mart;
+
+    private String serviceName() {
+        return mart ? "TransMart" : "TransShop";
+    }
     private final int blue = Color.rgb(12, 108, 234);
     private final int ink = Color.rgb(20, 52, 89);
     private TextView deliveryLabel;
@@ -51,8 +56,12 @@ public class TransShopActivity extends CustomerAdaptiveActivity {
         parent.addView(view, params);
     }
 
-    private void open(Class<?> target) {
-        startActivity(new Intent(this, target));
+    private void openCatalog() {
+        Intent intent = mart ? new Intent(this, TransShopCatalogActivity.class)
+                .putExtra(EXTRA_MART, true)
+                .putExtra(TransShopCategoriesActivity.CATEGORY, TransShopCategoriesActivity.RETAIL)
+                : new Intent(this, TransShopCategoriesActivity.class);
+        startActivity(intent);
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
@@ -73,7 +82,7 @@ public class TransShopActivity extends CustomerAdaptiveActivity {
     }
 
     private void choice(LinearLayout root, String title, String description, String action,
-                        int imageRes, int accent, Class<?> target, boolean stacked) {
+                        int imageRes, int accent, boolean stacked) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -139,17 +148,18 @@ public class TransShopActivity extends CustomerAdaptiveActivity {
                     new int[]{Color.WHITE,Color.TRANSPARENT,Color.TRANSPARENT}));
         });
         card.setContentDescription(title + ". " + description + ". " + action);
-        card.setOnClickListener(view -> open(target));
+        card.setOnClickListener(view -> openCatalog());
         add(root, card, 12);
     }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        mart = getIntent().getBooleanExtra(EXTRA_MART, false);
         CustomerWindowPolicy.status(getWindow(), blue);
         CustomerWindowPolicy.navigation(getWindow(), Color.rgb(5, 16, 29));
         if (!DeliveryAddressGate.valid(this)) {
-            DeliveryAddressGate.showUnavailable(this, "TransShop");
-            DeliveryAddressGate.require(this, "TransShop");
+            DeliveryAddressGate.showUnavailable(this, serviceName());
+            DeliveryAddressGate.require(this, serviceName());
             return;
         }
         boolean stacked = getResources().getConfiguration().screenWidthDp < 340
@@ -183,7 +193,7 @@ public class TransShopActivity extends CustomerAdaptiveActivity {
         back.setContentDescription("Kembali");
         back.setOnClickListener(view -> finish());
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(text("TransShop", 23, true, ink), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(text(serviceName(), 23, true, ink), new LinearLayout.LayoutParams(0, -2, 1));
         add(root, header, 0);
 
         LinearLayout address = new LinearLayout(this);
@@ -206,23 +216,17 @@ public class TransShopActivity extends CustomerAdaptiveActivity {
         address.setFocusable(true);
         address.setForeground(new RippleDrawable(ColorStateList.valueOf(Color.argb(28, 12, 108, 234)),
                 null, bg(Color.WHITE, 12)));
-        address.setOnClickListener(view -> DeliveryAddressGate.edit(this, "TransShop"));
+        address.setOnClickListener(view -> DeliveryAddressGate.edit(this, serviceName()));
         DeliveryAddressAttention.attach(address);
         deliveryCard = address;
         updateDelivery();
         add(root, address, 8);
 
-        add(root, text("Belanja dengan caramu", 16, true, blue), 16);
-        add(root, text("Pilih toko atau titip belanja dari lokasi pilihanmu.", 13, false,
-                Color.rgb(83, 103, 124)), 5);
-        choice(root, "Toko Terdaftar", "Jelajahi toko dan produk berdasarkan kategori.",
-                "Pilih kategori", R.drawable.transshop_registered_background,
-                blue, TransShopCategoriesActivity.class, stacked);
-        choice(root, "Belanja Bebas", "Tentukan lokasi di peta, driver bantu belanja dan antar.",
-                "Buka peta belanja", R.drawable.transshop_free_background,
-                Color.rgb(15, 125, 139), TransShopLegacyActivity.class, stacked);
-        TextView note = text("Dua cara belanja, satu kemudahan.", 11, false, Color.rgb(112, 130, 149));
-        note.setGravity(Gravity.CENTER);
-        add(root, note, 16);
+        choice(root, mart ? "Sembako & Harian" : "Toko Terdaftar",
+                mart ? "Belanja kebutuhan harian dari toko mitra."
+                        : "Jelajahi toko mitra dan produk berdasarkan kategori.",
+                mart ? "Lihat toko" : "Pilih kategori",
+                mart ? R.drawable.transshop_retail : R.drawable.transshop_registered_background,
+                blue, stacked);
     }
 }

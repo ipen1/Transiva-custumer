@@ -1605,7 +1605,10 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
             box.addView(hint);
         } else if (rating > 0) {
             box.setBackground(roundStroke("#F0FDF4", "#BBF7D0", 13, 1));
-            TextView label = text("Driver sudah dinilai  " + starText(rating), 10, "#15803D", true);
+            String prefix = "Driver sudah dinilai  ";
+            TextView label = text("", 10, "#15803D", true);
+            label.setText(DriverRatingStars.styled(label, prefix + starText(rating),
+                    prefix.length(), Math.min(5, rating)));
             box.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         } else {
             box.setBackground(roundStroke("#FFF7ED", "#FED7AA", 13, 1));
@@ -1669,6 +1672,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         stars.setNumStars(5);
         stars.setStepSize(1f);
         stars.setRating(5f);
+        DriverRatingStars.tint(stars);
         LinearLayout.LayoutParams starsLp = new LinearLayout.LayoutParams(-2, -2);
         starsLp.setMargins(0, dp(6), 0, 0);
         box.addView(stars, starsLp);
@@ -1849,8 +1853,8 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         for (int i = 1; i <= 5; i++) {
             final int starValue = i;
-            TextView star = text(i <= input.rating ? "★" : "☆", 32,
-                    i <= input.rating ? "#FACC15" : "#94A3B8", true);
+            TextView star = text("", 32, "#71839B", true);
+            DriverRatingStars.render(star, i <= input.rating);
             star.setGravity(Gravity.CENTER);
             star.setContentDescription("Beri " + i + " bintang");
             star.setClickable(true);

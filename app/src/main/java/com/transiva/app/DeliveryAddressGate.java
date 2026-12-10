@@ -93,10 +93,15 @@ public final class DeliveryAddressGate {
    if(profile!=null){
     String saved=profile.optString("delivery_address","").trim();
     if(!saved.isEmpty()){
-     Intent intent=new Intent(current,"TransFood".equalsIgnoreCase(service)?TransFoodActivity.class:TransShopActivity.class);
-     if(("TransFood".equalsIgnoreCase(service)&&current instanceof TransFoodActivity)
-       ||("TransShop".equalsIgnoreCase(service)&&current instanceof TransShopActivity))current.recreate();
-     else current.startActivity(intent);
+     boolean food="TransFood".equalsIgnoreCase(service);
+     boolean mart="TransMart".equalsIgnoreCase(service);
+     if((food && current instanceof TransFoodActivity) || (!food && current instanceof TransShopActivity)) {
+      current.recreate();
+     }else{
+      Intent intent=new Intent(current,food?TransFoodActivity.class:TransShopActivity.class);
+      if(mart)intent.putExtra(TransShopActivity.EXTRA_MART,true);
+      current.startActivity(intent);
+     }
     }else explainMissing(current,service);
    }else new TransivaAlertDialogBuilder(current).setTitle("Alamat belum dapat diperiksa")
      .setMessage("Koneksi ke server belum berhasil. Coba lagi atau simpan alamat delivery melalui profil.")

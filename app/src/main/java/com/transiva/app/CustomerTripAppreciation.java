@@ -29,7 +29,7 @@ import java.util.Locale;
 /** Appreciation for the driver assigned to a finished, customer-owned order. */
 final class CustomerTripAppreciation {
     private static final int[] TIPS = {2000, 5000, 10000, 20000, 50000};
-    private static final int BLUE = 0xff0e65dc, GOLD = 0xffbd7800;
+    private static final int BLUE = 0xff0e65dc;
     private final Activity activity;
     private final String orderId, source;
     private final Dialog dialog;
@@ -264,8 +264,8 @@ final class CustomerTripAppreciation {
     private void update() {
         int count=saved>0?saved:selected;
         for(int i=0;i<stars.length;i++) {
-            stars[i].setText(i<count?"★":"☆");
-            stars[i].setTextColor(i<count?(dark?0xffffce72:GOLD):secondary);
+            stars[i].setTextColor(secondary);
+            DriverRatingStars.render(stars[i], i < count);
             stars[i].setSelected(i<count);
             stars[i].setEnabled(!busy&&saved==0);
         }

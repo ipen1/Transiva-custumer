@@ -1950,7 +1950,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
      *
      * Tujuan:
      * - layanan utama berada tepat setelah header, sehingga terasa seperti aplikasi super-app modern;
-     * - 4 kolom x 2 baris pada ponsel normal, tetap aman pada layar kecil karena setiap item memakai weight;
+     * - Dua baris layanan memakai kolom berbobot agar ikon muat pada layar kecil;
      * - tidak memakai lebar piksel tetap, sehingga tidak terpotong pada 320dp, mode font besar, atau tablet;
      * - ikon memakai aset premium baru hasil desain Transiva.
      */
@@ -1986,8 +1986,6 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         gridLp.setMargins(0, dp(6), 0, 0);
         section.addView(grid, gridLp);
 
-        // Smart Dashboard 5.1: lima layanan utama dalam satu baris agar status order
-        // langsung terlihat pada layar pertama tanpa membuang ruang vertikal.
         grid.addView(serviceRow(
                 service("TransRide", "ic_service_ride_premium", TransRideActivity.class),
                 service("TransCar", "ic_service_car_premium", PassengerCarActivity.class),
@@ -1995,64 +1993,18 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 service("TransShop", "ic_service_shop_premium", TransShopActivity.class),
                 service("TransSend", "ic_service_send_premium", TransPickupActivity.class)
         ));
-    }
 
-    /**
-     * Semua fitur sekunder tetap tersedia, tetapi tidak memenuhi Dashboard utama.
-     * Nama yang tampil sengaja memakai bahasa pengguna, bukan istilah internal sistem.
-     */
-    protected void showAllServicesDialog() {
-        final String[] labels = {
-                "TransCar — Pesan mobil",
-                "Split Pay — Patungan pembayaran",
-                "Family — Kelola keluarga",
-                "Poin Transiva — Misi & hadiah",
-                "Referral — Ajak teman",
-                "Tempat Favorit",
-                "Pusat Keamanan",
-                "Transiva Pay — Isi saldo",
-                "Asisten Transiva",
-                "TransMart — Segera hadir"
-        };
-        new TransivaAlertDialogBuilder(this)
-                .setTitle("Semua Fitur")
-                .setItems(labels, (dialog, which) -> {
-                    switch (which) {
-                        case 0:
-                            startActivity(new Intent(this, PassengerCarActivity.class));
-                            break;
-                        case 1:
-                            Toast.makeText(this, "Pilih Transiva Pay saat memesan, lalu pilih Split Pay untuk patungan.", Toast.LENGTH_LONG).show();
-                            startActivity(new Intent(this, TransRideActivity.class));
-                            break;
-                        case 2:
-                            startActivity(new Intent(this, TransivaFamilyActivity.class));
-                            break;
-                        case 3:
-                            startActivity(new Intent(this, CustomerLoyaltyActivity.class));
-                            break;
-                        case 4:
-                            startActivity(new Intent(this, CustomerReferralActivity.class));
-                            break;
-                        case 5:
-                            startActivity(new Intent(this, FavoritePlacesActivity.class));
-                            break;
-                        case 6:
-                            startActivity(new Intent(this, SafetyCenterActivity.class));
-                            break;
-                        case 7:
-                            startActivity(new Intent(this, CustomerTopUpActivity.class));
-                            break;
-                        case 8:
-                            startActivity(new Intent(this, TransAssistantActivity.class));
-                            break;
-                        default:
-                            Toast.makeText(this, "TransMart segera hadir.", Toast.LENGTH_SHORT).show();
-                            break;
-                    }
-                })
-                .setNegativeButton("Tutup", null)
-                .show();
+        CustomerAdditionalService[] services = CustomerAdditionalService.values();
+        View[] additional = new View[services.length];
+        for (int i = 0; i < services.length; i++) {
+            CustomerAdditionalService service = services[i];
+            additional[i] = serviceAction(service.title, service.artwork, true, () -> service.open(this));
+            additional[i].setContentDescription(service.title + ". " + service.description);
+        }
+        View secondaryRow = serviceRow(additional);
+        LinearLayout.LayoutParams secondaryLp = (LinearLayout.LayoutParams) secondaryRow.getLayoutParams();
+        secondaryLp.topMargin = dp(5);
+        grid.addView(secondaryRow);
     }
 
     protected View serviceRow(View... items) {
@@ -2078,28 +2030,20 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         return serviceAction(title, icon, () -> startActivity(new Intent(this, destination)));
     }
 
-    protected View serviceComingSoon(String title, String icon) {
-        FrameLayout wrapper = new FrameLayout(this);
-        View base = serviceAction(title, icon, () -> Toast.makeText(
-                this,
-                "TransMart segera hadir. Nantikan pembaruannya!",
-                Toast.LENGTH_SHORT
-        ).show());
-        wrapper.addView(base, new FrameLayout.LayoutParams(-1, -2));
-
-        TextView badge = text("COMING SOON", 7, "#FFFFFF", true);
-        badge.setGravity(Gravity.CENTER);
-        badge.setPadding(dp(6), dp(3), dp(6), dp(3));
-        badge.setBackground(Shape.round("#FF8A00", dp(10)));
-        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(-2, -2);
-        badgeLp.gravity = Gravity.TOP | Gravity.END;
-        badgeLp.setMargins(0, dp(1), dp(1), 0);
-        wrapper.addView(badge, badgeLp);
-        wrapper.setContentDescription("TransMart segera hadir");
-        return wrapper;
+    protected View serviceAction(String title, String icon, Runnable action) {
+        int art;
+        switch (icon) {
+            case "ic_service_ride_premium": art = R.drawable.home_ic_service_ride_premium; break;
+            case "ic_service_car_premium": art = R.drawable.home_ic_service_car_premium; break;
+            case "ic_service_food_premium": art = R.drawable.home_ic_service_food_premium; break;
+            case "ic_service_shop_premium": art = R.drawable.home_ic_service_shop_premium; break;
+            case "ic_service_send_premium": art = R.drawable.home_ic_service_send_premium; break;
+            default: art = 0;
+        }
+        return serviceAction(title, art == 0 ? drawable(icon) : art, art != 0, action);
     }
 
-    protected View serviceAction(String title, String icon, Runnable action) {
+    private View serviceAction(String title, int artworkRes, boolean premium, Runnable action) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -2126,17 +2070,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 break;
         }
 
-        int art;
-        switch (icon) {
-            case "ic_service_ride_premium": art = R.drawable.home_ic_service_ride_premium; break;
-            case "ic_service_car_premium": art = R.drawable.home_ic_service_car_premium; break;
-            case "ic_service_food_premium": art = R.drawable.home_ic_service_food_premium; break;
-            case "ic_service_shop_premium": art = R.drawable.home_ic_service_shop_premium; break;
-            case "ic_service_send_premium": art = R.drawable.home_ic_service_send_premium; break;
-            default: art = 0;
-        }
-        CustomerServiceArtworkView artwork = new CustomerServiceArtworkView(
-                this, art == 0 ? drawable(icon) : art, iconSize, art != 0);
+        CustomerServiceArtworkView artwork = new CustomerServiceArtworkView(this, artworkRes, iconSize, premium);
         // AT_MOST width from the weighted menu column bounds the complete square tile.
         card.addView(artwork, new LinearLayout.LayoutParams(-2, -2));
 
@@ -2199,6 +2133,11 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         if (("TransFood".equalsIgnoreCase(serviceName) || "TransShop".equalsIgnoreCase(serviceName))
                 && !DeliveryAddressGate.require(this, serviceName)) return;
         recordServiceUsage(serviceName);
+        CustomerAdditionalService additional = CustomerAdditionalService.find(serviceName);
+        if (additional != null) {
+            additional.open(this);
+            return;
+        }
         if ("TransRide".equalsIgnoreCase(serviceName)) {
             startActivity(new Intent(this, TransRideActivity.class));
         } else if ("TransCar".equalsIgnoreCase(serviceName)) {
@@ -2210,8 +2149,6 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
             startActivity(new Intent(this, TransPickupActivity.class));
         } else if ("TransShop".equalsIgnoreCase(serviceName)) {
             startActivity(new Intent(this, TransShopActivity.class));
-        } else if ("TransMart".equalsIgnoreCase(serviceName)) {
-            Toast.makeText(this, "TransMart segera hadir. Nantikan pembaruannya!", Toast.LENGTH_SHORT).show();
         } else {
             startActivity(new Intent(this, TransRideActivity.class));
         }

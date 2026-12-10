@@ -284,7 +284,9 @@ public final class CustomerAppSettings {
                 toggle.setTrackTintList(CustomerSwitchStyle.track(dark));
                 s.lastThumb=toggle.getThumbTintList();s.lastTrack=toggle.getTrackTintList();}
         }
-        if(v instanceof ProgressBar){ProgressBar p=(ProgressBar)v;
+        if(v instanceof android.widget.RatingBar){
+            if(mode)DriverRatingStars.tint((android.widget.RatingBar)v);
+        } else if(v instanceof ProgressBar){ProgressBar p=(ProgressBar)v;
             boolean freshProgress=!s.ready||p.getProgressTintList()!=s.lastProgress, freshIndeterminate=!s.ready||p.getIndeterminateTintList()!=s.lastIndeterminate;
             if(freshProgress)s.progress=p.getProgressTintList();if(freshIndeterminate)s.indeterminate=p.getIndeterminateTintList();
             if(mode||freshProgress||freshIndeterminate){p.setProgressTintList(dark?ColorStateList.valueOf(CustomerThemeColors.ACCENT):s.progress);

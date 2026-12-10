@@ -17,8 +17,9 @@ import android.widget.TextView;
 
 public final class TransShopCategoriesActivity extends CustomerAdaptiveActivity {
     static final String CATEGORY = "transshop_category";
+    static final String RETAIL = "retail";
     private static final int BLUE = 0xff0c6cea;
-    private static final String[] CODES = {"fashion", "beauty", "retail", "elektronik", "otomotif", "atk", "sport", "kesehatan"};
+    private static final String[] CODES = {"fashion", "beauty", RETAIL, "elektronik", "otomotif", "atk", "sport", "kesehatan"};
     private static final String[] LABELS = {"Fashion", "Beauty", "Retail", "Elektronik", "Otomotif", "ATK", "Sport", "Kesehatan"};
     private static final String[] SUBTITLES = {"Pakaian & sepatu", "Rias & perawatan", "Kebutuhan harian",
             "Gawai & aksesori", "Suku cadang & aksesori", "Alat tulis & kantor", "Perlengkapan olahraga", "Perlengkapan kesehatan"};

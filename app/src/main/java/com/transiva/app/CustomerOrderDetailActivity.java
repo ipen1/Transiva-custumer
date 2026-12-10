@@ -335,7 +335,8 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
             LinearLayout savedStars = new LinearLayout(this);
             savedStars.setGravity(Gravity.CENTER);
             for (int i = 1; i <= 5; i++) {
-                TextView star = text(i <= savedRating ? "★" : "☆", 39, i <= savedRating ? Color.parseColor("#FFB000") : Color.parseColor("#CBD5E1"), true);
+                TextView star = text("", 39, Color.parseColor("#71839B"), true);
+                DriverRatingStars.render(star, i <= savedRating);
                 star.setGravity(Gravity.CENTER); savedStars.addView(star, new LinearLayout.LayoutParams(0, dp(56), 1));
             }
             reviewCard.addView(savedStars, new LinearLayout.LayoutParams(-1, -2));
@@ -403,8 +404,7 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
         selectedRating = rating;
         for (int i = 0; i < starViews.length; i++) {
             boolean active = i < rating;
-            starViews[i].setText(active ? "★" : "☆");
-            starViews[i].setTextColor(active ? Color.parseColor("#FFB000") : Color.parseColor("#CBD5E1"));
+            DriverRatingStars.render(starViews[i], active);
             if (animate && active) animateStar(starViews[i], i * 55L);
         }
         if (starViews[rating - 1] != null) starViews[rating - 1].performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);

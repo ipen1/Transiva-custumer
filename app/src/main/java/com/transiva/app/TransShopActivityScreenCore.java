@@ -253,6 +253,10 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected String catalogStoreName = "";
     protected boolean catalogPickup = false;
+
+    private String shoppingName() {
+        return getIntent().hasExtra("transshop_store_json") ? "TransShop" : "TransTitip";
+    }
     protected String pickupAddress = "Lokasi Belanja";
     protected String deliveryAddress = "Lokasi Pengantaran";
     protected boolean destroyed = false;
@@ -405,7 +409,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout wordmark=new LinearLayout(this);wordmark.setOrientation(LinearLayout.VERTICAL);wordmark.setGravity(Gravity.CENTER_VERTICAL);
         String category = TransShopCategoriesActivity.label(
                 getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY));
-        TextView title = text(category.isEmpty() ? "TransShop" : category, 17, "#0B3A78", true);wordmark.addView(title);
+        TextView title = text(category.isEmpty() ? shoppingName() : category, 17, "#0B3A78", true);wordmark.addView(title);
         TextView signature=text("KARYA DIGITAL INDONESIA",7,"#A17A2B",true);wordmark.addView(signature);
         titleRow.addView(wordmark,new LinearLayout.LayoutParams(0,-1,1));
 
@@ -540,7 +544,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         bottomLp.setMargins(0, dp(6), 0, 0);
         root.addView(bottomCard, bottomLp);
 
-        driverAvailabilityText = text("Tidak ada driver TransShop yang online", 10, "#B91C1C", true);
+        driverAvailabilityText = text("Tidak ada driver yang online", 10, "#B91C1C", true);
         driverAvailabilityText.setGravity(Gravity.CENTER);
         driverAvailabilityText.setPadding(dp(8), dp(5), dp(8), dp(5));
         driverAvailabilityText.setBackground(roundStroke("#FEF2F2", "#FECACA", dp(10), 1));
@@ -1376,7 +1380,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             CustomerPageTransition.openWithFade(this, i);
             finish();
         } catch (Exception e) {
-            toastDialog("Order TransShop berhasil dibuat. ID: " + orderId);
+            toastDialog("Pesanan " + shoppingName() + " berhasil dibuat. ID: " + orderId);
         }
     }
 

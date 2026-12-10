@@ -52,7 +52,8 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         category = getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY);
-        label = TransShopCategoriesActivity.label(category);
+        label = getIntent().getBooleanExtra(TransShopActivity.EXTRA_MART, false)
+                ? "Sembako & Harian" : TransShopCategoriesActivity.label(category);
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         ink = dark ? 0xffedf5ff : 0xff143459;
@@ -76,7 +77,8 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         back.setContentDescription("Kembali");
         header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
         back.setOnClickListener(view -> finish());
-        header.addView(text(label.isEmpty() ? "Toko Terdaftar" : label, 21, true),
+        header.addView(text(getIntent().getBooleanExtra(TransShopActivity.EXTRA_MART, false)
+                ? "TransMart" : label.isEmpty() ? "Toko Terdaftar" : label, 21, true),
                 new LinearLayout.LayoutParams(0, -2, 1));
         add(root, header, 0);
 
@@ -293,16 +295,6 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
         return text.toString();
     }
 
-    private TextView mapAction() {
-        TextView map = text("Titip belanja lewat peta  ›", 12, true);
-        map.setMinHeight(dp(44));
-        map.setGravity(Gravity.CENTER);
-        map.setTextColor(link);
-        map.setBackground(shape(accentSurface, 11));
-        map.setOnClickListener(view -> startActivity(new Intent(this, TransShopLegacyActivity.class)));
-        return map;
-    }
-
     private ImageView image(String url, int placeholder) {
         ImageView image = new ImageView(this);
         TransShopImages.load(image, url);
@@ -358,7 +350,6 @@ public class TransShopCatalogActivity extends CustomerAdaptiveActivity {
                     more.setOnClickListener(v -> load());
                     add(footer,more,0);
                 }
-                if (!loading || !stores.isEmpty()) add(footer,mapAction(),footer.getChildCount()==0?0:6);
                 frame.setPadding(0,0,0,dp(6));
                 frame.addView(footer, new FrameLayout.LayoutParams(-1, -2));
             }

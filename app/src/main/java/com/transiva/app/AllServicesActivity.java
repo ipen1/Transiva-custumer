@@ -39,15 +39,30 @@ public class AllServicesActivity extends CustomerAdaptiveActivity {
         add(root,"🛡","Pusat Keamanan","Fitur keamanan perjalanan", SafetyCenterActivity.class);
         add(root,"💳","Transiva Pay","Isi saldo untuk pembayaran", CustomerTopUpActivity.class);
         add(root,"✨","Asisten Transiva","Bantuan pintar untuk aktivitasmu", TransAssistantActivity.class);
-        add(root,"🛒","TransMart","Segera hadir", null);
+        add(root,"🛍","TransShop","Pilih produk dari toko terdaftar", TransShopActivity.class);
+        add(root,"📍",CustomerAdditionalService.TITIP);
+        add(root,"✂",CustomerAdditionalService.BARBER);
+        add(root,"📱",CustomerAdditionalService.DIGITAL);
+        add(root,"🛒",CustomerAdditionalService.MART);
         return scroll;
     }
-    private void add(LinearLayout root,String icon,String title,String sub,Class<?> cls){
+    private void add(LinearLayout root, String icon, CustomerAdditionalService service) {
+        add(root, icon, service.title, service.description, () -> service.open(this));
+    }
+
+    private void add(LinearLayout root, String icon, String title, String sub, Class<?> cls) {
+        add(root, icon, title, sub, () -> {
+            if ("Split Pay".equals(title)) showSplitPayInfo();
+            else startActivity(new Intent(this, cls));
+        });
+    }
+
+    private void add(LinearLayout root,String icon,String title,String sub,Runnable open){
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.HORIZONTAL); card.setGravity(Gravity.CENTER_VERTICAL); card.setPadding(dp(14),dp(13),dp(14),dp(13)); card.setBackground(bg("#FFFFFF","#DFEBF7",16));
         TextView i=tx(icon,25,"#0B3A78",false); card.addView(i,new LinearLayout.LayoutParams(dp(42),dp(42)));
         LinearLayout copy=new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL); copy.addView(tx(title,15,"#0B3A78",true)); copy.addView(tx(sub,11,"#64748B",false)); card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         TextView arrow=tx("›",28,"#0878F9",false); card.addView(arrow);
-        card.setOnClickListener(v->{ if("Split Pay".equals(title)) { showSplitPayInfo(); return; } if(cls!=null) startActivity(new Intent(this,cls)); else Toast.makeText(this,"TransMart segera hadir.",Toast.LENGTH_SHORT).show(); });
+        card.setOnClickListener(v -> open.run());
         root.addView(card,lp(8,0));
     }
     private void showSplitPayInfo() {

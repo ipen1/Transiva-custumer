@@ -18,17 +18,18 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 final class CustomerMapMerchantLabels extends View {
+    interface Source<T> { T get(); }
+
     private final Map<Marker,String> names = new LinkedHashMap<>();
-    private final Supplier<GoogleMap> maps;
-    private final Supplier<List<LatLng>> route;
+    private final Source<GoogleMap> maps;
+    private final Source<List<LatLng>> route;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final float density;
 
-    CustomerMapMerchantLabels(Context context, Supplier<GoogleMap> maps, Supplier<List<LatLng>> route) {
+    CustomerMapMerchantLabels(Context context, Source<GoogleMap> maps, Source<List<LatLng>> route) {
         super(context);
         this.maps = maps;
         this.route = route;

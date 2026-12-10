@@ -179,12 +179,16 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
         },()->network.post(main,()->toast("Sistem sedang sibuk.")));
     }
 
-    private void read(String mode,java.util.function.Consumer<JSONObject> ui) {
+    private interface ProfileResponse {
+        void onResult(JSONObject response);
+    }
+
+    private void read(String mode, ProfileResponse ui) {
         network.execute(()->{
             JSONObject result=new JSONObject();
             try{result=TransivaHttpRepository.getJsonOnce(this,url(mode,outlet),8500);}catch(Exception ignored){}
-            JSONObject delivered=result;network.post(main,()->ui.accept(delivered));
-        },()->network.post(main,()->ui.accept(new JSONObject())));
+            JSONObject delivered=result;network.post(main,()->ui.onResult(delivered));
+        },()->network.post(main,()->ui.onResult(new JSONObject())));
     }
     private void retry(JSONObject result){panel.addView(label(result.optString("message","Profil belum dapat dimuat."),14,false));panel.addView(button("Coba lagi",this::load));}
     private void toast(String text){android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_SHORT).show();}

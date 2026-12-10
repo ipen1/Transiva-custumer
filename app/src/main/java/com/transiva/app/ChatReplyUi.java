@@ -16,17 +16,21 @@ import android.view.View;
 import org.json.JSONObject;
 
 final class ChatReplyUi {
+    interface PhotoOpener { void open(String url); }
+    interface VoiceResolver { String resolve(String message); }
+    interface ReplyPermission { boolean canReply(); }
+
     private final Activity host;
     private final String self;
     private LinearLayout composer;
     private TextView draftText;
     private EditText input;
     private long selected;
-    private final java.util.function.Consumer<String> openPhoto;
-    private final java.util.function.Function<String,String> voiceContent;
+    private final PhotoOpener openPhoto;
+    private final VoiceResolver voiceContent;
 
-    ChatReplyUi(Activity host,String self,java.util.function.Consumer<String> openPhoto,
-                java.util.function.Function<String,String> voiceContent) {
+    ChatReplyUi(Activity host,String self,PhotoOpener openPhoto,
+                VoiceResolver voiceContent) {
         this.host=host;this.self=self;this.openPhoto=openPhoto;this.voiceContent=voiceContent;
     }
 
@@ -52,10 +56,10 @@ final class ChatReplyUi {
         if(composer!=null)composer.setVisibility(View.GONE);
     }
 
-    LinearLayout row(JSONObject message, java.util.function.BooleanSupplier canReply) {
+    LinearLayout row(JSONObject message, ReplyPermission permission) {
         long id=message.optLong("id");
         return new ReplyRow(id, () -> {
-            if(id<=0 || !canReply.getAsBoolean() || composer==null)return;
+            if(id<=0 || !permission.canReply() || composer==null)return;
             selected=id;
             draftText.setText("Balas "+author(message)+" · "+preview(message.optString("message")));
             composer.setVisibility(View.VISIBLE);
@@ -89,12 +93,12 @@ final class ChatReplyUi {
         if(value.startsWith("[[IMAGE2]]")||value.startsWith("[[IMAGE]]")){
             String[] links=value.substring(value.indexOf("]]")+2).split("\\|",2);
             String photo=links.length==2?links[1]:links[0];
-            if(!photo.trim().isEmpty())openPhoto.accept(photo.trim());
+            if(!photo.trim().isEmpty())openPhoto.open(photo.trim());
             return;
         }
         android.app.AlertDialog.Builder dialogue=new android.app.AlertDialog.Builder(host)
                 .setTitle("Pesan "+author(original)).setPositiveButton("Tutup",null);
-        if(ChatVoiceNote.isVoice(value))dialogue.setView(ChatVoiceNote.createPlayerBubble(host,voiceContent.apply(value),false));
+        if(ChatVoiceNote.isVoice(value))dialogue.setView(ChatVoiceNote.createPlayerBubble(host,voiceContent.resolve(value),false));
         else if(value.startsWith(TraviSivaStickers.PREFIX))dialogue.setView(TraviSivaStickers.bubble(host,value));
         else dialogue.setMessage(value);
         dialogue.show();

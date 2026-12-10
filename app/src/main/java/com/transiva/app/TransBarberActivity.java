@@ -2,7 +2,6 @@ package com.transiva.app;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
@@ -13,7 +12,6 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.google.android.gms.location.LocationServices;
@@ -23,7 +21,6 @@ import com.google.android.gms.tasks.CancellationTokenSource;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.Locale;
 
 public final class TransBarberActivity extends CustomerAdaptiveActivity {
     private static final int REQUEST_LOCATION = 701;
@@ -32,7 +29,6 @@ public final class TransBarberActivity extends CustomerAdaptiveActivity {
     private final CustomerLifecycleNetworkScope network = new CustomerLifecycleNetworkScope();
     private CancellationTokenSource locationRequest;
     private TransivaGoogleMapView map;
-    private LinearLayout listings;
     private TextView status;
     private JSONArray shops = new JSONArray();
     private boolean visible;
@@ -43,10 +39,11 @@ public final class TransBarberActivity extends CustomerAdaptiveActivity {
         super.onCreate(state);
         CustomerWindowPolicy.status(getWindow(), 0xff075ec9);
         LinearLayout root = column();
-        root.setPadding(dp(14), dp(8), dp(14), dp(10));
+        root.setPadding(0, dp(4), 0, 0);
         root.setBackgroundColor(0xffeef6ff);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), 0, dp(12), dp(4));
         TextView back = text("‹", 30, true);
         back.setContentDescription("Kembali");
         back.setGravity(Gravity.CENTER);
@@ -65,28 +62,13 @@ public final class TransBarberActivity extends CustomerAdaptiveActivity {
         header.addView(refresh, new LinearLayout.LayoutParams(-2, dp(44)));
         root.addView(header);
         status = text("", 13, false);
-        status.setPadding(dp(4), dp(4), dp(4), dp(6));
+        status.setPadding(dp(14), dp(4), dp(14), dp(6));
         root.addView(status);
         status.setVisibility(View.GONE);
 
-        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         map = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.TRIP);
-        map.setBackground(surface(0xffdcecff));
-        map.setClipToOutline(true);
-        body.addView(map, wide ? new LinearLayout.LayoutParams(0, -1, 1.15f)
-                : new LinearLayout.LayoutParams(-1, 0, 1f));
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        LinearLayout.LayoutParams scrollSize = wide ? new LinearLayout.LayoutParams(0, -1, 1f)
-                : new LinearLayout.LayoutParams(-1, 0, 1f);
-        if (wide) scrollSize.setMarginStart(dp(10));
-        else scrollSize.topMargin = dp(8);
-        body.addView(scroll, scrollSize);
-        listings = column();
-        scroll.addView(listings, new ScrollView.LayoutParams(-1, -2));
+        map.enableFullTripGestures();
+        root.addView(map, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         map.initialize(state == null ? null : state.getBundle("barber_map"), new TransivaGoogleMapView.Listener() {
             @Override public void onReady(double lat, double lng) { centerMap(); drawMarkers(); }
@@ -157,7 +139,7 @@ public final class TransBarberActivity extends CustomerAdaptiveActivity {
                 .appendQueryParameter("service", "barber").appendQueryParameter("lat", String.valueOf(lat))
                 .appendQueryParameter("lng", String.valueOf(lng)).appendQueryParameter("radius_km", "15")
                 .appendQueryParameter("limit", "60").build().toString();
-        network.newThread(() -> {
+        network.execute(() -> {
             JSONArray rows = null;
             try {
                 JSONObject response = TransivaHttpRepository.getJsonOnce(this, url, 8500);
@@ -167,40 +149,15 @@ public final class TransBarberActivity extends CustomerAdaptiveActivity {
             network.post(main, () -> {
                 if (!visible || version != requestVersion) return;
                 shops = result == null ? new JSONArray() : result;
-                render();
+                drawMarkers();
                 if (result == null) showStatus("Barbershop belum dapat dimuat. Ketuk untuk coba lagi.", true);
                 else if (shops.length() == 0) showStatus("Belum ada barbershop terverifikasi dalam 15 km.", false);
                 else showStatus("", false);
             });
-        });
-    }
-
-    private void render() {
-        listings.removeAllViews();
-        for (int i = 0; i < shops.length(); i++) {
-            JSONObject shop = shops.optJSONObject(i);
-            if (shop == null) continue;
-            LinearLayout card = new LinearLayout(this);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(10), dp(9), dp(10), dp(9));
-            card.setBackground(surface(0xffffffff));
-            android.widget.ImageView pin = new android.widget.ImageView(this);
-            pin.setImageResource(R.drawable.map_merchant_barber);
-            card.addView(pin, new LinearLayout.LayoutParams(dp(30), dp(40)));
-            LinearLayout labels = column();
-            labels.setPaddingRelative(dp(10), 0, dp(5), 0);
-            labels.addView(text(shop.optString("name", "Barbershop"), 15, true));
-            labels.addView(text(distance(shop), 12, false));
-            card.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-            card.addView(text("›", 22, true));
-            card.setFocusable(true);
-            card.setOnClickListener(v -> showShop(shop));
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
-            size.bottomMargin = dp(7);
-            listings.addView(card, size);
-        }
-        drawMarkers();
-        CustomerAppSettings.applyToView(this, listings);
+        }, () -> network.post(main, () -> {
+            if (visible && version == requestVersion)
+                showStatus("Pencarian belum dapat dimulai. Ketuk untuk coba lagi.", true);
+        }));
     }
 
     private void drawMarkers() {
@@ -209,18 +166,10 @@ public final class TransBarberActivity extends CustomerAdaptiveActivity {
         for (int i = 0; i < shops.length(); i++) {
             JSONObject shop = shops.optJSONObject(i);
             if (shop == null) continue;
-            map.addPlace(shop.optDouble("latitude"), shop.optDouble("longitude"),
-                    shop.optString("name"), "TransBarber", distance(shop), () -> showShop(shop));
+            map.addMerchantPlace(shop.optDouble("latitude"), shop.optDouble("longitude"),
+                    shop.optString("name", "Barbershop"), "TransBarber", "", shop, true);
         }
-    }
-
-    private void showShop(JSONObject shop) {
-        new TransivaAlertDialogBuilder(this).setTitle(shop.optString("name", "Barbershop"))
-                .setMessage(distance(shop))
-                .setPositiveButton("Hubungi", (dialog, which) -> new TransivaAlertDialogBuilder(this)
-                        .setTitle("TransBarber").setMessage("Segera tersedia")
-                        .setPositiveButton("Tutup", null).show())
-                .setNegativeButton("Tutup", null).show();
+        map.fitPlaceMarkers();
     }
 
     private void centerMap() {
@@ -232,11 +181,6 @@ public final class TransBarberActivity extends CustomerAdaptiveActivity {
         status.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         status.setOnClickListener(retry ? v -> load(latitude, longitude) : null);
         status.setClickable(retry);
-    }
-
-    private static String distance(JSONObject shop) {
-        double value = shop.optDouble("distance_km");
-        return Double.isFinite(value) ? String.format(new Locale("id","ID"), "%.1f km", value) : "Barbershop";
     }
 
     private static boolean valid(double lat, double lng) {

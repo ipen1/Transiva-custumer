@@ -360,7 +360,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (centerPin != null) {
             boolean delivery = "delivery".equals(selectionMode);
             centerPin.setImageResource(shopDeliveryClick != null
-                    ? (delivery ? R.drawable.map_shop_delivery_pin : R.drawable.map_merchant_shop)
+                    ? (delivery ? R.drawable.map_shop_delivery_pin : R.drawable.map_shop_pickup_pin)
                     : (delivery ? R.drawable.map_destination_pin : R.drawable.map_pickup_pin));
             if (centerAction != null) {
                 centerAction.setText(shopDeliveryClick == null ? "Pilih lokasi ini"
@@ -721,7 +721,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     private BitmapDescriptor pickupIcon() {
         int res = merchantPickupResource;
-        if (res == 0 && shopDeliveryClick != null) res = R.drawable.map_merchant_shop;
+        if (res == 0 && shopDeliveryClick != null) return shopPin(R.drawable.map_shop_pickup_pin);
         return res == 0 ? icon(R.drawable.map_pickup_pin, PICKER_PIN_WIDTH_DP, PICKER_PIN_HEIGHT_DP)
                 : icon(res, 34, 44);
     }
@@ -870,6 +870,34 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             m.setTag(action);
             placeMarkers.add(m);
         }
+    }
+
+    void addMerchantPlace(double lat, double lng, String name, String type, String address,
+                          JSONObject merchant, boolean contact) {
+        Runnable click = CustomerMerchantMarker.resource(type) == R.drawable.map_merchant_barber
+                ? () -> CustomerBarberCard.show(getContext(), name, merchant, contact) : null;
+        addPlace(lat, lng, name, type, address, click);
+    }
+
+    void fitPlaceMarkers() {
+        post(() -> {
+            if (!isReady() || placeMarkers.isEmpty()) return;
+            LatLng first = placeMarkers.get(0).getPosition();
+            LatLngBounds.Builder bounds = new LatLngBounds.Builder().include(first);
+            boolean distinct = false;
+            for (Marker marker : placeMarkers) {
+                LatLng location = marker.getPosition();
+                bounds.include(location);
+                distinct |= !first.equals(location);
+            }
+            int padding = Math.min(dp(48), Math.min(getWidth(), getHeight()) / 5);
+            if (!distinct || padding <= 0) {
+                moveTo(first.latitude, first.longitude, 15.5f);
+            } else {
+                googleMap.animateCamera(CameraUpdateFactory.newLatLngBounds(
+                        bounds.build(), getWidth(), getHeight(), padding));
+            }
+        });
     }
 
     public void clearOnlineDrivers() {

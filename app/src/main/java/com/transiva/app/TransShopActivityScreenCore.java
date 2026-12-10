@@ -1115,8 +1115,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                     ""
             );
 
-            if (mapView != null) mapView.addPlace(lat, lng, name,
-                    CustomerMerchantMarker.title(item.optString("account_category"), type), address);
+            if (mapView != null) mapView.addMerchantPlace(lat, lng, name,
+                    CustomerMerchantMarker.title(item.optString("account_category"), type), address, item, false);
         }
     }
 

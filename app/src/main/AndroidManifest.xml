@@ -281,6 +281,7 @@
 
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode" android:name=".TransShopProductActivity" android:exported="false" />
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode" android:name=".TransShopStoreActivity" android:exported="false" android:theme="@style/AppTheme" />
+        <activity android:name=".TransBarberProfileActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:name=".TransBarberActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:name=".TransShopCategoriesActivity" android:exported="false" android:theme="@style/AppTheme" />
         <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode" android:name=".TransShopCatalogActivity" android:exported="false" android:theme="@style/AppTheme" />

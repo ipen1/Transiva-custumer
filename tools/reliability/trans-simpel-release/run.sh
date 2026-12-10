@@ -54,6 +54,7 @@ sed "s/__UUID_HASH__/$uuid_hash/g" schema.sql | "${client[@]}"
 "
 "${client[@]}" courier_test < web/migrations/upgrade_driver_order_timeline.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_checkout.sql
+"${client[@]}" courier_test < web/migrations/upgrade_merchant_service_categories.sql
 "${client[@]}" courier_test < web/migrations/upgrade_food_group_recovery.sql
 "${client[@]}" courier_test < web/migrations/upgrade_driver_appreciation_20261208.sql
 "${client[@]}" courier_test < web/migrations/duitku_driver_deposits.sql

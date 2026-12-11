@@ -1,5 +1,6 @@
 package com.transiva.app;
 
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.view.View;
@@ -9,6 +10,26 @@ import androidx.fragment.app.FragmentActivity;
 
 /** Same window lifecycle while retaining FragmentActivity/biometric support. */
 public class CustomerAdaptiveFragmentActivity extends FragmentActivity {
+    private final CustomerServiceAccess serviceAccess = new CustomerServiceAccess(this);
+
+    final void openCustomerService(String service, Runnable launch) {
+        serviceAccess.open(service, launch);
+    }
+
+    @Override public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        String service = CustomerServiceAccess.serviceFor(intent);
+        if (service.isEmpty()) {
+            super.startActivityForResult(intent, requestCode, options);
+            return;
+        }
+        openCustomerService(service, () -> super.startActivityForResult(intent, requestCode, options));
+    }
+
+    @Override protected void onPause() {
+        serviceAccess.cancel();
+        super.onPause();
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         CustomerWindowPolicy.install(this);

@@ -963,7 +963,9 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         card.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         card.setContentDescription(title);
         card.setFocusable(true);
-        card.setOnClickListener(v->showTyping(()->selectKind(service)));
+        String accessService = "shop".equals(service) ? "titip" : service;
+        card.setOnClickListener(v -> openCustomerService(accessService,
+                () -> showTyping(() -> selectKind(service))));
         boolean serviceAvailable=contact.isEmpty() || terminal();
         card.setEnabled(serviceAvailable);
         card.setAlpha(serviceAvailable?1f:.55f);

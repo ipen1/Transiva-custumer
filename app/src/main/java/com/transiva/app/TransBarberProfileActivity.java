@@ -3,6 +3,8 @@ package com.transiva.app;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,6 +26,7 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
     private final CustomerLifecycleNetworkScope network=new CustomerLifecycleNetworkScope();
     private final Handler main=new Handler(Looper.getMainLooper());
     private LinearLayout panel;
+    private int surface, border, ink, muted, accent;
     private int outlet;
     private boolean busy;
     private BarberOrderChat chat;
@@ -34,10 +37,20 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
         outlet=getIntent().getIntExtra("outlet",0);
 
         if(state!=null){pendingKey=state.getString("booking_key","");pendingRequest=state.getString("booking_id","");}
-        ScrollView scroll=new ScrollView(this);
-        panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18),dp(14),dp(18),dp(24));
-        scroll.addView(panel);setContentView(scroll);
+        boolean dark = CustomerAppSettings.isDarkMode(this);
+        surface = dark ? 0xff211b30 : Color.WHITE;
+        border = dark ? 0xff4a3a62 : 0xffe7def5;
+        ink = dark ? 0xfff6efff : 0xff291b40;
+        muted = dark ? 0xffc9b8de : 0xff665779;
+        accent = dark ? 0xffd8b7ff : 0xff6826ab;
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(dark ? 0xff171321 : 0xfff7f3fc);
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14), dp(10), dp(14), dp(26));
+        scroll.addView(panel);
+        setContentView(scroll);
         if (outlet > 0) load();
         else {
             panel.addView(button("Kembali", this::finish));
@@ -52,47 +65,130 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
 
     private void load() {
         panel.removeAllViews();
-        panel.addView(button("Kembali",this::finish));
-        panel.addView(label("Memuat profil TransBarber…",15,false));
-        read("profile",data -> {
-            if(!data.optBoolean("success")){retry(data);return;}
-            JSONObject shop=data.optJSONObject("shop");
-            panel.removeAllViews();panel.addView(button("Kembali",this::finish));
-            String portrait=shop.optString("banner","");
-            if(!portrait.isEmpty()){
-                ImageView avatar=new ImageView(this);
-                panel.addView(avatar,new LinearLayout.LayoutParams(dp(94),dp(72)));
-                TransShopImages.load(avatar,portrait);
+        header("TransBarber", this::finish);
+        panel.addView(label("Memuat profil…", 14, false));
+        read("profile", data -> {
+            JSONObject shop = data.optJSONObject("shop");
+            if (!data.optBoolean("success") || shop == null) {
+                retry(data);
+                return;
             }
-            panel.addView(label(shop.optString("name","TransBarber"),26,true));
-            if(shop.optInt("review_count")>0) panel.addView(label(String.format(new Locale("id","ID"),"★ %.1f",shop.optDouble("rating")),15,true));
-            else panel.addView(label("Belum ada ulasan",13,false));
-            String bio=shop.optString("bio");if(!bio.isEmpty())panel.addView(label(bio,15,false));
-            panel.addView(button("Pesanan saya",this::orders));
-            if(Double.isFinite(shop.optDouble("latitude"))&&Double.isFinite(shop.optDouble("longitude"))){
-                panel.addView(button("Naik TransRide ke Barbershop",()->startActivity(
-                        new android.content.Intent(this,TransRideActivity.class)
-                                .putExtra("smart_favorite",true)
-                                .putExtra("smart_destination_lat",shop.optDouble("latitude"))
-                                .putExtra("smart_destination_lng",shop.optDouble("longitude"))
-                                .putExtra("smart_destination_label",shop.optString("name")))));
-            }
-            panel.addView(label("Paket perawatan",20,true));
-            JSONArray packages=data.optJSONArray("packages");
-            if(packages==null||packages.length()==0)panel.addView(label("Paket belum tersedia.",14,false));
-            else for(int i=0;i<packages.length();i++){
-                JSONObject item=packages.optJSONObject(i);if(item==null)continue;
-                String photo=item.optString("image_url");if(!photo.isEmpty()){
-                    ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                    panel.addView(image,new LinearLayout.LayoutParams(-1,dp(104)));
-                    RemoteImageLoader.loadCenterCrop(image,TransShopImages.url(photo),0);
+            panel.removeAllViews();
+            header("TransBarber", this::finish);
+            showProfile(shop);
+
+            panel.addView(label("Paket perawatan", 19, true));
+            JSONArray packages = data.optJSONArray("packages");
+            if (packages == null || packages.length() == 0) {
+                card().addView(label("Paket belum tersedia.", 14, false));
+            } else {
+                for (int i = 0; i < packages.length(); i++) {
+                    JSONObject item = packages.optJSONObject(i);
+                    if (item != null) showPackage(item, data.optInt("fee"));
                 }
-                panel.addView(label(item.optString("name"),17,true));
-                panel.addView(label(price(item.optInt("total"))+" · termasuk biaya layanan "+price(data.optInt("fee")),14,false));
-                panel.addView(button("Pilih paket",()->choose(item)));
             }
-            CustomerAppSettings.apply(this);
         });
+    }
+
+    private void header(String title, Runnable backAction) {
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        Button back = action("‹", false, backAction);
+        back.setTextSize(25);
+        back.setMinWidth(0);
+        back.setPadding(0, 0, 0, 0);
+        back.setContentDescription("Kembali");
+        LinearLayout.LayoutParams backSize = new LinearLayout.LayoutParams(dp(44), dp(44));
+        backSize.rightMargin = dp(10);
+        header.addView(back, backSize);
+        header.addView(label(title, 20, true), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+        size.bottomMargin = dp(12);
+        panel.addView(header, size);
+    }
+
+    private void showProfile(JSONObject shop) {
+        LinearLayout profile = card();
+        LinearLayout identity = new LinearLayout(this);
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView avatar = new ImageView(this);
+        avatar.setBackground(fill(0xffe9dcfb, 0, 14));
+        avatar.setClipToOutline(true);
+        String banner = TransShopImages.url(TransShopImages.field(shop, "banner"));
+        RemoteImageLoader.loadCenterCrop(avatar, banner, R.drawable.home_ic_service_barber_premium);
+        LinearLayout.LayoutParams avatarSize = new LinearLayout.LayoutParams(dp(68), dp(68));
+        avatarSize.rightMargin = dp(12);
+        identity.addView(avatar, avatarSize);
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.addView(label(shop.optString("name", "TransBarber"), 21, true));
+        String rating = shop.optInt("review_count") > 0
+                ? String.format(new Locale("id", "ID"), "★ %.1f · %d ulasan",
+                    shop.optDouble("rating"), shop.optInt("review_count"))
+                : "Belum ada ulasan";
+        TextView ratingView = label(rating, 13, true);
+        ratingView.setTextColor(shop.optInt("review_count") > 0
+                ? (CustomerAppSettings.isDarkMode(this) ? 0xffffd078 : 0xff895300) : muted);
+        details.addView(ratingView);
+        identity.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+        profile.addView(identity);
+
+        String bio = TransShopImages.field(shop, "bio");
+        if (!bio.isEmpty()) profile.addView(label(bio, 14, false));
+        profile.addView(action("Pesanan saya", false, this::orders), spaced());
+        if (Double.isFinite(shop.optDouble("latitude")) && Double.isFinite(shop.optDouble("longitude"))) {
+            profile.addView(action("Naik TransRide ke Barbershop", false, () -> startActivity(
+                    new android.content.Intent(this, TransRideActivity.class)
+                            .putExtra("smart_favorite", true)
+                            .putExtra("smart_destination_lat", shop.optDouble("latitude"))
+                            .putExtra("smart_destination_lng", shop.optDouble("longitude"))
+                            .putExtra("smart_destination_label", shop.optString("name")))), spaced());
+        }
+    }
+
+    private void showPackage(JSONObject item, int fee) {
+        LinearLayout packageCard = card();
+        String title = item.optString("name");
+        String photo = TransShopImages.url(TransShopImages.field(item, "image_url"));
+        if (!photo.isEmpty()) {
+            ImageView image = new ImageView(this);
+            image.setBackground(fill(border, 0, 12));
+            image.setClipToOutline(true);
+            image.setContentDescription("Foto paket " + title);
+            packageCard.addView(image, new LinearLayout.LayoutParams(-1, dp(124)));
+            RemoteImageLoader.loadCenterCrop(image, photo, R.drawable.home_ic_service_barber_premium);
+        }
+        packageCard.addView(label(title, 16, true));
+        TextView amount = label(price(item.optInt("total")), 19, true);
+        amount.setTextColor(accent);
+        packageCard.addView(amount);
+        packageCard.addView(label("Termasuk biaya layanan " + price(fee), 12, false));
+        packageCard.addView(action("Pilih paket", true, () -> choose(item)), spaced());
+    }
+
+    private LinearLayout card() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setPadding(dp(12), dp(11), dp(12), dp(11));
+        view.setBackground(fill(surface, border, 17));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+        size.bottomMargin = dp(10);
+        panel.addView(view, size);
+        return view;
+    }
+
+    private LinearLayout.LayoutParams spaced() {
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+        size.topMargin = dp(7);
+        return size;
+    }
+
+    private GradientDrawable fill(int color, int rim, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        if (rim != 0) drawable.setStroke(dp(1), rim);
+        return drawable;
     }
 
     private void choose(JSONObject item) {
@@ -224,14 +320,26 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
     private void retry(JSONObject result){panel.addView(label(result.optString("message","Profil belum dapat dimuat."),14,false));panel.addView(button("Coba lagi",this::load));}
     private void toast(String text){android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_SHORT).show();}
     private TextView label(String title,int size,boolean bold){
-        TextView view=new TextView(this);view.setText(title);view.setTextSize(size);view.setTextColor(0xff311657);
+        TextView view=new TextView(this);view.setText(title);view.setTextSize(size);view.setTextColor(bold ? ink : muted);
         if(bold)view.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         view.setPadding(0,dp(5),0,dp(5));return view;
     }
-    private Button button(String title,Runnable action){
-        Button view=new Button(this);view.setText(title);view.setAllCaps(false);view.setMinHeight(dp(48));
-        view.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff703ac0));view.setTextColor(Color.WHITE);
-        view.setOnClickListener(v->action.run());return view;
+    private Button button(String title, Runnable action) {
+        return action(title, true, action);
+    }
+
+    private Button action(String title, boolean primary, Runnable listener) {
+        Button view = new Button(this);
+        view.setText(title);
+        view.setTextSize(13);
+        view.setAllCaps(false);
+        view.setMinHeight(dp(44));
+        view.setMinimumHeight(dp(44));
+        view.setPadding(dp(9), dp(5), dp(9), dp(5));
+        view.setTextColor(primary ? Color.WHITE : ink);
+        view.setBackground(fill(primary ? 0xff6429aa : surface, primary ? 0 : border, 11));
+        view.setOnClickListener(v -> listener.run());
+        return view;
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     static String status(String raw){

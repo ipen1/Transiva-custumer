@@ -1,6 +1,7 @@
 package com.transiva.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,6 +11,26 @@ import android.window.OnBackInvokedDispatcher;
 
 /** Resize the current view tree without restarting requests or discarding in-memory forms. */
 public class CustomerAdaptiveActivity extends Activity {
+    private final CustomerServiceAccess serviceAccess = new CustomerServiceAccess(this);
+
+    final void openCustomerService(String service, Runnable launch) {
+        serviceAccess.open(service, launch);
+    }
+
+    @Override public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        String service = CustomerServiceAccess.serviceFor(intent);
+        if (service.isEmpty()) {
+            super.startActivityForResult(intent, requestCode, options);
+            return;
+        }
+        openCustomerService(service, () -> super.startActivityForResult(intent, requestCode, options));
+    }
+
+    @Override protected void onPause() {
+        serviceAccess.cancel();
+        super.onPause();
+    }
+
     private OnBackInvokedCallback customBackCallback;
 
     /** Routes system Back to the same handler used on older Android versions. */

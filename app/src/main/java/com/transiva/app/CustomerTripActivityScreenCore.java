@@ -143,6 +143,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     private CustomerPasangAntar entertainment;
     private Button entertainmentButton;
     private String entertainmentLabel = "";
+    private Intent driverChatIntent;
     protected volatile boolean routeRequestInFlight = false;
     protected long lastRouteRequestAt = 0L;
     protected double lastRouteFromLat = 0d, lastRouteFromLng = 0d;
@@ -451,7 +452,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         statusText = text("Menghubungkan lokasi driver...", 12, "#536B83", false);
         statusText.setPadding(dp(2), dp(5), dp(2), dp(5));
         card.addView(statusText, new LinearLayout.LayoutParams(-1, -2));
-        entertainmentButton = CustomerPasangAntar.launcher(this, this::openEntertainment);
+        entertainmentButton = CustomerPasangAntar.launcher(this, this::openTripAction);
         entertainmentButton.setBackground(round("#075DCE", dp(12)));
         entertainmentButton.setVisibility(View.GONE);
 
@@ -652,7 +653,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         activeDriverType = resolveDriverType(order, driver);
-        bindDriverPhotos(CustomerDriverIdentity.portrait(driver, order, res),
+        String driverPortrait = CustomerDriverIdentity.portrait(driver, order, res);
+        bindDriverPhotos(driverPortrait,
                 CustomerDriverIdentity.vehiclePhoto(driver, order, res));
         lastDriverName = driverName;
         lastStatus = status;
@@ -715,6 +717,18 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         String orderType = firstNonEmpty(order.optString("order_type", ""), res.optString("order_type", "")).trim().toLowerCase(Locale.US);
         String merchantStatus = firstNonEmpty(order.optString("merchant_status", ""), res.optString("merchant_status", "")).trim().toLowerCase(Locale.US);
         if (mapView != null) mapView.setMerchantPickupService(orderType);
+        driverChatIntent = !trackingOnly && !orderId.isEmpty() && CustomerOrderState.hasDriver(status)
+                ? new Intent(this, CustomerChatRoomActivity.class)
+                    .putExtra("assigned_order_chat", true)
+                    .putExtra("order_id", orderId)
+                    .putExtra("order_db_id", order.optString("id"))
+                    .putExtra("room_id", firstNonEmpty(order.optString("simpel_room_id"), order.optString("room_id")))
+                    .putExtra("order_source", orderSource)
+                    .putExtra("order_type", orderType)
+                    .putExtra("order_status", status)
+                    .putExtra("participant_name", driverName)
+                    .putExtra("participant_photo", driverPortrait)
+                : null;
         bindEntertainmentStatus(status, orderType, order);
         int cookMinutes = Math.max(order.optInt("cook_minutes", 0), res.optInt("cook_minutes", 0));
         if ("food".equals(orderType) && !merchantStatus.isEmpty()) {
@@ -1047,8 +1061,12 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                     || CustomerOrderState.DRIVER_ACCEPTED.equals(state)
                     || (delivery && (CustomerOrderState.ARRIVED_PICKUP.equals(state)
                         || CustomerOrderState.ON_DELIVERY.equals(state))));
-        if (entertainmentButton != null) entertainmentButton.setVisibility(allowed ? View.VISIBLE : View.GONE);
-        if (!allowed) { closeEntertainment(); return; }
+        if (entertainmentButton != null) {
+            boolean contact = driverChatIntent != null;
+            entertainmentButton.setText(contact ? "Hubungi Driver" : "Main Pasang & Antar");
+            entertainmentButton.setVisibility(contact || allowed ? View.VISIBLE : View.GONE);
+        }
+        if (driverChatIntent != null || !allowed) { closeEntertainment(); return; }
         entertainmentLabel = CustomerPasangAntar.label(state, type);
         if (delivery && !service.contains("food") && CustomerOrderState.ON_DELIVERY.equals(state)) {
             entertainmentLabel = "Pesanan sedang diantar";
@@ -1056,6 +1074,12 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             entertainmentLabel = "Driver tiba di titik pengambilan";
         }
         if (entertainment != null) entertainment.bind(state, entertainmentLabel);
+    }
+
+    private void openTripAction() {
+        if (!resumed || isFinishing() || isDestroyed() || finishedCountdownStarted) return;
+        if (driverChatIntent != null) startActivity(driverChatIntent);
+        else openEntertainment();
     }
 
     private void openEntertainment() {

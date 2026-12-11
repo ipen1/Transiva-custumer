@@ -36,7 +36,10 @@ enum CustomerAdditionalService {
                 announce(activity, description);
                 break;
             case MART:
-                announce(activity, "TransMart akan segera tersedia.");
+                if (activity instanceof CustomerAdaptiveActivity) {
+                    ((CustomerAdaptiveActivity) activity).openCustomerService("mart",
+                            () -> announce(activity, "TransMart akan segera tersedia."));
+                }
                 break;
             case BARBER:
                 activity.startActivity(new Intent(activity, TransBarberActivity.class));

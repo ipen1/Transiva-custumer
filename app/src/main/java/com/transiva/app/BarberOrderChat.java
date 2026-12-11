@@ -60,6 +60,10 @@ final class BarberOrderChat {
     }
 
     void show() {
+        E2eeEntry.openBarber(host,order,()->{if (!closed) showLegacy();});
+    }
+
+    private void showLegacy() {
         LinearLayout panel = new LinearLayout(host);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), 0, dp(14), dp(4));

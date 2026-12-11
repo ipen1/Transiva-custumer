@@ -174,6 +174,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     private String completedSimpelId="", completedSimpelSource="";
     protected Button voiceButton;
     protected ProgressBar progress;
+    private volatile boolean secureOrderChat;
     protected LinearLayout inputCard;
     private final ChatReplyUi replies = new ChatReplyUi(this,"customer",this::showHdImage,this::absoluteVoiceContent);
 
@@ -570,6 +571,10 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
 
         replies.attach(root,input);
         root.addView(inputCard, new LinearLayout.LayoutParams(-1, -2));
+        E2eeEntry.attach(this,root,"order",()-> {
+            secureOrderChat=true;
+            inputCard.setVisibility(View.GONE);
+        });
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setVisibility(View.GONE);
@@ -988,7 +993,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 String endpoint=GET_CHAT_URL+"?room_id="+URLEncoder.encode(assignedOrderChat?"":roomId,"UTF-8")
                         +"&source="+URLEncoder.encode(orderSource,"UTF-8")+"&order_id="+URLEncoder.encode(orderId,"UTF-8")
                         +"&order_db_id="+URLEncoder.encode(orderDbId,"UTF-8")+"&chat_ui=1&page_mode="+mode+"&limit=60"
-                        +("older".equals(mode)?"&before_id=":"&last_id=")+cursor+"&receipt_ids="+receipts;
+                        +("older".equals(mode)?"&before_id=":"&last_id=")+cursor+"&receipt_ids="+receipts+(secureOrderChat?"&calls_only=1&chat_ui=0":"");
                 JSONObject response=CustomerMessageApi.get(endpoint,chatRequests.session());
                 chatRequests.post(mainHandler,() -> {
                     loading=false;progress.setVisibility(View.GONE);olderMessagesButton.setEnabled(true);

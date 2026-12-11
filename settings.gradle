@@ -3,7 +3,24 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        // Keep the pinned chat dependency available to release CI without a remote download.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'TransivaPinnedTink'
+                    url = uri('tools/vendor/maven')
+                    metadataSources { mavenPom() }
+                }
+            }
+            filter {
+                includeVersion('com.google.crypto.tink', 'tink-android', '1.16.0')
+                includeVersion('org.sonatype.oss', 'oss-parent', '7')
+            }
+        }
+        google()
+        mavenCentral()
+    }
 }
 rootProject.name = "Transiva-Customer"
 include ':app'

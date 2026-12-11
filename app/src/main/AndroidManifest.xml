@@ -461,6 +461,8 @@
             android:theme="@style/AppTheme" />
             <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode" android:name=".SplitBillInviteActivity" android:exported="false" />
             <activity android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode" android:name=".SplitBillSessionActivity" android:exported="false" />
-</application>
+    <activity android:name=".E2eeActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
 
 </manifest>

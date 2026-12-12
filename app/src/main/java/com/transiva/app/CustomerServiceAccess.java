@@ -11,6 +11,7 @@ final class CustomerServiceAccess {
     private final Activity host;
     private final Handler main = new Handler(Looper.getMainLooper());
     private CustomerLifecycleNetworkScope activeCheck;
+    private CustomerServiceTransition transition;
     private String activeService = "";
 
     CustomerServiceAccess(Activity host) { this.host = host; }
@@ -44,6 +45,8 @@ final class CustomerServiceAccess {
         if (activeCheck != null) activeCheck.destroy();
         activeCheck = null;
         activeService = "";
+        if (transition!=null) transition.dismiss();
+        transition=null;
     }
 
     void open(String service, Runnable launch) {
@@ -60,7 +63,7 @@ final class CustomerServiceAccess {
         CustomerLifecycleNetworkScope scope = new CustomerLifecycleNetworkScope();
         activeCheck = scope;
         activeService = service;
-        android.widget.Toast.makeText(host, "Memeriksa akses layanan…", android.widget.Toast.LENGTH_SHORT).show();
+        transition = CustomerServiceTransition.show(host);
         scope.execute(() -> {
             JSONObject result = new JSONObject();
             try {
@@ -69,8 +72,14 @@ final class CustomerServiceAccess {
                         7000, owner);
             } catch (Exception ignored) {}
             JSONObject response = result;
-            main.post(() -> deliver(scope, owner, service, response, launch));
-        }, () -> main.post(() -> deliver(scope, owner, service, new JSONObject(), launch)));
+            main.post(() -> finishTransition(scope, owner, service, response, launch));
+        }, () -> main.post(() -> finishTransition(scope, owner, service, new JSONObject(), launch)));
+    }
+
+    private void finishTransition(CustomerLifecycleNetworkScope scope,CustomerTransportSession owner,
+                                  String service,JSONObject response,Runnable launch) {
+        if (activeCheck!=scope || transition==null) return;
+        main.postDelayed(() -> deliver(scope,owner,service,response,launch),transition.remaining());
     }
 
     private void deliver(CustomerLifecycleNetworkScope scope, CustomerTransportSession owner,

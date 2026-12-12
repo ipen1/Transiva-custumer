@@ -40,6 +40,9 @@ public final class ChatVoiceNote {
     public interface Listener {
         void onState(String text, boolean recording, boolean cancelArmed);
         void onReady(File file, long durationMs);
+        default void onReady(File file,long durationMs,org.json.JSONArray waveform) {
+            onReady(file,durationMs);
+        }
         void onError(String message);
     }
 
@@ -97,6 +100,7 @@ public final class ChatVoiceNote {
             long startedAt;
             boolean recording;
             boolean cancelArmed;
+            E2eeVoiceBubble.Samples waveform;
             final Handler timerHandler = new Handler(Looper.getMainLooper());
             PopupWindow timerPopup;
             TextView timerText;
@@ -105,6 +109,9 @@ public final class ChatVoiceNote {
                     if (!recording || timerText == null) return;
                     long elapsed = Math.max(0L, System.currentTimeMillis() - startedAt);
                     timerText.setText(timerLabel(elapsed));
+                    if (waveform!=null && recorder!=null) {
+                        try { waveform.take(recorder.getMaxAmplitude()); } catch (RuntimeException ignored) {}
+                    }
                     timerHandler.postDelayed(this, 40L);
                 }
             };
@@ -163,6 +170,7 @@ public final class ChatVoiceNote {
                             recorder.prepare();
                             recorder.start();
                             recording = true;
+                            waveform = new E2eeVoiceBubble.Samples();
                             cancelArmed = false;
                             downX = event.getRawX();
                             startedAt = System.currentTimeMillis();
@@ -219,8 +227,8 @@ public final class ChatVoiceNote {
                                     android.os.Build.VERSION.SDK_INT >= 30
                                             ? HapticFeedbackConstants.CONFIRM
                                             : HapticFeedbackConstants.VIRTUAL_KEY);
-                            listener.onState("Mengirim voice note…", false, false);
-                            listener.onReady(output, duration);
+                            listener.onState("", false, false);
+                            listener.onReady(output,duration,waveform==null?null:waveform.bars());
                         }
                         return true;
                 }

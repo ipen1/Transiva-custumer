@@ -114,7 +114,7 @@ final class ChatPhotoTile extends LinearLayout {
     static void clearServerRows(LinearLayout messages) {
         for (int i = messages.getChildCount() - 1; i >= 0; i--) {
             View row=messages.getChildAt(i);
-            if (!(row instanceof ChatPhotoTile) && !PENDING_TEXT_TAG.equals(row.getTag())) messages.removeViewAt(i);
+            if (!(row instanceof ChatPhotoTile) && !PENDING_TEXT_TAG.equals(row.getTag()) && !ChatRoomUi.isLocal(row)) messages.removeViewAt(i);
         }
     }
 

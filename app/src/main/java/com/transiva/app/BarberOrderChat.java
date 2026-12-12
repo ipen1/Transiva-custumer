@@ -92,7 +92,7 @@ final class BarberOrderChat {
         send.setOnClickListener(v -> send());
         composer.addView(send);
         panel.addView(composer);
-        secureChat = E2eeEntry.barber(host, panel, scroll, rows, order, this::addBubble);
+        secureChat = E2eeEntry.barber(host, panel, scroll, rows, input, order, this::addBubble);
         dialog = new AlertDialog.Builder(host).setTitle("Chat · " + peer)
                 .setView(panel).setNegativeButton("Tutup", null).create();
         dialog.setOnDismissListener(d -> close());

@@ -571,7 +571,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
 
         replies.attach(root,input);
         root.addView(inputCard, new LinearLayout.LayoutParams(-1, -2));
-        secureChat = E2eeEntry.attach(this, root, messagesScroll, messagesBox, "order",
+        secureChat = E2eeEntry.attach(this, root, messagesScroll, messagesBox, input, "order",
                 message -> addBubble(message, false));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -932,15 +932,22 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     protected void setupVoiceRecorder() {
         ChatVoiceNote.attachRecorder(this, voiceButton, REQUEST_AUDIO_PERMISSION, new ChatVoiceNote.Listener() {
             @Override public void onState(String text, boolean recording, boolean cancelArmed) {
-                statusText.setText(text);
                 chatChrome.setRecording(recording, cancelArmed);
+                if (!recording && !text.isEmpty()) toast(text);
             }
             @Override public void onReady(File file, long durationMs) { uploadVoiceNote(file, durationMs); }
+            @Override public void onReady(File file,long durationMs,org.json.JSONArray waveform) {
+                uploadVoiceNote(file,durationMs,waveform);
+            }
             @Override public void onError(String message) { toast(message); chatChrome.setRecording(false, false); }
         });
     }
 
     protected void uploadVoiceNote(File file,long durationMs) {
+        uploadVoiceNote(file,durationMs,null);
+    }
+
+    private void uploadVoiceNote(File file,long durationMs,org.json.JSONArray waveform) {
         if (file == null) return;
         if (readOnly || uploading || sending) {
             file.delete();
@@ -948,7 +955,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         }
         uploading = true;
         syncComposer();
-        if (secureChat != null && secureChat.sendVoice(file, durationMs, () -> {}, () -> {
+        if (secureChat != null && secureChat.sendVoice(file, durationMs, waveform, () -> {}, () -> {
             file.delete();
             rejectMediaControls();
         })) return;
@@ -1157,7 +1164,6 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         chatStyle.profile(response,participantName,participantPhoto);
         boolean older="older".equals(response.optString("page_mode"));
         int oldHeight=messagesBox.getHeight(),oldScroll=messagesScroll.getScrollY();
-        boolean nearBottom=oldHeight-oldScroll-messagesScroll.getHeight()<dp(100);
         if(reset){clearEmptyConversation();ChatPhotoTile.clearServerRows(messagesBox);chatStyle.reset();messageViews.clear();receiptViews.clear();displayedMessageIds.clear();lastId=0;oldestId=0;}
 
         boolean added=false;int insertion=0;
@@ -1173,7 +1179,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 acknowledgedBubbles.remove(id);
             }
             int count=messagesBox.getChildCount();addBubble(message,!reset&&!older&&acknowledged==null);
-            if(older&&messagesBox.getChildCount()>count){View bubble=messagesBox.getChildAt(count);messagesBox.removeView(bubble);messagesBox.addView(bubble,insertion++);}
+            if((older||reset)&&messagesBox.getChildCount()>count){View bubble=messagesBox.getChildAt(count);messagesBox.removeView(bubble);messagesBox.addView(bubble,insertion++);}
             added=true;
         }
         JSONArray receipts=response.optJSONArray("receipt_updates");
@@ -1196,7 +1202,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 }
             });
         }
-        else if(!searchFocus&&(reset||(added&&nearBottom)))scrollBottom();
+        else if(!searchFocus&&(reset||added))scrollBottom();
         if(lastId>0)scheduleMessagesReadThrough(lastId);
     }
 
@@ -1772,17 +1778,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void scrollBottom() {
-        chatRequests.postDelayed(mainHandler,
-                () -> {
-                    try {
-                        messagesScroll.fullScroll(
-                                View.FOCUS_DOWN
-                        );
-                    } catch (Exception ignored) {
-                    }
-                },
-                120
-        );
+        ChatRoomUi.followLatest(messagesScroll);
     }
 
 

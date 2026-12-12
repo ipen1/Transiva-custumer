@@ -45,8 +45,9 @@ final class E2eeApi {
         requireCurrent();
         HttpURLConnection connection=(HttpURLConnection)new URL(ENDPOINT).openConnection();
         connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(8500);
-        connection.setReadTimeout(14000);
+        boolean typing = "typing".equals(body.optString("action"));
+        connection.setConnectTimeout(typing ? 2400 : 8500);
+        connection.setReadTimeout(typing ? 3000 : 14000);
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
         connection.setUseCaches(false);

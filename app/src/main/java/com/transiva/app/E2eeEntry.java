@@ -1,18 +1,13 @@
 package com.transiva.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.media.MediaDataSource;
-import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.ImageView;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -34,19 +29,20 @@ import java.util.concurrent.Executors;
 
 final class E2eeEntry implements View.OnAttachStateChangeListener {
     private static final ExecutorService IO = Executors.newFixedThreadPool(2);
-    private static final ExecutorService THUMBNAILS = Executors.newSingleThreadExecutor();
     private static final java.util.Set<E2eeEntry> OPEN = new java.util.HashSet<>();
     private static final Handler UI = new Handler(Looper.getMainLooper());
-    private static final String SECURE = "Pesan baru di percakapan ini dilindungi enkripsi end-to-end";
+    private static final String SECURE = "Pesan baru terlindungi enkripsi end-to-end";
     private static final String CHECKING = "Menyiapkan chat terenkripsi…";
     private static final String LEGACY = "Mode cadangan • chat ini tanpa enkripsi end-to-end";
 
     interface Renderer { void add(JSONObject message); }
 
     private final Activity host;
+    private final E2eeAttachments attachments;
     private final LinearLayout rows;
     private final ScrollView scroll;
     private final TextView banner;
+    private final E2eeTyping typing;
     private final Renderer renderer;
     private final Intent context;
     private final String kind;
@@ -77,12 +73,10 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     private boolean hasOlder;
     private boolean loadingOlder;
     private volatile int generation;
-    private MediaPlayer audio;
-    private TextView audioButton;
 
     private static final class Rendered {
         final View view;
-        final String state;
+        String state;
         final String author;
         final String id;
 
@@ -95,31 +89,33 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     }
 
     static E2eeEntry attach(Activity host, LinearLayout page, ScrollView scroll, LinearLayout rows,
-                            String kind, Renderer renderer) {
-        return new E2eeEntry(host, page, scroll, rows, host.getIntent(), kind, renderer);
+                            EditText input, String kind, Renderer renderer) {
+        return new E2eeEntry(host, page, scroll, rows, input, host.getIntent(), kind, renderer);
     }
 
     static E2eeEntry barber(Activity host, LinearLayout page, ScrollView scroll, LinearLayout rows,
-                            long order, Renderer renderer) {
-        return new E2eeEntry(host, page, scroll, rows, new Intent().putExtra("order_id", order), "barber", renderer);
+                            EditText input, long order, Renderer renderer) {
+        return new E2eeEntry(host, page, scroll, rows, input, new Intent().putExtra("order_id", order), "barber", renderer);
     }
 
     private E2eeEntry(Activity host, LinearLayout page, ScrollView scroll, LinearLayout rows,
-                      Intent context, String kind, Renderer renderer) {
+                      EditText input, Intent context, String kind, Renderer renderer) {
         this.host = host;
+        attachments = new E2eeAttachments(host);
         this.rows = rows;
         this.scroll = scroll;
         this.context = context;
         this.kind = kind;
         this.renderer = renderer;
-        banner = new TextView(host);
+        banner = ChatRoomUi.security(host);
         banner.setText(CHECKING);
-        banner.setTextSize(11);
-        banner.setGravity(Gravity.CENTER);
-        banner.setPadding(dp(12), dp(7), dp(12), dp(7));
         int index = page.indexOfChild(scroll);
-        page.addView(banner, index < 0 ? Math.min(1, page.getChildCount()) : index,
-                new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams badge = new LinearLayout.LayoutParams(-2,-2);
+        badge.gravity=Gravity.CENTER_HORIZONTAL;
+        badge.setMargins(dp(10),dp(4),dp(10),dp(5));
+        page.addView(banner, index < 0 ? Math.min(1, page.getChildCount()) : index,badge);
+        typing = new E2eeTyping(page,scroll,input,() -> session,() -> route,
+                () -> secureActive() && !blocked && room.optBoolean("writable"));
         banner.addOnAttachStateChangeListener(this);
     }
 
@@ -127,6 +123,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         UI.post(() -> {
             for (E2eeEntry chat : OPEN) {
                 if (!chat.secureActive()) continue;
+                chat.showHistoryNow();
                 chat.main.removeCallbacks(chat.tick);
                 chat.main.post(chat.tick);
             }
@@ -138,6 +135,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         scroll.getViewTreeObserver().addOnScrollChangedListener(earlierScroll);
         scroll.getViewTreeObserver().addOnWindowFocusChangeListener(focusChanged);
         active = true;
+        typing.attach();
+        attachments.attach();
         main.post(tick);
     }
 
@@ -148,10 +147,11 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
             scroll.getViewTreeObserver().removeOnWindowFocusChangeListener(focusChanged);
         }
         active = false;
+        typing.detach();
         generation++;
         main.removeCallbacks(tick);
         main.removeCallbacks(visibleRead);
-        stopAudio();
+        attachments.detach();
     }
 
     private void loadEarlierOnScroll() {
@@ -311,11 +311,9 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                 }
                 blocked = trustChanged;
                 boolean secure = result != null && result.optBoolean("enabled");
-                if (legacy) banner.setText(LEGACY);
-                else if (trustChanged) banner.setText("Identitas perangkat kontak berubah. Chat aman dijeda.");
-                else if (secure && keysReady) banner.setText(SECURE);
-                else if (secure) banner.setText("Chat terenkripsi • menunggu perangkat kontak siap");
-                else banner.setText(CHECKING);
+                String label = legacy ? LEGACY : trustChanged ? "Identitas kontak berubah. Chat aman dijeda."
+                        : secure && keysReady ? SECURE : secure ? "Menunggu perangkat kontak siap" : CHECKING;
+                ChatRoomUi.secureLabel(banner,label,secure && keysReady && !trustChanged);
                 if (!historyRoom.equals(savedRoom)) {
                     for (Rendered row : displayed.values()) rows.removeView(row.view);
                     displayed.clear();
@@ -396,7 +394,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         }, accepted, complete);
     }
 
-    boolean sendVoice(File file, long duration, Runnable accepted, Runnable complete) {
+    boolean sendVoice(File file, long duration, org.json.JSONArray waveform, Runnable accepted, Runnable complete) {
         return submit(() -> {
             try (FileInputStream in = new FileInputStream(file); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 byte[] chunk = new byte[8192];
@@ -406,7 +404,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                     }
                     output.write(chunk, 0, n);
                 }
-                return attachment("voice", output.toByteArray()).put("duration", duration);
+                return attachment("voice", output.toByteArray()).put("duration", duration).put("waveform",waveform);
             }
         }, accepted, complete);
     }
@@ -492,6 +490,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         int scrollBefore = scroll.getScrollY();
         View nextSecure = null;
         boolean changed = false;
+        boolean newMessage = false;
         for (int i = history.size() - 1; i >= 0; i--) {
             JSONObject row = history.get(i);
             String identifier = row.optString("author") + "-" + row.optString("id");
@@ -501,6 +500,13 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
             if (existing != null && existing.view.getParent() == rows) {
                 if (state.equals(existing.state) || receiptRank(state)<receiptRank(existing.state)) {
                     nextSecure = existing.view;
+                    continue;
+                }
+                TextView receipt=existing.view.findViewById(ChatRoomUi.SECURE_RECEIPT_ID);
+                if (receipt!=null && owner.equals(existing.author)) {
+                    receiptStatus(receipt,state);
+                    existing.state=state;
+                    nextSecure=existing.view;
                     continue;
                 }
             }
@@ -533,6 +539,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                 renderer.add(row);
                 if (rows.getChildCount() == 0) continue;
                 View view = rows.getChildAt(rows.getChildCount() - 1);
+                ChatRoomUi.keepLocal(view);
                 int next = rows.indexOfChild(nextSecure);
                 int destination = index >= 0 ? index : next;
                 if (destination >= 0 && destination < rows.getChildCount() - 1) {
@@ -543,12 +550,13 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                 nextSecure = view;
                 displayed.put(identifier, new Rendered(view, state, row.optString("author"), row.optString("secure_message_id")));
                 changed = true;
+                newMessage |= existing == null;
             } catch (Exception invalid) { /* A damaged row must not hide the rest of the conversation. */ }
         }
         if (changed && anchor != null) {
             View stableRow = anchor;
             rows.post(() -> scroll.scrollTo(0, Math.max(0, scrollBefore + stableRow.getTop() - anchorTop)));
-        } else if (changed && nearBottom) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        } else if (newMessage || (changed && nearBottom)) ChatRoomUi.followLatest(scroll);
     }
 
     private static long displayId(String id) {
@@ -598,10 +606,15 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
 
     static void receipt(TextView view,JSONObject msg,boolean mine) {
         if (!mine || !secureRow(msg)) return;
+        view.setId(ChatRoomUi.SECURE_RECEIPT_ID);
+        view.setSaveEnabled(false);
+        receiptStatus(view,msg.optString("secure_state"));
+    }
+
+    private static void receiptStatus(TextView view,String state) {
         String existing=view.getText().toString();
-        int marker=existing.indexOf("  ✓");
+        int marker=existing.indexOf("  ");
         String time=marker>=0?existing.substring(0,marker):existing;
-        String state=msg.optString("secure_state");
         String symbol,label;
         switch(state) {
             case "queued": symbol="◷"; label="Dalam antrean"; break;
@@ -636,126 +649,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     }
 
     boolean addMedia(LinearLayout container, JSONObject message, boolean mine) {
-        if (!secureRow(message)) return false;
-        String type = message.optString("type");
-        if (!"image".equals(type) && !"voice".equals(type)) return false;
-        TextView open = new TextView(host);
-        open.setTextSize(14);
-        open.setPadding(dp(6), dp(5), dp(6), dp(5));
-        if (mine) open.setTextColor(0xffffffff);
-        boolean image = "image".equals(type);
-        open.setText(image ? "Ketuk untuk lihat HD" : "Putar pesan suara");
-        open.setOnClickListener(view -> openAttachment(message, type, open));
-        if (image) {
-            ImageView preview = ChatPhotoTile.image(host);
-            container.addView(preview, ChatPhotoTile.imageSize(host));
-            preview.setContentDescription("Buka foto terenkripsi");
-            preview.setOnClickListener(view -> openAttachment(message, type, open));
-            loadThumbnail(message, preview);
-        }
-        container.addView(open, new LinearLayout.LayoutParams(-2, -2));
-        return true;
-    }
-
-    private void loadThumbnail(JSONObject message, ImageView target) {
-        E2eeApi owner = session;
-        if (owner == null) return;
-        THUMBNAILS.execute(() -> {
-            if (!active || !owner.isCurrent()) return;
-            try (E2eeLocalStore local = new E2eeLocalStore(host, owner.uid)) {
-                byte[] bytes = local.attachment(message.getString("secure_room"),
-                        message.getString("secure_message_id"), message.getString("author"));
-                if (bytes == null) return;
-                Bitmap bitmap = decodePhoto(bytes, 420);
-                main.post(() -> {
-                    if (active && owner.isCurrent() && target.isAttachedToWindow() && bitmap != null) {
-                        target.setImageBitmap(bitmap);
-                    }
-                });
-            } catch (Exception unavailable) { /* The full image can still be opened from the label. */ }
-        });
-    }
-
-    private static Bitmap decodePhoto(byte[] bytes, int maxSize) {
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-        BitmapFactory.Options sample = new BitmapFactory.Options();
-        sample.inSampleSize = 1;
-        while (Math.max(bounds.outWidth, bounds.outHeight) / sample.inSampleSize > maxSize) sample.inSampleSize *= 2;
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sample);
-    }
-
-    private void openAttachment(JSONObject message, String type, TextView button) {
-        if (audioButton == button) {
-            stopAudio();
-            return;
-        }
-        E2eeApi owner = session;
-        if (owner == null) return;
-        int requestGeneration = generation;
-        IO.execute(() -> {
-            try (E2eeLocalStore local = new E2eeLocalStore(host, owner.uid)) {
-                owner.requireCurrent();
-                byte[] bytes = local.attachment(message.getString("secure_room"),
-                        message.getString("secure_message_id"), message.getString("author"));
-                if (bytes == null) return;
-                if ("image".equals(type)) {
-                    Bitmap bitmap = decodePhoto(bytes, 2048);
-                    main.post(() -> {
-                        if (bitmap == null || !active || generation != requestGeneration || !owner.isCurrent()) return;
-                        ImageView view = new ImageView(host);
-                        view.setAdjustViewBounds(true);
-                        view.setImageBitmap(bitmap);
-                        AlertDialog dialog = new AlertDialog.Builder(host).setView(view)
-                                .setPositiveButton("Tutup", null).create();
-                        dialog.show();
-                        if (dialog.getWindow() != null) dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                    });
-                } else {
-                    main.post(() -> {
-                        if (active && generation == requestGeneration && owner.isCurrent()) play(bytes, button);
-                    });
-                }
-            } catch (Exception failure) {
-                main.post(() -> {
-                    if (active && owner.isCurrent()) Toast.makeText(host, "Lampiran belum bisa dibuka.", Toast.LENGTH_SHORT).show();
-                });
-            }
-        });
-    }
-
-    private void play(byte[] bytes, TextView button) {
-        stopAudio();
-        audio = new MediaPlayer();
-        audioButton = button;
-        audioButton.setText("Hentikan pesan suara");
-        try {
-            audio.setDataSource(new MediaDataSource() {
-                @Override public int readAt(long position, byte[] buffer, int offset, int size) {
-                    if (position < 0 || position >= bytes.length) return -1;
-                    int count = Math.min(size, bytes.length - (int) position);
-                    System.arraycopy(bytes, (int) position, buffer, offset, count);
-                    return count;
-                }
-                @Override public long getSize() { return bytes.length; }
-                @Override public void close() { /* Content lives only in memory. */ }
-            });
-            audio.setOnPreparedListener(player -> {
-                if (active && current() && player == audio) player.start();
-            });
-            audio.setOnCompletionListener(player -> stopAudio());
-            audio.setOnErrorListener((player, what, extra) -> { stopAudio(); return true; });
-            audio.prepareAsync();
-        } catch (Exception error) { stopAudio(); }
-    }
-
-    private void stopAudio() {
-        if (audio == null) return;
-        audio.release();
-        audio = null;
-        if (audioButton != null) audioButton.setText("Putar pesan suara");
-        audioButton = null;
+        return attachments.addMedia(container, message, mine, session);
     }
 
     private int dp(int dp) {

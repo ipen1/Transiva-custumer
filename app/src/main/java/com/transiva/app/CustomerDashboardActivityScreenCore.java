@@ -263,6 +263,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     @Override
     protected void onResume() {
         super.onResume();
+        E2eeWorker.enroll(this);
         featureRuntime.onResume();
         accountStatusVisible = true;
         getSharedPreferences("transiva_native_session", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(accountStatusListener);

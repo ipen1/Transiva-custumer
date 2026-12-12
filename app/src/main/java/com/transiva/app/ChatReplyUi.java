@@ -26,6 +26,7 @@ final class ChatReplyUi {
     private TextView draftText;
     private EditText input;
     private long selected;
+    private JSONObject selectedMessage;
     private final PhotoOpener openPhoto;
     private final VoiceResolver voiceContent;
 
@@ -50,9 +51,27 @@ final class ChatReplyUi {
     }
 
     long selected() { return selected; }
+
+    JSONObject encryptedQuote() {
+        if (selectedMessage == null) return null;
+        try {
+            String excerpt = excerpt(selectedMessage);
+            return new JSONObject().put("id", selected).put("sender_type", selectedMessage.optString("sender_type"))
+                    .put("message", excerpt.substring(0, Math.min(180, excerpt.length())));
+        } catch (org.json.JSONException unavailable) { return null; }
+    }
+
+    private static String excerpt(JSONObject row) {
+        if (E2eeEntry.secureRow(row)) {
+            if ("image".equals(row.optString("type"))) return "Foto";
+            if ("voice".equals(row.optString("type"))) return "Pesan suara";
+        }
+        return preview(row.optString("message"));
+    }
     void clear(long sent) {
         if(sent<=0 || sent!=selected)return;
         selected=0;
+        selectedMessage=null;
         if(composer!=null)composer.setVisibility(View.GONE);
     }
 
@@ -61,7 +80,8 @@ final class ChatReplyUi {
         return new ReplyRow(id, () -> {
             if(id<=0 || !permission.canReply() || composer==null)return;
             selected=id;
-            draftText.setText("Balas "+author(message)+" · "+preview(message.optString("message")));
+            selectedMessage=message;
+            draftText.setText("Balas "+author(message)+" · "+excerpt(message));
             composer.setVisibility(View.VISIBLE);
             input.requestFocus();
         });
@@ -90,7 +110,7 @@ final class ChatReplyUi {
             }
         }
         String value=original.optString("message");
-        if(value.startsWith("[[IMAGE2]]")||value.startsWith("[[IMAGE]]")){
+        if (!original.optBoolean("secure_quote") && (value.startsWith("[[IMAGE2]]")||value.startsWith("[[IMAGE]]"))){
             String[] links=value.substring(value.indexOf("]]")+2).split("\\|",2);
             String photo=links.length==2?links[1]:links[0];
             if(!photo.trim().isEmpty())openPhoto.open(photo.trim());
@@ -98,7 +118,8 @@ final class ChatReplyUi {
         }
         android.app.AlertDialog.Builder dialogue=new android.app.AlertDialog.Builder(host)
                 .setTitle("Pesan "+author(original)).setPositiveButton("Tutup",null);
-        if(ChatVoiceNote.isVoice(value))dialogue.setView(ChatVoiceNote.createPlayerBubble(host,voiceContent.resolve(value),false));
+        if (original.optBoolean("secure_quote")) dialogue.setMessage(value);
+        else if(ChatVoiceNote.isVoice(value))dialogue.setView(ChatVoiceNote.createPlayerBubble(host,voiceContent.resolve(value),false));
         else if(value.startsWith(TraviSivaStickers.PREFIX))dialogue.setView(TraviSivaStickers.bubble(host,value));
         else dialogue.setMessage(value);
         dialogue.show();

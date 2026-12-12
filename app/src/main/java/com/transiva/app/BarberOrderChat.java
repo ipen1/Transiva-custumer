@@ -43,6 +43,7 @@ final class BarberOrderChat {
     private final TreeMap<Long, JSONObject> messages = new TreeMap<>();
     private AlertDialog dialog;
     private LinearLayout rows;
+    private E2eeEntry secureChat;
     private ScrollView scroll;
     private TextView status;
     private Button older, send;
@@ -60,10 +61,6 @@ final class BarberOrderChat {
     }
 
     void show() {
-        E2eeEntry.openBarber(host,order,()->{if (!closed) showLegacy();});
-    }
-
-    private void showLegacy() {
         LinearLayout panel = new LinearLayout(host);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(14), 0, dp(14), dp(4));
@@ -95,6 +92,7 @@ final class BarberOrderChat {
         send.setOnClickListener(v -> send());
         composer.addView(send);
         panel.addView(composer);
+        secureChat = E2eeEntry.barber(host, panel, scroll, rows, order, this::addBubble);
         dialog = new AlertDialog.Builder(host).setTitle("Chat · " + peer)
                 .setView(panel).setNegativeButton("Tutup", null).create();
         dialog.setOnDismissListener(d -> close());
@@ -155,7 +153,10 @@ final class BarberOrderChat {
 
     private void render() {
         rows.removeAllViews();
-        for (JSONObject message : messages.values()) {
+        for (JSONObject message : messages.values()) addBubble(message);
+    }
+
+    private void addBubble(JSONObject message) {
             boolean mine = role.equals(message.optString("sender_role"));
             TextView bubble = new TextView(host);
             bubble.setText((mine ? "Anda" : peer) + "\n" + message.optString("message"));
@@ -170,13 +171,27 @@ final class BarberOrderChat {
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, -2);
             size.gravity = mine ? Gravity.END : Gravity.START;
             size.bottomMargin = dp(6);
+            if (E2eeEntry.secureRow(message)) {
+                LinearLayout wrapper = new LinearLayout(host);
+                wrapper.setOrientation(LinearLayout.VERTICAL);
+                wrapper.setBackground(fill);
+                wrapper.setPadding(dp(6), dp(4), dp(6), dp(4));
+                if (secureChat.addMedia(wrapper, message, mine)) {
+                    rows.addView(wrapper, size);
+                    return;
+                }
+                String state = message.optString("secure_state");
+                if (!state.isEmpty()) bubble.append("\n" + state);
+            }
             rows.addView(bubble, size);
-        }
     }
 
     private void send() {
         String text = input.getText().toString().trim();
         if (text.isEmpty() || busy || !writable) return;
+        if (secureChat.sendText(text, () -> {
+            if (text.equals(input.getText().toString().trim())) input.setText("");
+        }, this::controls)) return;
         if (!text.equals(draft)) {
             draft = text;
             request = UUID.randomUUID().toString();

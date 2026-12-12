@@ -260,6 +260,11 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
                 panel.addView(label(row.optString("package_name") + " · " + status(state) + " · "
                         + price(row.optInt("base_price") + row.optInt("fee")), 14, false));
                 panel.addView(button("Chat dengan Barber", () -> openChat(row, shop)));
+                if (getIntent().getBooleanExtra("open_secure_barber_chat", false)
+                        && Long.toString(row.optLong("id")).equals(getIntent().getStringExtra("order_id"))) {
+                    getIntent().removeExtra("open_secure_barber_chat");
+                    openChat(row, shop);
+                }
                 if ("finished".equals(state) && row.optInt("rating") == 0) {
                     panel.addView(button("Beri rating", () -> rateOrder(row)));
                 }

@@ -174,7 +174,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     private String completedSimpelId="", completedSimpelSource="";
     protected Button voiceButton;
     protected ProgressBar progress;
-    private volatile boolean secureOrderChat;
+    private E2eeEntry secureChat;
     protected LinearLayout inputCard;
     private final ChatReplyUi replies = new ChatReplyUi(this,"customer",this::showHdImage,this::absoluteVoiceContent);
 
@@ -571,10 +571,8 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
 
         replies.attach(root,input);
         root.addView(inputCard, new LinearLayout.LayoutParams(-1, -2));
-        E2eeEntry.attach(this,root,"order",()-> {
-            secureOrderChat=true;
-            inputCard.setVisibility(View.GONE);
-        });
+        secureChat = E2eeEntry.attach(this, root, messagesScroll, messagesBox, "order",
+                message -> addBubble(message, false));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setVisibility(View.GONE);
@@ -808,6 +806,13 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
             try {
                 ChatImageProcessor.ImagePayload payload = source.read(bitmap ->
                         chatRequests.post(mainHandler, () -> tile.thumbnail(bitmap)));
+                if (secureChat != null && secureChat.queuePhoto(payload.hdJpeg, payload.previewWebp)) {
+                    chatRequests.post(mainHandler, () -> {
+                        finishPhoto();
+                        messagesBox.removeView(tile);
+                    });
+                    return;
+                }
                 CustomerPendingChatStore store = new CustomerPendingChatStore(this, chatRequests.session());
                 JSONObject operation = store.enqueue(chatPayload(), "image", payload.previewWebp, payload.hdJpeg, 0);
                 saved = true;
@@ -943,6 +948,10 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         }
         uploading = true;
         syncComposer();
+        if (secureChat != null && secureChat.sendVoice(file, durationMs, () -> {}, () -> {
+            file.delete();
+            rejectMediaControls();
+        })) return;
         chatRequests.execute("media",()->{
             boolean saved=false;
             try{
@@ -993,7 +1002,8 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 String endpoint=GET_CHAT_URL+"?room_id="+URLEncoder.encode(assignedOrderChat?"":roomId,"UTF-8")
                         +"&source="+URLEncoder.encode(orderSource,"UTF-8")+"&order_id="+URLEncoder.encode(orderId,"UTF-8")
                         +"&order_db_id="+URLEncoder.encode(orderDbId,"UTF-8")+"&chat_ui=1&page_mode="+mode+"&limit=60"
-                        +("older".equals(mode)?"&before_id=":"&last_id=")+cursor+"&receipt_ids="+receipts+(secureOrderChat?"&calls_only=1&chat_ui=0":"");
+                        +("older".equals(mode)?"&before_id=":"&last_id=")+cursor+"&receipt_ids="+receipts+(secureChat != null && secureChat.secureActive() && !firstLoad && !"older".equals(mode)
+                                ? "&calls_only=1&chat_ui=0" : "");
                 JSONObject response=CustomerMessageApi.get(endpoint,chatRequests.session());
                 chatRequests.post(mainHandler,() -> {
                     loading=false;progress.setVisibility(View.GONE);olderMessagesButton.setEnabled(true);
@@ -1300,6 +1310,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         boolean mine = sender.equals("customer");
         String content = message.optString("message", "");
 
+        boolean secure = E2eeEntry.secureRow(message);
         LinearLayout wrapper = replies.row(message, () -> !readOnly && !sending);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
@@ -1310,18 +1321,17 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         messagesBox.addView(wrapper, wrapperLp);
         replies.quote(wrapper,message,messagesBox,messagesScroll,mine);
 
-        if (content.startsWith(TraviSivaStickers.PREFIX)) {
+        if (secure && secureChat.addMedia(wrapper, message, mine)) {
+            // The attachment is opened directly from encrypted local storage.
+        } else if (content.startsWith(TraviSivaStickers.PREFIX)) {
             wrapper.addView(TraviSivaStickers.bubble(this, content));
-        } else if (ChatVoiceNote.isVoice(content)) {
+        } else if (!secure && ChatVoiceNote.isVoice(content)) {
             wrapper.addView(
                     ChatVoiceNote.createPlayerBubble(this, absoluteVoiceContent(content), mine),
                     new LinearLayout.LayoutParams(-2, -2)
             );
 
-        } else if (
-                content.startsWith(IMAGE_V2_PREFIX)
-                        || content.startsWith(IMAGE_PREFIX)
-        ) {
+        } else if (!secure && (content.startsWith(IMAGE_V2_PREFIX) || content.startsWith(IMAGE_PREFIX))) {
             String previewUrl;
             String hdUrl;
 
@@ -1419,10 +1429,11 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         TextView timestamp = text("",10,"#64748B",false);
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
-        if(mine)receiptViews.put(message.optInt("id",0),timestamp);
+        if (secure && !message.optString("secure_state").isEmpty()) timestamp.setText(message.optString("secure_state"));
+        if(mine && !secure)receiptViews.put(message.optInt("id",0),timestamp);
         chatStyle.decorate(wrapper,message,mine,simpelPanel!=null);
 
-        messageViews.put(message.optInt("id"),wrapper);
+        if (!secure) messageViews.put(message.optInt("id"),wrapper);
         if (animate) animateMessage(wrapper, mine);
     }
 
@@ -1644,6 +1655,13 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         syncComposer();
         final String originalMessage = message;
         final long replyId = replies.selected();
+        if (secureChat != null && secureChat.sendText(message, replies.encryptedQuote(), () -> {
+            if (clearDraft && message.equals(input.getText().toString().trim())) input.setText("");
+            replies.clear(replyId);
+        }, () -> {
+            sending = false;
+            syncComposer();
+        })) return;
         final PendingText pending = addPendingText(originalMessage);
         if (clearDraft) input.setText("");
 
@@ -1653,7 +1671,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("room_id", roomId);
                 payload.put("sender_type", "customer");
                 payload.put("message", originalMessage);
-                if(replyId>0)payload.put("reply_to_id",replyId);
+                if(replyId>0 && !E2eeEntry.localId(replyId))payload.put("reply_to_id",replyId);
                 payload.put("order_id", orderId); payload.put("order_db_id", orderDbId); payload.put("source", orderSource);
 
                 JSONObject response = sendPayload(payload);

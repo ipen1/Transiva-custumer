@@ -955,8 +955,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         }
         uploading = true;
         syncComposer();
-        if (secureChat != null && secureChat.sendVoice(file, durationMs, waveform, () -> {}, () -> {
-            file.delete();
+        if (secureChat != null && secureChat.sendVoice(file, durationMs, waveform, () -> {
             rejectMediaControls();
         })) return;
         chatRequests.execute("media",()->{

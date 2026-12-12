@@ -87,8 +87,8 @@ public final class E2eeWorker extends Worker {
             } else if (!new File(context.getNoBackupFilesDir(),"secure-chat-"+api.uid+"/identity.sealed").isFile()) {
                 return Result.success();
             }
-            E2eeSync.sync(context,api,getInputData().getBoolean("urgent_inbox",false));
-            return Result.success();
+            boolean remaining=E2eeSync.sync(context,api,getInputData().getBoolean("urgent_inbox",false));
+            return remaining && getRunAttemptCount()<4 ? Result.retry() : Result.success();
         } catch (Exception error) {
             return getRunAttemptCount()<3 ? Result.retry() : Result.success();
         }
@@ -146,7 +146,7 @@ public final class E2eeWorker extends Worker {
         return ("secure-chat:"+uid+":"+room).hashCode() & 0x7fffffff;
     }
 
-    static void showMessage(Context context,E2eeApi api,org.json.JSONObject route,String room,String messageId,
+    static boolean showMessage(Context context,E2eeApi api,org.json.JSONObject route,String room,String messageId,
                             org.json.JSONObject message) throws Exception {
         api.requireCurrent();
         String kind=route.optString("channel");
@@ -154,7 +154,7 @@ public final class E2eeWorker extends Worker {
                 .putExtra("order_id",route.optString("order_id")).putExtra("order_db_id",route.optString("order_db_id"))
                 .putExtra("source",route.optString("source"));
         Intent target=openRoom(context,kind,request);
-        if (target==null) return;
+        if (target==null) return true;
         target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         String preview=preview(message);
         String title = "barber".equals(kind) ? "Chat Barber"
@@ -162,10 +162,11 @@ public final class E2eeWorker extends Worker {
                 : "driver".equals(E2eeApi.SCOPE) ? "Pelanggan" : "Driver";
         E2eeEntry.onIncoming();
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
-                context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+                context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return true;
         NotificationManager manager=context.getSystemService(NotificationManager.class);
         NotificationManagerCompat notifications=NotificationManagerCompat.from(context);
-        if (manager==null || !notifications.areNotificationsEnabled()) return;
+        if (manager==null) return false;
+        if (!notifications.areNotificationsEnabled()) return true;
         int notification=notificationId(api.uid,room);
         PendingIntent tap=PendingIntent.getActivity(context,notification,target,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         android.os.Bundle marker = new android.os.Bundle();
@@ -173,6 +174,7 @@ public final class E2eeWorker extends Worker {
         try {
             notifications.notify(notification,
                     new androidx.core.app.NotificationCompat.Builder(context,ensureChannel(manager))
+                            .setOnlyAlertOnce(true)
                             .setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle(title)
                             .setContentText(preview).setStyle(new androidx.core.app.NotificationCompat.BigTextStyle().bigText(preview))
                             .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
@@ -183,8 +185,9 @@ public final class E2eeWorker extends Worker {
                                     .setContentText("Pesan terenkripsi baru").build())
                             .setAutoCancel(true).setContentIntent(tap).addExtras(marker).build());
         } catch (SecurityException revoked) {
-            // Notification permission can change after the check. Delivery is already persisted.
+            return false;
         }
+        return true;
     }
 
     static void dismissPreview(Context context,E2eeApi owner,String room,String messageId) {

@@ -1003,7 +1003,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                         +"&source="+URLEncoder.encode(orderSource,"UTF-8")+"&order_id="+URLEncoder.encode(orderId,"UTF-8")
                         +"&order_db_id="+URLEncoder.encode(orderDbId,"UTF-8")+"&chat_ui=1&page_mode="+mode+"&limit=60"
                         +("older".equals(mode)?"&before_id=":"&last_id=")+cursor+"&receipt_ids="+receipts+(secureChat != null && secureChat.secureActive() && !firstLoad && !"older".equals(mode)
-                                ? "&calls_only=1&chat_ui=0" : "");
+                                ? "&calls_only=1" : "");
                 JSONObject response=CustomerMessageApi.get(endpoint,chatRequests.session());
                 chatRequests.post(mainHandler,() -> {
                     loading=false;progress.setVisibility(View.GONE);olderMessagesButton.setEnabled(true);
@@ -1013,7 +1013,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 });
             }catch(Exception error){chatRequests.post(mainHandler,() -> {
                 loading=false;progress.setVisibility(View.GONE);olderMessagesButton.setEnabled(true);
-                statusText.setText(first(error.getMessage(),"Chat belum dapat diperbarui"));
+                // A transient metadata error does not replace the order status in the header.
             });}
         },() -> chatRequests.post(mainHandler,() -> {
             loading=false;progress.setVisibility(View.GONE);olderMessagesButton.setEnabled(true);
@@ -1429,7 +1429,7 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
         TextView timestamp = text("",10,"#64748B",false);
         chatStyle.receipt(timestamp,message,mine);
         chatStyle.appendMeta(wrapper,timestamp);
-        if (secure && !message.optString("secure_state").isEmpty()) timestamp.setText(message.optString("secure_state"));
+        E2eeEntry.receipt(timestamp,message,mine);
         if(mine && !secure)receiptViews.put(message.optInt("id",0),timestamp);
         chatStyle.decorate(wrapper,message,mine,simpelPanel!=null);
 

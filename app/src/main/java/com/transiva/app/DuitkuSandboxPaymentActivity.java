@@ -269,8 +269,10 @@ public final class DuitkuSandboxPaymentActivity extends Activity {
         badge.setText(orderPending ? "Menyiapkan pesanan…" : DuitkuSandboxCheckout.historyStatus(status));
         badge.setTextColor(color(paid ? "#9EF5CF" : "#E4F0FF"));
         amount.setText(DuitkuSandboxCheckout.rupiah(payment));
-        String channel = "NQ".equals(payment.optString("channel")) ? "Nobu" : "ShopeePay";
-        StringBuilder info = new StringBuilder("QRIS ").append(channel).append("\nTagihan  ").append(paymentId);
+        StringBuilder info = new StringBuilder("QRIS via Duitku\nTagihan  ").append(paymentId);
+        if ("production".equals(payment.optString("environment"))) {
+            info.append("\nJika pesanan gagal dibuat atau dibatalkan dan dana layak dikembalikan, refund masuk ke TransPay.");
+        }
         String provider = value(payment, "provider_reference");
         if (!provider.isEmpty()) info.append("\nReferensi Duitku  ").append(provider);
         if (!orderId.isEmpty()) info.append("\nPesanan  ").append(orderId);
@@ -476,7 +478,8 @@ public final class DuitkuSandboxPaymentActivity extends Activity {
     private static boolean trusted(Uri uri) {
         String host = uri.getHost();
         return "https".equals(uri.getScheme()) && uri.getUserInfo() == null && uri.getPort() == -1
-                && ("sandbox.duitku.com".equals(host) || "app-sandbox.duitku.com".equals(host) || "api-sandbox.duitku.com".equals(host));
+                && ("sandbox.duitku.com".equals(host) || "app-sandbox.duitku.com".equals(host) || "api-sandbox.duitku.com".equals(host)
+                || "passport.duitku.com".equals(host) || "app.duitku.com".equals(host) || "api.duitku.com".equals(host));
     }
 
     private void disposeWeb() {

@@ -51,7 +51,7 @@ final class DuitkuSandboxCheckout {
         if (!supportsSandbox) return;
         TransivaNetworkExecutor.execute(() -> {
             try {
-                JSONObject request = new JSONObject().put("action", "capabilities");
+                JSONObject request = new JSONObject().put("action", "capabilities").put("public_qris_client", true);
                 JSONObject result = TransivaHttpRepository.postJson(activity, endpoint(checkoutUrl, STATUS_PATH),
                         request, Math.min(timeout, 3500), owner);
                 if (!result.optBoolean("success") || !result.optBoolean("sandbox_qris_available")) return;
@@ -71,7 +71,7 @@ final class DuitkuSandboxCheckout {
     static JSONObject create(Activity activity, String checkoutUrl, String service, JSONObject payload, int timeout) throws Exception {
         String url = endpoint(checkoutUrl, "duitku_sandbox_checkout.php");
         JSONObject body = new JSONObject(payload.toString()).put("sandbox_service", service)
-                .put("id", "TEST-" + UUID.randomUUID());
+                .put("public_qris_client", true).put("id", "QRIS-" + UUID.randomUUID());
         JSONObject result = TransivaHttpRepository.postJson(activity, url, body, timeout);
         if (result.optBoolean("success") && result.optJSONObject("sandbox_payment") == null) {
             throw new IllegalStateException("Server belum mengirim rincian QRIS.");
@@ -179,9 +179,6 @@ final class DuitkuSandboxCheckout {
         TransivaNetworkExecutor.execute(() -> {
             try {
                 String url = ApiConfig.server(STATUS_PATH);
-                JSONObject probe = TransivaHttpRepository.postJson(activity, url,
-                        new JSONObject().put("action", "capabilities"), 3500, owner);
-                if (!probe.optBoolean("sandbox_qris_available")) return;
                 JSONObject response = TransivaHttpRepository.postJson(activity, url,
                         new JSONObject().put("action", "history"), 6000, owner);
                 JSONArray rows = response.optJSONArray("sandbox_payments");

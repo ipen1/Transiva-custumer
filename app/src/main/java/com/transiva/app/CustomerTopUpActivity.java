@@ -1,12 +1,8 @@
 package com.transiva.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.database.Cursor;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -14,615 +10,297 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.OpenableColumns;
-import android.view.Gravity;
+import android.text.InputType;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
 import org.json.JSONObject;
-
-import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.util.Locale;
+import java.util.UUID;
 
-public class CustomerTopUpActivity extends CustomerAdaptiveActivity {
-    private final CustomerLifecycleNetworkScope networkScope =
-            new CustomerLifecycleNetworkScope();
+public class CustomerTopUpActivity extends Activity {
+    private static final String DEPOSIT_API = "customer_duitku_deposit.php?action=";
+    private static final int TIMEOUT = 25000;
+    private final CustomerLifecycleNetworkScope network = new CustomerLifecycleNetworkScope();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private TextView balance, status, invoice;
+    private EditText amount;
+    private LinearLayout activeCard;
+    private Button pay, resumePayment, archive, refresh;
+    private String invoiceId = "", paymentUrl = "";
+    private boolean busy, available;
+    private int cooldown;
 
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (state != null) invoiceId = state.getString("duitku_invoice", "");
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.parseColor("#F3F8FE"));
+        LinearLayout content = column();
+        content.setPadding(dp(16), dp(16), dp(16), dp(20));
+        scroll.addView(content);
+        setContentView(scroll);
 
-    private static final String BASE_URL = "https://transiva.my.id/";
-    private static final String PREF_NAME = "transiva";
-    private static final int TIMEOUT_MS = 25000;
-    private static final int REQ_PICK_IMAGE = 7101;
-    private static final int MIN_DEPOSIT = 10000;
+        Button back = button("‹  Deposit TransPay", false);
+        back.setContentDescription("Kembali dari Deposit TransPay");
+        back.setOnClickListener(v -> finish());
+        content.addView(back);
 
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+        LinearLayout balanceCard = card(content);
+        balanceCard.addView(label("Saldo TransPay", 14, false));
+        balance = label("Memuat saldo…", 26, true);
+        balanceCard.addView(balance);
 
-    private FrameLayout page;
-    private LinearLayout root;
-    private ProgressBar progressBar;
-    private EditText amountInput;
-    private TextView balanceText;
-    private TextView proofNameText;
-    private TextView statusText;
-    private ImageView qrisImage;
-    private Button submitButton;
+        activeCard = card(content);
+        activeCard.setVisibility(View.GONE);
+        invoice = label("", 17, true);
+        activeCard.addView(invoice);
+        resumePayment = button("Lanjutkan Pembayaran", true);
+        resumePayment.setOnClickListener(v -> openPayment());
+        activeCard.addView(resumePayment);
+        archive = button("Arsipkan Tagihan", false);
+        archive.setOnClickListener(v -> confirmArchive());
+        activeCard.addView(archive);
 
-    private String username = "User";
-    private String role = "customer";
-    private Uri proofUri = null;
-    private int selectedAmount = 0;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        try {
-            CustomerWindowPolicy.status(getWindow(), Color.WHITE);
-            CustomerWindowPolicy.navigation(getWindow(), Color.WHITE);
-            if (android.os.Build.VERSION.SDK_INT >= 23) {
-                CustomerWindowPolicy.appearance(getWindow(), CustomerWindowPolicy.LIGHT_STATUS);
-            }
-        } catch (Exception ignored) {}
-
-        loadSession();
-        buildLayout();
-        loadBalance();
+        LinearLayout form = card(content);
+        form.addView(label("Deposit QRIS Duitku", 19, true));
+        form.addView(label("Saldo masuk otomatis setelah pembayaran terverifikasi.", 13, false));
+        amount = new EditText(this);
+        amount.setSingleLine();
+        amount.setInputType(InputType.TYPE_CLASS_NUMBER);
+        amount.setHint("Nominal, minimal Rp10.000");
+        if (state != null) amount.setText(state.getString("duitku_amount", ""));
+        amount.setTextColor(Color.parseColor("#113056"));
+        form.addView(amount);
+        LinearLayout quick = new LinearLayout(this);
+        for (int value : new int[]{10000, 50000, 100000}) {
+            Button option = button(rupiah(value), false);
+            option.setOnClickListener(v -> amount.setText(String.valueOf(value)));
+            quick.addView(option, new LinearLayout.LayoutParams(0, dp(48), 1));
+        }
+        form.addView(quick);
+        pay = button("Bayar QRIS", true);
+        pay.setOnClickListener(v -> createInvoice());
+        form.addView(pay);
+        refresh = button("Cek Status", false);
+        refresh.setOnClickListener(v -> refresh());
+        form.addView(refresh);
+        status = label("", 13, false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(status);
+        updateControls();
     }
 
-    private void loadSession() {
-        try {
-            SessionManager session = new SessionManager(this);
-            if (session.isLoggedIn()) {
-                username = firstNonEmpty(session.getUsername(), session.getName(), "User");
-                role = firstNonEmpty(session.getRole(), "customer");
+    @Override protected void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("duitku_invoice", invoiceId);
+        state.putString("duitku_amount", amount.getText().toString());
+    }
+
+    private void refresh() {
+        if (busy) return;
+        if (invoiceId.isEmpty()) {
+            loadActive("");
+            return;
+        }
+        String id = invoiceId;
+        run("Memeriksa pembayaran…", () -> post("status", id), result -> {
+            JSONObject record = result.optJSONObject("deposit");
+            if (result.optBoolean("success") && record != null) {
+                balance.setText(rupiah(result.optInt("balance")));
+                if ("PAID".equals(record.optString("status")) && !record.isNull("credited_at")) {
+                    amount.setText("");
+                    loadActive("Deposit berhasil. Saldo TransPay sudah bertambah.");
+                    return;
+                }
+            }
+            loadActive(result.optBoolean("provider_check_pending") ? "Menunggu konfirmasi pembayaran dari Duitku." : "");
+        });
+    }
+
+    private void loadActive(String notice) {
+        run(notice.isEmpty() ? "Memuat deposit…" : notice, () ->
+                TransivaHttpRepository.getJsonOnce(this, url("active"), TIMEOUT), result -> {
+            available = result.optBoolean("success") && result.optBoolean("available");
+            if (result.optBoolean("success")) {
+                balance.setText(rupiah(result.optInt("balance")));
+                cooldown = result.optInt("cooldown_seconds");
+                JSONObject current = result.optJSONObject("active");
+                if (current == null) {
+                    invoiceId = "";
+                    paymentUrl = "";
+                    activeCard.setVisibility(View.GONE);
+                } else {
+                    showInvoice(current);
+                }
+            }
+            if (!notice.isEmpty()) setStatus(notice);
+            else if (!available) setStatus(result.optString("message", "Deposit QRIS belum dapat diperiksa."));
+            else if (cooldown > 0) setStatus("Tunggu " + cooldown + " detik untuk membuat tagihan baru.");
+            else if (invoiceId.isEmpty()) setStatus("Pilih nominal untuk membuat tagihan.");
+            else setStatus("Tagihan aktif tersedia.");
+            main.removeCallbacks(cooldownEnd);
+            if (cooldown > 0) main.postDelayed(cooldownEnd, cooldown * 1000L);
+        });
+    }
+
+    private final Runnable cooldownEnd = () -> { if (!isFinishing() && !busy) loadActive(""); };
+
+    private void createInvoice() {
+        int value;
+        try { value = Integer.parseInt(amount.getText().toString().trim()); }
+        catch (NumberFormatException ignored) { value = 0; }
+        if (value < 10000 || value > 5000000) {
+            setStatus("Masukkan nominal Rp10.000 sampai Rp5.000.000.");
+            return;
+        }
+        final int deposit = value;
+        final String key = UUID.randomUUID().toString();
+        run("Menyiapkan tagihan…", () -> TransivaHttpRepository.postJsonIdempotent(this, url("create"),
+                new JSONObject().put("amount", deposit), TIMEOUT, key), result -> {
+            if (!result.optBoolean("success")) {
+                String message = result.optString("message", "Tagihan belum dapat dibuat.");
+                loadActive(message);
                 return;
             }
-        } catch (Exception ignored) {}
-
-        try {
-            SharedPreferences sp = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-            username = firstNonEmpty(
-                    sp.getString("username", ""),
-                    sp.getString("player_username", ""),
-                    sp.getString("user_username", ""),
-                    "User"
-            );
-            role = firstNonEmpty(sp.getString("role", ""), sp.getString("player_role", ""), "customer");
-        } catch (Exception ignored) {}
+            showInvoice(result);
+            if (paymentUrl.isEmpty()) setStatus("Tagihan sedang disiapkan. Ketuk Cek Status.");
+            else openPayment();
+        });
     }
 
-    private void buildLayout() {
-        page = new FrameLayout(this);
-        page.setBackgroundColor(Color.parseColor("#F7FAFF"));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        page.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(18), dp(16), dp(30));
-        scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
-
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progressBar.setVisibility(View.GONE);
-        FrameLayout.LayoutParams pLp = new FrameLayout.LayoutParams(dp(52), dp(52));
-        pLp.gravity = Gravity.CENTER;
-        page.addView(progressBar, pLp);
-
-        setContentView(page);
-        CustomerAppSettings.apply(this);
-
-        buildTopBar();
-        buildBalanceCard();
-        buildAmountCard();
-        buildQrisCard(false);
+    private void showInvoice(JSONObject current) {
+        invoiceId = current.optString("order_id");
+        paymentUrl = current.optString("redirect_url");
+        invoice.setText(rupiah(current.optInt("amount")) + "\n" + invoiceId);
+        activeCard.setVisibility(View.VISIBLE);
     }
 
-    private void buildTopBar() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 0, 0, dp(16));
-        root.addView(row, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView back = text("‹", 34, "#0B3A78", true);
-        back.setGravity(Gravity.CENTER);
-        back.setBackground(round("#FFFFFF", dp(18)));
-        back.setOnClickListener(v -> finish());
-        row.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), 0, 0, 0);
-        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-
-        col.addView(text("Isi Saldo", 23, "#0B3A78", true));
-        col.addView(text("Top up Transiva Pay lewat QRIS", 12, "#64748B", false));
-    }
-
-    private void buildBalanceCard() {
-        LinearLayout card = card();
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
-        card.setBackground(roundGradient("#086BFF", "#2EA2FF", dp(24)));
-        addWithMargin(card, 0, 0, 0, dp(14));
-
-        card.addView(text("💳 Saldo Saat Ini", 13, "#EAF4FF", true));
-        balanceText = text("Memuat saldo...", 26, "#FFFFFF", true);
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-1, -2);
-        bLp.setMargins(0, dp(6), 0, 0);
-        card.addView(balanceText, bLp);
-
-        TextView user = text(username, 12, "#EAF4FF", false);
-        user.setPadding(0, dp(8), 0, 0);
-        card.addView(user);
-    }
-
-    private void buildAmountCard() {
-        LinearLayout card = card();
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        addWithMargin(card, 0, 0, 0, dp(14));
-
-        card.addView(text("Nominal Deposit", 16, "#0B3A78", true));
-        TextView min = text("Minimal deposit Rp 10.000", 12, "#64748B", false);
-        min.setPadding(0, dp(4), 0, dp(12));
-        card.addView(min);
-
-        amountInput = new EditText(this);
-        amountInput.setSingleLine(true);
-        amountInput.setTextSize(18);
-        amountInput.setTypeface(Typeface.DEFAULT_BOLD);
-        amountInput.setTextColor(Color.parseColor("#0F172A"));
-        amountInput.setHintTextColor(Color.parseColor("#94A3B8"));
-        amountInput.setHint("Contoh: 50000");
-        amountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        amountInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        amountInput.setPadding(dp(16), 0, dp(16), 0);
-        amountInput.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(18), 1));
-        card.addView(amountInput, new LinearLayout.LayoutParams(-1, dp(56)));
-
-        LinearLayout quick = new LinearLayout(this);
-        quick.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(-1, -2);
-        qLp.setMargins(0, dp(12), 0, 0);
-        card.addView(quick, qLp);
-        addQuickAmount(quick, 10000);
-        addQuickAmount(quick, 25000);
-        addQuickAmount(quick, 50000);
-
-        Button next = primaryButton("Lanjut Pembayaran");
-        LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(-1, dp(52));
-        nLp.setMargins(0, dp(14), 0, 0);
-        card.addView(next, nLp);
-        next.setOnClickListener(v -> showQris());
-    }
-
-    private void addQuickAmount(LinearLayout parent, int amount) {
-        Button b = outlineButton(rupiah(amount));
-        b.setTextSize(12);
-        b.setOnClickListener(v -> amountInput.setText(String.valueOf(amount)));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
-        if (parent.getChildCount() > 0) lp.setMargins(dp(8), 0, 0, 0);
-        parent.addView(b, lp);
-    }
-
-    private void buildQrisCard(boolean visible) {
-        LinearLayout card = card();
-        card.setTag("qris_card");
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.setVisibility(visible ? View.VISIBLE : View.GONE);
-        addWithMargin(card, 0, 0, 0, dp(18));
-
-        card.addView(text("Pembayaran QRIS", 17, "#0B3A78", true));
-        TextView info = text("Transfer sesuai nominal, lalu upload bukti pembayaran.", 12, "#64748B", false);
-        info.setPadding(0, dp(4), 0, dp(12));
-        card.addView(info);
-
-        qrisImage = new ImageView(this);
-        qrisImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        qrisImage.setAdjustViewBounds(true);
-        qrisImage.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(22), 1));
-        qrisImage.setPadding(dp(10), dp(10), dp(10), dp(10));
-        card.addView(qrisImage, new LinearLayout.LayoutParams(-1, dp(320)));
-
-        TextView amountTitle = text("Nominal yang harus dibayar", 12, "#64748B", false);
-        amountTitle.setPadding(0, dp(14), 0, 0);
-        card.addView(amountTitle);
-
-        TextView selectedAmountText = text("-", 24, "#0B7CFF", true);
-        selectedAmountText.setTag("selected_amount_text");
-        selectedAmountText.setPadding(0, dp(2), 0, dp(12));
-        card.addView(selectedAmountText);
-
-        Button pick = outlineButton("Upload Bukti Transfer");
-        card.addView(pick, new LinearLayout.LayoutParams(-1, dp(52)));
-        pick.setOnClickListener(v -> pickProofImage());
-
-        proofNameText = text("Belum ada bukti dipilih", 12, "#64748B", false);
-        proofNameText.setGravity(Gravity.CENTER);
-        proofNameText.setPadding(0, dp(10), 0, dp(10));
-        card.addView(proofNameText);
-
-        submitButton = primaryButton("Kirim Bukti Deposit");
-        card.addView(submitButton, new LinearLayout.LayoutParams(-1, dp(52)));
-        submitButton.setOnClickListener(v -> submitDeposit());
-
-        statusText = text("Menunggu upload bukti pembayaran", 13, "#64748B", false);
-        statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(dp(12), dp(14), dp(12), dp(14));
-        statusText.setBackground(roundStroke("#F8FBFF", "#D7E6F8", dp(18), 1));
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-1, -2);
-        sLp.setMargins(0, dp(12), 0, 0);
-        card.addView(statusText, sLp);
-    }
-
-    private void showQris() {
-        int amount = parseInt(firstNonEmpty(amountInput.getText().toString(), "0"));
-        if (amount < MIN_DEPOSIT) {
-            showInfo("Nominal Tidak Valid", "Minimal deposit adalah Rp 10.000");
+    private void openPayment() {
+        Uri link = Uri.parse(paymentUrl);
+        String host = link.getHost();
+        if (!"https".equals(link.getScheme()) || link.getUserInfo() != null || link.getPort() != -1
+                || !("passport.duitku.com".equals(host) || "app.duitku.com".equals(host) || "api.duitku.com".equals(host))) {
+            setStatus("Halaman pembayaran belum tersedia. Ketuk Cek Status.");
             return;
         }
-        selectedAmount = amount;
-        proofUri = null;
-        if (proofNameText != null) proofNameText.setText("Belum ada bukti dipilih");
-        if (statusText != null) setStatus("Menunggu upload bukti pembayaran", false);
-
-        View qrisCard = root.findViewWithTag("qris_card");
-        if (qrisCard != null) qrisCard.setVisibility(View.VISIBLE);
-        TextView amountView = root.findViewWithTag("selected_amount_text");
-        if (amountView != null) amountView.setText(rupiah(amount));
-        loadQrisImage();
+        try { startActivity(new Intent(Intent.ACTION_VIEW, link)); }
+        catch (ActivityNotFoundException ignored) { setStatus("Browser untuk membuka Duitku tidak tersedia."); }
     }
 
-    private void loadQrisImage() {
-        if (qrisImage == null) return;
-        setLoading(true);
-        networkScope.newThread(() -> {
-            Bitmap bm = null;
+    private void confirmArchive() {
+        String id = invoiceId;
+        new TransivaAlertDialogBuilder(this).setTitle("Arsipkan Tagihan?")
+                .setMessage("Arsipkan hanya jika tagihan belum dibayar. Pembayaran yang sudah dilakukan tetap diperiksa.")
+                .setNegativeButton("Kembali", null)
+                .setPositiveButton("Arsipkan", (d, which) ->
+                        run("Mengarsipkan tagihan…", () -> post("cancel", id), result ->
+                                loadActive(result.optString("message", "Status tagihan belum dapat diperiksa."))))
+                .show();
+    }
+
+    private interface Request { JSONObject execute() throws Exception; }
+    private interface Result { void accept(JSONObject data); }
+
+    private void run(String message, Request request, Result result) {
+        if (busy) return;
+        busy = true;
+        setStatus(message);
+        updateControls();
+        Runnable failed = () -> network.post(main, () -> {
+            busy = false;
+            setStatus("Koneksi bermasalah. Ketuk Cek Status untuk memuat ulang.");
+            updateControls();
+        });
+        network.execute(() -> {
             try {
-                HttpURLConnection c = CustomerApiClient.open(this, BASE_URL + "assets/qris.jpg?v=" + System.currentTimeMillis());
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(10000);
-                bm = BitmapFactory.decodeStream(c.getInputStream());
-                c.disconnect();
-            } catch (Exception ignored) {}
-            Bitmap finalBm = bm;
-            mainHandler.post(() -> {
-                setLoading(false);
-                if (finalBm != null) qrisImage.setImageBitmap(finalBm);
-                else showInfo("QRIS", "Gagal memuat gambar QRIS. Periksa koneksi internet.");
-            });
-        }).start();
-    }
-
-    private void pickProofImage() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-            intent.setType("image/*");
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            startActivityForResult(Intent.createChooser(intent, "Pilih bukti transfer"), REQ_PICK_IMAGE);
-        } catch (Exception e) {
-            showInfo("Upload Bukti", "Tidak bisa membuka galeri/file manager.");
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PICK_IMAGE && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            proofUri = data.getData();
-            if (proofNameText != null) proofNameText.setText("Bukti dipilih: " + getFileName(proofUri));
-            setStatus("Bukti siap dikirim", true);
-        }
-    }
-
-    private void submitDeposit() {
-        if (selectedAmount < MIN_DEPOSIT) {
-            showInfo("Nominal Tidak Valid", "Tekan Lanjut Pembayaran setelah mengisi nominal.");
-            return;
-        }
-        if (proofUri == null) {
-            showInfo("Bukti Belum Ada", "Upload bukti transfer terlebih dahulu.");
-            return;
-        }
-        if (username == null || username.trim().length() == 0 || "User".equals(username)) {
-            showInfo("Sesi Tidak Valid", "Data username tidak ditemukan. Silakan login ulang.");
-            return;
-        }
-
-        setLoading(true);
-        setSubmitEnabled(false);
-        setStatus("⏳ Mengirim bukti pembayaran...", false);
-
-        networkScope.newThread(() -> {
-            try {
-                JSONObject res = uploadDeposit(proofUri, selectedAmount);
-                boolean ok = res.optBoolean("success", false);
-                String msg = firstNonEmpty(res.optString("message"), ok ? "Deposit berhasil dikirim" : "Upload gagal");
-                mainHandler.post(() -> {
-                    setLoading(false);
-                    setSubmitEnabled(true);
-                    if (ok) {
-                        setStatus("✅ Bukti pembayaran berhasil dikirim dan menunggu verifikasi admin", true);
-                        new TransivaAlertDialogBuilder(this)
-                                .setTitle("Deposit Terkirim")
-                                .setMessage("Deposit berhasil dikirim.\n\nSaldo akan masuk setelah diverifikasi admin.")
-                                .setPositiveButton("OK", null)
-                                .show();
-                    } else {
-                        setStatus(msg, false);
-                        showInfo("Upload Gagal", msg);
-                    }
+                JSONObject response = request.execute();
+                network.post(main, () -> {
+                    busy = false;
+                    result.accept(response);
+                    updateControls();
                 });
-            } catch (Exception e) {
-                mainHandler.post(() -> {
-                    setLoading(false);
-                    setSubmitEnabled(true);
-                    setStatus("❌ Koneksi bermasalah saat mengirim bukti", false);
-                    showInfo("Koneksi Bermasalah", "Terjadi kesalahan saat mengirim bukti deposit. Periksa koneksi internet lalu coba lagi.");
-                });
-            }
-        }).start();
+            } catch (Exception ignored) { failed.run(); }
+        }, failed);
     }
 
-    private JSONObject uploadDeposit(Uri fileUri, int amount) throws Exception {
-        String boundary = "----TransivaBoundary" + System.currentTimeMillis();
-        HttpURLConnection conn = null;
-        try {
-            conn = CustomerApiClient.open(this, BASE_URL + "server/customer_upload_deposit.php");
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(TIMEOUT_MS);
-            conn.setReadTimeout(TIMEOUT_MS);
-            conn.setDoInput(true);
-            conn.setDoOutput(true);
-            conn.setUseCaches(false);
-            conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
-
-            OutputStream out = conn.getOutputStream();
-            writeField(out, boundary, "username", username);
-            writeField(out, boundary, "role", role);
-            writeField(out, boundary, "amount", String.valueOf(amount));
-            writeFile(out, boundary, "proof", getFileName(fileUri), fileUri);
-            out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-            out.flush();
-            out.close();
-
-            int code = conn.getResponseCode();
-            InputStream is = code >= 200 && code < 400 ? conn.getInputStream() : conn.getErrorStream();
-            String body = readStream(is).trim();
-            if (body.length() == 0) return new JSONObject();
-            return new JSONObject(body);
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
+    private JSONObject post(String action, String id) throws Exception {
+        return TransivaHttpRepository.postJson(this, url(action), new JSONObject().put("order_id", id), TIMEOUT);
     }
 
-    private void writeField(OutputStream out, String boundary, String name, String value) throws Exception {
-        String part = "--" + boundary + "\r\n" +
-                "Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" +
-                firstNonEmpty(value, "") + "\r\n";
-        out.write(part.getBytes(StandardCharsets.UTF_8));
+    private String url(String action) { return ApiConfig.server(DEPOSIT_API + action); }
+
+    private void updateControls() {
+        pay.setEnabled(!busy && available && invoiceId.isEmpty() && cooldown == 0);
+        resumePayment.setEnabled(!busy && !paymentUrl.isEmpty());
+        archive.setEnabled(!busy && !invoiceId.isEmpty());
+        refresh.setEnabled(!busy);
     }
 
-    private void writeFile(OutputStream out, String boundary, String fieldName, String fileName, Uri uri) throws Exception {
-        String mime = firstNonEmpty(getContentResolver().getType(uri), "image/jpeg");
-        if (!mime.startsWith("image/")) mime = "image/jpeg";
-        String header = "--" + boundary + "\r\n" +
-                "Content-Disposition: form-data; name=\"" + fieldName + "\"; filename=\"" + sanitizeFileName(fileName) + "\"\r\n" +
-                "Content-Type: " + mime + "\r\n\r\n";
-        out.write(header.getBytes(StandardCharsets.UTF_8));
-        InputStream in = getContentResolver().openInputStream(uri);
-        if (in == null) throw new Exception("File tidak bisa dibaca");
-        byte[] buffer = new byte[8192];
-        int len;
-        long total = 0;
-        while ((len = in.read(buffer)) != -1) {
-            total += len;
-            if (total > 5L * 1024L * 1024L) {
-                in.close();
-                throw new Exception("Ukuran maksimal 5MB");
-            }
-            out.write(buffer, 0, len);
-        }
-        in.close();
-        out.write("\r\n".getBytes(StandardCharsets.UTF_8));
+    private void setStatus(String message) { status.setText(message); }
+
+    private LinearLayout column() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
     }
 
-    private void loadBalance() {
-        setLoading(true);
-        networkScope.newThread(() -> {
-            String result = rupiah(0);
-            try {
-                JSONObject json = getJson(BASE_URL + "server/getBalance.php?username=" + Uri.encode(username));
-                if (json.optBoolean("success", false)) result = rupiah(json.optDouble("balance", 0));
-            } catch (Exception ignored) {}
-            String finalResult = result;
-            mainHandler.post(() -> {
-                setLoading(false);
-                if (balanceText != null) balanceText.setText(finalResult);
-            });
-        }).start();
+    private LinearLayout card(LinearLayout parent) {
+        LinearLayout layout = column();
+        layout.setPadding(dp(16), dp(16), dp(16), dp(16));
+        layout.setBackground(background("#FFFFFF"));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12);
+        parent.addView(layout, params);
+        return layout;
     }
 
-    private JSONObject getJson(String urlText) throws Exception {
-        HttpURLConnection conn = null;
-        try {
-            conn = CustomerApiClient.open(this, urlText);
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(TIMEOUT_MS);
-            conn.setReadTimeout(TIMEOUT_MS);
-            conn.setRequestProperty("Accept", "application/json");
-            int code = conn.getResponseCode();
-            InputStream is = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
-            String body = readStream(is).trim();
-            if (body.length() == 0) return new JSONObject();
-            return new JSONObject(body);
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
+    private TextView label(String value, int size, boolean bold) {
+        TextView label = new TextView(this);
+        label.setText(value);
+        label.setTextSize(size);
+        label.setTextColor(Color.parseColor("#113056"));
+        label.setPadding(0, dp(6), 0, dp(6));
+        if (bold) label.setTypeface(Typeface.DEFAULT_BOLD);
+        return label;
     }
 
-    private String readStream(InputStream stream) throws Exception {
-        if (stream == null) return "";
-        BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
-        StringBuilder sb = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null) sb.append(line);
-        reader.close();
-        return sb.toString();
+    private Button button(String value, boolean primary) {
+        Button button = new Button(this);
+        button.setText(value);
+        button.setAllCaps(false);
+        button.setTextColor(Color.parseColor(primary ? "#FFFFFF" : "#134C98"));
+        button.setBackground(background(primary ? "#125CCA" : "#EDF4FE"));
+        return button;
     }
 
-    private String getFileName(Uri uri) {
-        String name = "bukti_deposit.jpg";
-        try {
-            Cursor cursor = getContentResolver().query(uri, null, null, null, null);
-            if (cursor != null) {
-                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0 && cursor.moveToFirst()) name = firstNonEmpty(cursor.getString(idx), name);
-                cursor.close();
-            }
-        } catch (Exception ignored) {}
-        if (!name.contains(".")) name += ".jpg";
-        return name;
+    private GradientDrawable background(String color) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(Color.parseColor(color));
+        shape.setCornerRadius(dp(16));
+        return shape;
     }
 
-    private String sanitizeFileName(String name) {
-        return firstNonEmpty(name, "bukti_deposit.jpg").replaceAll("[^a-zA-Z0-9._-]", "_");
+    private String rupiah(int value) {
+        NumberFormat money = NumberFormat.getCurrencyInstance(new Locale("id", "ID"));
+        money.setMaximumFractionDigits(0);
+        return money.format(value);
     }
 
-    private void setStatus(String message, boolean success) {
-        if (statusText == null) return;
-        statusText.setText(message);
-        statusText.setTextColor(Color.parseColor(success ? "#0B7C55" : "#64748B"));
-        statusText.setBackground(roundStroke(success ? "#ECFDF5" : "#F8FBFF", success ? "#A7F3D0" : "#D7E6F8", dp(18), 1));
-    }
+    private int dp(int value) { return Math.round(getResources().getDisplayMetrics().density * value); }
 
-    private void setSubmitEnabled(boolean enabled) {
-        if (submitButton != null) {
-            submitButton.setEnabled(enabled);
-            submitButton.setText(enabled ? "Kirim Bukti Deposit" : "Mengirim...");
-            submitButton.setAlpha(enabled ? 1f : 0.65f);
-        }
-    }
-
-    private void setLoading(boolean value) {
-        if (progressBar != null) progressBar.setVisibility(value ? View.VISIBLE : View.GONE);
-    }
-
-    private int parseInt(String value) {
-        try { return Integer.parseInt(firstNonEmpty(value, "0").replace(".", "").replace(",", "")); }
-        catch (Exception e) { return 0; }
-    }
-
-    private LinearLayout card() {
-        LinearLayout v = new LinearLayout(this);
-        v.setOrientation(LinearLayout.VERTICAL);
-        v.setBackground(roundStroke("#FFFFFF", "#E2ECF8", dp(22), 1));
-        v.setElevation(dp(2));
-        return v;
-    }
-
-    private void addWithMargin(View v, int l, int t, int r, int b) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(l, t, r, b);
-        root.addView(v, lp);
-    }
-
-    private TextView text(String value, int sp, String color, boolean bold) {
-        TextView tv = new TextView(this);
-        tv.setText(value);
-        tv.setTextSize(sp);
-        tv.setTextColor(Color.parseColor(color));
-        if (bold) tv.setTypeface(Typeface.DEFAULT_BOLD);
-        return tv;
-    }
-
-    private Button primaryButton(String value) {
-        Button b = new Button(this);
-        b.setText(value);
-        b.setAllCaps(false);
-        b.setTextSize(14);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(Color.WHITE);
-        b.setBackground(roundGradient("#086BFF", "#2EA2FF", dp(18)));
-        return b;
-    }
-
-    private Button outlineButton(String value) {
-        Button b = new Button(this);
-        b.setText(value);
-        b.setAllCaps(false);
-        b.setTextSize(14);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(Color.parseColor("#0B7CFF"));
-        b.setBackground(roundStroke("#FFFFFF", "#9DCAFF", dp(18), 1));
-        return b;
-    }
-
-    private GradientDrawable round(String color, int radius) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(color));
-        gd.setCornerRadius(radius);
-        return gd;
-    }
-
-    private GradientDrawable roundStroke(String color, String stroke, int radius, int width) {
-        GradientDrawable gd = round(color, radius);
-        gd.setStroke(dp(width), Color.parseColor(stroke));
-        return gd;
-    }
-
-    private GradientDrawable roundGradient(String start, String end, int radius) {
-        GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Color.parseColor(start), Color.parseColor(end)});
-        gd.setCornerRadius(radius);
-        return gd;
-    }
-
-    private String rupiah(double value) {
-        try {
-            NumberFormat nf = NumberFormat.getCurrencyInstance(new Locale("id", "ID"));
-            nf.setMaximumFractionDigits(0);
-            return nf.format(value).replace("Rp", "Rp ");
-        } catch (Exception e) {
-            return "Rp " + Math.round(value);
-        }
-    }
-
-    private String firstNonEmpty(String... values) {
-        if (values == null) return "";
-        for (String v : values) {
-            if (v != null && v.trim().length() > 0 && !"null".equalsIgnoreCase(v.trim())) return v.trim();
-        }
-        return "";
-    }
-
-    private void showInfo(String title, String message) {
-        try { new TransivaAlertDialogBuilder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).show(); }
-        catch (Exception ignored) {}
-    }
-
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    @Override
-    protected void onDestroy() {
-        networkScope.destroy();
+    @Override protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        network.destroy();
         super.onDestroy();
     }
 }

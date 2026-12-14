@@ -44,7 +44,7 @@ enum CustomerAdditionalService {
             case DIGITAL:
                 if (activity instanceof CustomerAdaptiveActivity) {
                     // Keep the existing service-access settings for the replaced tile.
-                    ((CustomerAdaptiveActivity) activity).openCustomerService("mart", () -> openDigitalStore(activity));
+                    ((CustomerAdaptiveActivity) activity).openCustomerService("digital", () -> openDigitalStore(activity));
                 }
                 break;
         }

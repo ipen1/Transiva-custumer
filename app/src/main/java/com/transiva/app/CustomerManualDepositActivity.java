@@ -67,6 +67,9 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
     private String role = "customer";
     private Uri proofUri = null;
     private int selectedAmount = 0;
+    private Button nextAmount;
+    private LinearLayout presets;
+    private boolean submitting;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -81,7 +84,22 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
 
         loadSession();
         buildLayout();
+        if (savedInstanceState != null) {
+            amountInput.setText(savedInstanceState.getString("manual_amount", ""));
+            if (savedInstanceState.getBoolean("manual_locked")) {
+                showQris();
+                proofUri = savedInstanceState.getParcelable("manual_proof");
+                if (proofUri != null) proofNameText.setText("Bukti dipilih: " + getFileName(proofUri));
+            }
+        }
         loadBalance();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("manual_amount", amountInput.getText().toString());
+        state.putBoolean("manual_locked", selectedAmount > 0);
+        state.putParcelable("manual_proof", proofUri);
     }
 
     private void loadSession() {
@@ -195,6 +213,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         card.addView(amountInput, new LinearLayout.LayoutParams(-1, dp(56)));
 
         LinearLayout quick = new LinearLayout(this);
+        presets = quick;
         quick.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(-1, -2);
         qLp.setMargins(0, dp(12), 0, 0);
@@ -203,11 +222,11 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         addQuickAmount(quick, 25000);
         addQuickAmount(quick, 50000);
 
-        Button next = primaryButton("Tampilkan QRIS");
+        Button next = nextAmount = primaryButton("Tampilkan QRIS");
         LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(-1, dp(52));
         nLp.setMargins(0, dp(14), 0, 0);
         card.addView(next, nLp);
-        next.setOnClickListener(v -> showQris());
+        next.setOnClickListener(v -> { if (selectedAmount > 0) editAmount(); else showQris(); });
     }
 
     private void addQuickAmount(LinearLayout parent, int amount) {
@@ -278,6 +297,9 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
             return;
         }
         selectedAmount = amount;
+        amountInput.setEnabled(false);
+        for (int i = 0; i < presets.getChildCount(); i++) presets.getChildAt(i).setEnabled(false);
+        nextAmount.setText("Ubah nominal");
         proofUri = null;
         if (proofNameText != null) proofNameText.setText("Belum ada bukti dipilih");
         if (statusText != null) setStatus("Menunggu upload bukti pembayaran", false);
@@ -287,6 +309,19 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         TextView amountView = root.findViewWithTag("selected_amount_text");
         if (amountView != null) amountView.setText(rupiah(amount));
         loadQrisImage();
+        if (qrisCard != null) qrisCard.post(() -> qrisCard.requestRectangleOnScreen(
+                new android.graphics.Rect(0, 0, qrisCard.getWidth(), dp(100))));
+    }
+
+    private void editAmount() {
+        if (submitting) return;
+        selectedAmount = 0;
+        proofUri = null;
+        amountInput.setEnabled(true);
+        for (int i = 0; i < presets.getChildCount(); i++) presets.getChildAt(i).setEnabled(true);
+        nextAmount.setText("Tampilkan QRIS");
+        View qrisCard = root.findViewWithTag("qris_card");
+        if (qrisCard != null) qrisCard.setVisibility(View.GONE);
     }
 
     private void loadQrisImage() {
@@ -332,6 +367,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
     }
 
     private void submitDeposit() {
+        if (submitting) return;
         if (selectedAmount < MIN_DEPOSIT || selectedAmount > 5000000) {
             showInfo("Nominal Tidak Valid", "Masukkan Rp10.000 sampai Rp5.000.000, lalu lanjutkan pembayaran.");
             return;
@@ -346,6 +382,8 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         }
 
         setLoading(true);
+        submitting = true;
+        nextAmount.setEnabled(false);
         setSubmitEnabled(false);
         setStatus("⏳ Mengirim bukti pembayaran...", false);
 
@@ -358,16 +396,18 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
                 String msg = firstNonEmpty(res.optString("message"), ok ? "Deposit berhasil dikirim" : "Upload gagal");
                 networkScope.post(mainHandler, () -> {
                     setLoading(false);
+                    submitting = false;
+                    nextAmount.setEnabled(true);
                     setSubmitEnabled(true);
                     if (ok) {
-                        proofUri = null;
-                        selectedAmount = 0;
+                        editAmount();
                         amountInput.setText("");
                         proofNameText.setText("Belum ada bukti dipilih");
                         setStatus("✅ Bukti pembayaran berhasil dikirim dan menunggu verifikasi admin", true);
                         new TransivaAlertDialogBuilder(this)
                                 .setTitle("Deposit Terkirim")
-                                .setMessage("Deposit berhasil dikirim.\n\nSaldo akan masuk setelah diverifikasi admin.")
+                                .setMessage("Pengajuan #" + res.optString("deposit_id")
+                                        + " menunggu verifikasi admin. Lihat Riwayat deposit manual untuk mengecek status.")
                                 .setPositiveButton("OK", null)
                                 .show();
                     } else {
@@ -378,6 +418,8 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
             } catch (Exception e) {
                 networkScope.post(mainHandler, () -> {
                     setLoading(false);
+                    submitting = false;
+                    nextAmount.setEnabled(true);
                     setSubmitEnabled(true);
                     setStatus("❌ Koneksi bermasalah saat mengirim bukti", false);
                     showInfo("Koneksi Bermasalah", "Terjadi kesalahan saat mengirim bukti deposit. Periksa koneksi internet lalu coba lagi.");

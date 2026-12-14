@@ -151,17 +151,17 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         col.setPadding(dp(12), 0, 0, 0);
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
 
-        col.addView(text("Isi Saldo", 23, "#0B3A78", true));
-        col.addView(text("Top up Transiva Pay lewat QRIS", 12, "#64748B", false));
+        col.addView(text("Deposit Manual", 23, "#0B3A78", true));
+        col.addView(text("Saldo masuk setelah bukti diverifikasi admin", 12, "#64748B", false));
     }
 
     private void buildBalanceCard() {
         LinearLayout card = card();
         card.setPadding(dp(18), dp(16), dp(18), dp(16));
-        card.setBackground(roundGradient("#086BFF", "#2EA2FF", dp(24)));
+        card.setBackground(new DepositPresentation(this, false).balance());
         addWithMargin(card, 0, 0, 0, dp(14));
 
-        card.addView(text("💳 Saldo Saat Ini", 13, "#EAF4FF", true));
+        card.addView(text("Saldo TransPay", 13, "#EAF4FF", true));
         balanceText = text("Memuat saldo...", 26, "#FFFFFF", true);
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-1, -2);
         bLp.setMargins(0, dp(6), 0, 0);
@@ -177,7 +177,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         addWithMargin(card, 0, 0, 0, dp(14));
 
-        card.addView(text("Nominal Deposit", 16, "#0B3A78", true));
+        card.addView(text("1. Masukkan nominal", 16, "#0B3A78", true));
         TextView min = text("Minimal deposit Rp 10.000", 12, "#64748B", false);
         min.setPadding(0, dp(4), 0, dp(12));
         card.addView(min);
@@ -188,11 +188,10 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         amountInput.setTypeface(Typeface.DEFAULT_BOLD);
         amountInput.setTextColor(Color.parseColor("#0F172A"));
         amountInput.setHintTextColor(Color.parseColor("#94A3B8"));
-        amountInput.setHint("Contoh: 50000");
+        amountInput.setHint("Rp 50.000");
         amountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         amountInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        amountInput.setPadding(dp(16), 0, dp(16), 0);
-        amountInput.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(18), 1));
+        new DepositPresentation(this, false).amountField(amountInput);
         card.addView(amountInput, new LinearLayout.LayoutParams(-1, dp(56)));
 
         LinearLayout quick = new LinearLayout(this);
@@ -204,7 +203,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         addQuickAmount(quick, 25000);
         addQuickAmount(quick, 50000);
 
-        Button next = primaryButton("Lanjut Pembayaran");
+        Button next = primaryButton("Tampilkan QRIS");
         LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(-1, dp(52));
         nLp.setMargins(0, dp(14), 0, 0);
         card.addView(next, nLp);
@@ -227,12 +226,13 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         card.setVisibility(visible ? View.VISIBLE : View.GONE);
         addWithMargin(card, 0, 0, 0, dp(18));
 
-        card.addView(text("Pembayaran QRIS", 17, "#0B3A78", true));
-        TextView info = text("Transfer sesuai nominal, lalu upload bukti pembayaran.", 12, "#64748B", false);
+        card.addView(text("2. Bayar lewat QRIS", 17, "#0B3A78", true));
+        TextView info = text("Pindai kode dan masukkan nominal yang tertera di bawah.", 12, "#64748B", false);
         info.setPadding(0, dp(4), 0, dp(12));
         card.addView(info);
 
         qrisImage = new ImageView(this);
+        qrisImage.setContentDescription("Kode QRIS untuk deposit manual TransPay");
         qrisImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
         qrisImage.setAdjustViewBounds(true);
         qrisImage.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(22), 1));
@@ -248,7 +248,8 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         selectedAmountText.setPadding(0, dp(2), 0, dp(12));
         card.addView(selectedAmountText);
 
-        Button pick = outlineButton("Upload Bukti Transfer");
+        card.addView(text("3. Unggah bukti pembayaran", 16, "#0B3A78", true));
+        Button pick = outlineButton("Pilih Bukti Pembayaran");
         card.addView(pick, new LinearLayout.LayoutParams(-1, dp(52)));
         pick.setOnClickListener(v -> pickProofImage());
 
@@ -261,7 +262,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         card.addView(submitButton, new LinearLayout.LayoutParams(-1, dp(52)));
         submitButton.setOnClickListener(v -> submitDeposit());
 
-        statusText = text("Menunggu upload bukti pembayaran", 13, "#64748B", false);
+        statusText = text("Saldo masuk setelah verifikasi admin.", 13, "#64748B", false);
         statusText.setGravity(Gravity.CENTER);
         statusText.setPadding(dp(12), dp(14), dp(12), dp(14));
         statusText.setBackground(roundStroke("#F8FBFF", "#D7E6F8", dp(18), 1));

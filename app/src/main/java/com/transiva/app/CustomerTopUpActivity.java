@@ -29,6 +29,7 @@ public class CustomerTopUpActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private TextView balance, status, invoice;
     private EditText amount;
+    private ScrollView depositScroll;
     private LinearLayout activeCard;
     private Button pay, payVa, copyVa, resumePayment, archive, refresh;
     private String vaNumber = "";
@@ -40,6 +41,7 @@ public class CustomerTopUpActivity extends Activity {
         super.onCreate(state);
         if (state != null) invoiceId = state.getString("duitku_invoice", "");
         ScrollView scroll = new ScrollView(this);
+        depositScroll = scroll;
         scroll.setBackgroundColor(Color.parseColor("#F3F8FE"));
         LinearLayout content = column();
         content.setPadding(dp(16), dp(16), dp(16), dp(20));
@@ -51,13 +53,19 @@ public class CustomerTopUpActivity extends Activity {
         back.setOnClickListener(v -> finish());
         content.addView(back);
 
+        DepositPresentation presentation = new DepositPresentation(this, false);
         LinearLayout balanceCard = card(content);
-        balanceCard.addView(label("Saldo TransPay", 14, false));
+        balanceCard.setBackground(presentation.balance());
+        TextView balanceTitle = label("Saldo TransPay", 13, true);
+        balanceTitle.setTextColor(0xffdbeaff);
+        balanceCard.addView(balanceTitle);
         balance = label("Memuat saldo…", 26, true);
+        balance.setTextColor(Color.WHITE);
         balanceCard.addView(balance);
 
         activeCard = card(content);
         activeCard.setVisibility(View.GONE);
+        activeCard.addView(label("Tagihan Aktif", 13, true));
         invoice = label("", 17, true);
         activeCard.addView(invoice);
         resumePayment = button("Lanjutkan Pembayaran", true);
@@ -71,35 +79,35 @@ public class CustomerTopUpActivity extends Activity {
         activeCard.addView(archive);
 
         LinearLayout form = card(content);
-        form.addView(label("Metode Deposit", 19, true));
-        form.addView(label("QRIS min. Rp10.000 · Virtual Account min. Rp50.000", 13, false));
+        form.addView(label("Nominal Isi Saldo", 18, true));
+        form.addView(label("Masukkan nominal untuk QRIS atau VA.", 13, false));
         amount = new EditText(this);
         amount.setSingleLine();
         amount.setInputType(InputType.TYPE_CLASS_NUMBER);
-        amount.setHint("Nominal, minimal Rp10.000");
+        amount.setHint("Rp 50.000");
         if (state != null) amount.setText(state.getString("duitku_amount", ""));
-        amount.setTextColor(Color.parseColor("#113056"));
+        presentation.amountField(amount);
         form.addView(amount);
         LinearLayout quick = new LinearLayout(this);
         for (int value : new int[]{10000, 50000, 100000}) {
             Button option = button(rupiah(value), false);
             option.setOnClickListener(v -> amount.setText(String.valueOf(value)));
-            quick.addView(option, new LinearLayout.LayoutParams(0, dp(48), 1));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+            params.topMargin = dp(8);
+            if (quick.getChildCount() > 0) params.setMarginStart(dp(6));
+            quick.addView(option, params);
         }
         form.addView(quick);
-        pay = button("Bayar QRIS", true);
-        pay.setOnClickListener(v -> createInvoice("qris"));
-        form.addView(pay);
-        payVa = button("Virtual Account", false);
-        payVa.setOnClickListener(v -> createInvoice("va"));
-        form.addView(payVa);
-        Button manual = button("Deposit Manual", false);
-        manual.setOnClickListener(v -> startActivity(new Intent(this, CustomerManualDepositActivity.class)));
-        content.addView(manual);
+        form.addView(label("Metode Deposit", 16, true));
+        pay = presentation.addMethod(form, DepositPresentation.Method.QRIS, () -> createInvoice("qris"));
+        payVa = presentation.addMethod(form, DepositPresentation.Method.VA, () -> createInvoice("va"));
+        presentation.addMethod(form, DepositPresentation.Method.MANUAL,
+                () -> startActivity(new Intent(this, CustomerManualDepositActivity.class)));
         refresh = button("Cek Status", false);
         refresh.setOnClickListener(v -> refresh());
-        form.addView(refresh);
+        form.addView(refresh, spacedRow());
         status = label("", 13, false);
+        status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         form.addView(status);
         updateControls();
@@ -155,7 +163,7 @@ public class CustomerTopUpActivity extends Activity {
                 }
             }
             if (!notice.isEmpty()) setStatus(notice);
-            else if (!available) setStatus(result.optString("message", "Deposit QRIS belum dapat diperiksa."));
+            else if (!available) setStatus(result.optString("message", "Deposit otomatis belum dapat diperiksa."));
             else if (cooldown > 0) setStatus("Tunggu " + cooldown + " detik untuk membuat tagihan baru.");
             else if (invoiceId.isEmpty()) setStatus("Pilih nominal untuk membuat tagihan.");
             else setStatus("Tagihan aktif tersedia.");
@@ -171,11 +179,13 @@ public class CustomerTopUpActivity extends Activity {
         try { value = Integer.parseInt(amount.getText().toString().trim()); }
         catch (NumberFormatException ignored) { value = 0; }
         if (value < 10000 || value > 5000000) {
-            setStatus("Masukkan nominal Rp10.000 sampai Rp5.000.000.");
+            amount.requestFocus();
+            amount.setError("Masukkan nominal Rp10.000 sampai Rp5.000.000.");
             return;
         }
         if ("va".equals(method) && value < 50000) {
-            setStatus("Minimal deposit Virtual Account Rp50.000.");
+            amount.requestFocus();
+            amount.setError("Minimal deposit Virtual Account Rp50.000.");
             return;
         }
         final int deposit = value;
@@ -188,9 +198,12 @@ public class CustomerTopUpActivity extends Activity {
                 return;
             }
             showInvoice(result);
-            if (!vaNumber.isEmpty()) setStatus("Bayar sesuai nominal tagihan menggunakan nomor VA di atas.");
-            else if (paymentUrl.isEmpty()) setStatus("Tagihan sedang disiapkan. Ketuk Cek Status.");
-            else openPayment();
+            if (!vaNumber.isEmpty() || paymentUrl.isEmpty()) {
+                setStatus(vaNumber.isEmpty() ? "Tagihan sedang disiapkan. Ketuk Cek Status." : "");
+                depositScroll.post(() -> depositScroll.smoothScrollTo(0, 0));
+            } else {
+                openPayment();
+            }
         });
     }
 
@@ -201,7 +214,7 @@ public class CustomerTopUpActivity extends Activity {
         String method = "va".equals(current.optString("method"))
                 ? current.optString("bank", "Virtual Account") : "QRIS";
         invoice.setText(method + "\n" + rupiah(current.optInt("amount")) + "\n" + invoiceId
-                + (vaNumber.isEmpty() ? "" : "\nNomor VA " + vaNumber));
+                + (vaNumber.isEmpty() ? "" : "\nNomor VA: " + vaNumber + "\nTransfer sesuai nominal tagihan."));
         activeCard.setVisibility(View.VISIBLE);
     }
 
@@ -277,7 +290,16 @@ public class CustomerTopUpActivity extends Activity {
         refresh.setEnabled(!busy);
     }
 
-    private void setStatus(String message) { status.setText(message); }
+    private void setStatus(String message) {
+        status.setText(message);
+        status.setVisibility(android.text.TextUtils.isEmpty(message) ? View.GONE : View.VISIBLE);
+    }
+
+    private LinearLayout.LayoutParams spacedRow() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        return params;
+    }
 
     private LinearLayout column() {
         LinearLayout layout = new LinearLayout(this);

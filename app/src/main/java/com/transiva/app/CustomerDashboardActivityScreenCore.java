@@ -1998,7 +1998,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 service("TransFood", "ic_service_food_premium", TransFoodActivity.class),
                 service("TransShop", "ic_service_shop_premium", TransShopActivity.class),
                 additionalService(CustomerAdditionalService.BARBER),
-                additionalService(CustomerAdditionalService.MART)
+                additionalService(CustomerAdditionalService.DIGITAL)
         );
         LinearLayout.LayoutParams secondaryLp = (LinearLayout.LayoutParams) secondaryRow.getLayoutParams();
         secondaryLp.topMargin = dp(5);

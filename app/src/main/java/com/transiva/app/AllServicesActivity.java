@@ -43,7 +43,6 @@ public class AllServicesActivity extends CustomerAdaptiveActivity {
         add(root,"📍",CustomerAdditionalService.TITIP);
         add(root,"✂",CustomerAdditionalService.BARBER);
         add(root,"📱",CustomerAdditionalService.DIGITAL);
-        add(root,"🛒",CustomerAdditionalService.MART);
         add(root,"✦",CustomerAdditionalService.SURPRISE);
         return scroll;
     }

@@ -44,6 +44,7 @@ final class BarberOrderChat {
     private AlertDialog dialog;
     private LinearLayout rows;
     private E2eeEntry secureChat;
+    private final java.util.List<View> legacyRows = new java.util.ArrayList<>();
     private ScrollView scroll;
     private TextView status;
     private Button older, send;
@@ -74,6 +75,7 @@ final class BarberOrderChat {
         older.setOnClickListener(v -> load(true));
         panel.addView(older);
         scroll = new ScrollView(host);
+        legacyRows.clear();
         rows = new LinearLayout(host);
         rows.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(rows);
@@ -136,7 +138,7 @@ final class BarberOrderChat {
                 hasOlder = data.optBoolean("has_older");
             }
             writable = data.optBoolean("can_send");
-            status.setText(!writable ? "Chat pesanan sudah ditutup" : messages.isEmpty() ? "Belum ada pesan" : "");
+            status.setText(!writable ? "Chat pesanan sudah ditutup" : messages.isEmpty() && rows.getChildCount()==0 ? "Belum ada pesan" : "");
             status.setVisibility(status.length() == 0 ? View.GONE : View.VISIBLE);
             older.setVisibility(hasOlder ? View.VISIBLE : View.GONE);
             if (initial || messages.size() != previousSize) {
@@ -144,7 +146,7 @@ final class BarberOrderChat {
                 scroll.post(() -> {
                     if (closed) return;
                     if (previous) scroll.scrollTo(0, oldY + rows.getHeight() - oldHeight);
-                    else if (nearEnd) scroll.fullScroll(View.FOCUS_DOWN);
+                    else if (nearEnd && scroll.getChildCount()>0) scroll.scrollTo(0,scroll.getChildAt(0).getBottom());
                 });
             }
             initial = false;
@@ -152,11 +154,23 @@ final class BarberOrderChat {
     }
 
     private void render() {
-        rows.removeAllViews();
-        for (JSONObject message : messages.values()) addBubble(message);
+        for (View row:legacyRows) rows.removeView(row);
+        legacyRows.clear();
+        for (JSONObject message:messages.values()) {
+            int before=rows.getChildCount();
+            addBubble(message);
+            if (rows.getChildCount()<=before) continue;
+            View row=rows.getChildAt(before);
+            rows.removeViewAt(before);
+            rows.addView(row,legacyRows.size());
+            legacyRows.add(row);
+        }
     }
 
     private void addBubble(JSONObject message) {
+        if (E2eeEntry.secureRow(message) && "Belum ada pesan".contentEquals(status.getText())) {
+            status.setVisibility(View.GONE);
+        }
             boolean mine = role.equals(message.optString("sender_role"));
             TextView bubble = new TextView(host);
             bubble.setText((mine ? "Anda" : peer) + "\n" + message.optString("message"));
@@ -176,12 +190,17 @@ final class BarberOrderChat {
                 wrapper.setOrientation(LinearLayout.VERTICAL);
                 wrapper.setBackground(fill);
                 wrapper.setPadding(dp(6), dp(4), dp(6), dp(4));
-                if (secureChat.addMedia(wrapper, message, mine)) {
-                    rows.addView(wrapper, size);
-                    return;
+                if (!secureChat.addMedia(wrapper,message,mine)) {
+                    bubble.setBackground(null);
+                    wrapper.addView(bubble);
                 }
-                String state = message.optString("secure_state");
-                if (!state.isEmpty()) bubble.append("\n" + state);
+                if (mine) {
+                    TextView receipt=new TextView(host);
+                    E2eeEntry.receipt(receipt,message,true);
+                    wrapper.addView(receipt);
+                }
+                rows.addView(wrapper,size);
+                return;
             }
             rows.addView(bubble, size);
     }

@@ -1,10 +1,7 @@
 package com.transiva.app;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.net.Uri;
-import android.os.Bundle;
 
 enum CustomerAdditionalService {
     TITIP("TransTitip", "Pilih toko di peta, driver belikan", R.drawable.home_ic_service_titip_premium),
@@ -43,23 +40,10 @@ enum CustomerAdditionalService {
                 break;
             case DIGITAL:
                 if (activity instanceof CustomerAdaptiveActivity) {
-                    // Keep the existing service-access settings for the replaced tile.
-                    ((CustomerAdaptiveActivity) activity).openCustomerService("digital", () -> openDigitalStore(activity));
+                    ((CustomerAdaptiveActivity) activity).openCustomerService("digital",
+                            () -> activity.startActivity(new Intent(activity, TransDigitalActivity.class)));
                 }
                 break;
-        }
-    }
-
-    private void openDigitalStore(Activity activity) {
-        Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse("https://transiva.gamesquad.id/"));
-        // A null session opens a standalone Custom Tab in compatible browsers.
-        Bundle customTab = new Bundle();
-        customTab.putBinder("android.support.customtabs.extra.SESSION", null);
-        browser.putExtras(customTab);
-        try {
-            activity.startActivity(browser);
-        } catch (ActivityNotFoundException error) {
-            announce(activity, "Pasang browser untuk membuka TransDigital.");
         }
     }
 

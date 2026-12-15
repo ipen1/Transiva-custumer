@@ -18,7 +18,7 @@ public class CustomerTopUpActivity extends DepositTopUpScreen {
     @Override protected void checkout(Uri uri, String method) { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
 
     @Override protected void startRequest(String action, JSONObject body, String key, Result result, Runnable failed) {
-        String path = "manual_history".equals(action) ? "manual_deposit_history.php"
+        String path = action.startsWith("history?") ? "manual_deposit_history.php" + action.substring("history".length())
                 : "customer_duitku_deposit.php?action=" + action;
         String url = ApiConfig.server(path);
         Runnable reportFailure = () -> network.post(callback, failed);

@@ -35,6 +35,9 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
     private String lastStorePage = TransDigitalLinkPolicy.STORE_URL;
     private boolean externalPromptOpen;
     private boolean pageFailed;
+    private String failedStorePage;
+    private boolean comingBackFromExternal;
+    private TextView checkoutHint;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -105,10 +108,21 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         Button retry = new Button(this);
         retry.setText("Coba lagi");
         retry.setAllCaps(false);
-        retry.setOnClickListener(v -> loadLastPage());
+        retry.setOnClickListener(v -> loadPage(failedStorePage == null ? lastStorePage : failedStorePage));
         LinearLayout.LayoutParams retryPosition = new LinearLayout.LayoutParams(-2, -2);
         retryPosition.topMargin = dp(12);
         errorPanel.addView(retry, retryPosition);
+        Button catalog = new Button(this);
+        catalog.setAllCaps(false);
+        catalog.setText("Kembali ke katalog");
+        catalog.setOnClickListener(v -> loadPage(TransDigitalLinkPolicy.STORE_URL));
+        errorPanel.addView(catalog);
+        checkoutHint = new TextView(this);
+        checkoutHint.setText("Sudah membayar? Cek riwayat di toko sebelum membayar lagi. Ketuk untuk menutup pesan ini.");
+        checkoutHint.setPadding(dp(14), dp(8), dp(14), dp(8));
+        checkoutHint.setVisibility(View.GONE);
+        checkoutHint.setOnClickListener(v -> checkoutHint.setVisibility(View.GONE));
+        page.addView(checkoutHint, 1, new LinearLayout.LayoutParams(-1, -2));
         setContentView(page);
     }
 
@@ -136,13 +150,15 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         content.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
     }
 
-    private void loadLastPage() {
+    private void loadLastPage() { loadPage(lastStorePage); }
+
+    private void loadPage(String page) {
         if (web == null) createWebView();
         pageFailed = false;
         errorPanel.setVisibility(View.GONE);
         progress.setProgress(0);
         progress.setVisibility(View.VISIBLE);
-        web.loadUrl(lastStorePage);
+        web.loadUrl(TransDigitalLinkPolicy.isStore(page) ? page : TransDigitalLinkPolicy.STORE_URL);
     }
 
     private void showPageError(String message) {
@@ -177,15 +193,18 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         }
 
         @Override public void onPageFinished(WebView view, String url) {
-            if (!pageFailed && TransDigitalLinkPolicy.isStore(url)) lastStorePage = url;
+            if (!pageFailed && TransDigitalLinkPolicy.isStore(url)) {
+                lastStorePage = url;
+                failedStorePage = null;
+            }
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (request.isForMainFrame()) showPageError("Toko digital belum dapat dimuat. Periksa koneksi internet.");
+            if (request.isForMainFrame()) recordFailure(request, "Toko digital belum dapat dimuat. Periksa koneksi internet.");
         }
 
         @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
-            if (request.isForMainFrame()) showPageError("Toko digital sementara belum tersedia.");
+            if (request.isForMainFrame()) recordFailure(request, "Toko digital sementara belum tersedia.");
         }
 
         @androidx.annotation.RequiresApi(26)
@@ -194,6 +213,12 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
             showPageError("Halaman TransDigital terhenti. Ketuk Coba lagi untuk membukanya kembali.");
             return true;
         }
+    }
+
+    private void recordFailure(WebResourceRequest request, String message) {
+        String url = request.getUrl().toString();
+        failedStorePage = "GET".equals(request.getMethod()) && TransDigitalLinkPolicy.isStore(url) ? url : null;
+        showPageError(message);
     }
 
     private boolean route(String value) {
@@ -252,6 +277,7 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         try {
             intent.addCategory(Intent.CATEGORY_BROWSABLE);
             startActivity(intent);
+            comingBackFromExternal = true;
         } catch (ActivityNotFoundException error) {
             String host = TransDigitalLinkPolicy.httpsHost(fallback);
             if (!host.isEmpty()) {
@@ -283,6 +309,10 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        if (comingBackFromExternal && checkoutHint != null) {
+            comingBackFromExternal = false;
+            checkoutHint.setVisibility(View.VISIBLE);
+        }
     }
 
     @Override protected void onPause() {

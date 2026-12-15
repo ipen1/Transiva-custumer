@@ -69,7 +69,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
     private int selectedAmount = 0;
     private Button nextAmount;
     private LinearLayout presets;
-    private boolean submitting;
+    private boolean submitting, checkingEligibility;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -291,17 +291,61 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
     }
 
     private void showQris() {
+        if (checkingEligibility || submitting) return;
         int amount = parseInt(firstNonEmpty(amountInput.getText().toString(), "0"));
         if (amount < MIN_DEPOSIT || amount > 5000000) {
             showInfo("Nominal Tidak Valid", "Masukkan Rp10.000 sampai Rp5.000.000.");
             return;
         }
+        checkingEligibility = true;
+        nextAmount.setEnabled(false);
+        networkScope.newThread(() -> {
+            JSONObject answer = null;
+            try {
+                answer = TransivaHttpRepository.getJsonOnce(this,
+                        ApiConfig.server("manual_deposit_history.php?eligibility=1"), 10000);
+            } catch (Exception ignored) {}
+            JSONObject result = answer;
+            networkScope.post(mainHandler, () -> {
+                checkingEligibility = false;
+                nextAmount.setEnabled(true);
+                if (result == null || !result.optBoolean("success")) {
+                    showInfo("Status deposit belum tersedia", "Periksa koneksi dan coba lagi sebelum membayar.");
+                    return;
+                }
+                if (!result.optBoolean("can_pay")) {
+                    JSONObject pending = result.optJSONObject("pending");
+                    editAmount();
+                    showInfo("Deposit menunggu verifikasi", "Pengajuan #"
+                            + (pending == null ? "—" : pending.optString("deposit_id"))
+                            + " masih diproses. Jika sudah membayar lagi, simpan bukti dan hubungi bantuan Transiva.");
+                    return;
+                }
+                if (amount != parseInt(amountInput.getText().toString())) return;
+                if (selectedAmount == 0) revealQris(amount);
+                else {
+                    View qrCard = root.findViewWithTag("qris_card");
+                    if (qrCard != null) qrCard.setVisibility(View.VISIBLE);
+                }
+            });
+        }).start();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (selectedAmount > 0 && !submitting && !checkingEligibility) {
+            View qrCard = root.findViewWithTag("qris_card");
+            if (qrCard != null) qrCard.setVisibility(View.GONE);
+            showQris();
+        }
+    }
+
+    private void revealQris(int amount) {
         selectedAmount = amount;
         amountInput.setEnabled(false);
         for (int i = 0; i < presets.getChildCount(); i++) presets.getChildAt(i).setEnabled(false);
         nextAmount.setText("Ubah nominal");
-        proofUri = null;
-        if (proofNameText != null) proofNameText.setText("Belum ada bukti dipilih");
+        if (proofNameText != null && proofUri == null) proofNameText.setText("Belum ada bukti dipilih");
         if (statusText != null) setStatus("Menunggu upload bukti pembayaran", false);
 
         View qrisCard = root.findViewWithTag("qris_card");

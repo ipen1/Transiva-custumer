@@ -75,6 +75,10 @@
         <activity android:name=".TransPayApprovalActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:theme="@style/TransPayApprovalTheme" />
+        <activity
+            android:name=".TransDigitalActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false" />
         <activity android:name=".DuitkuSandboxPaymentActivity" android:exported="false" />
         <activity android:name=".FcmRegistrationDiagnosticsActivity" android:exported="false" />
         <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="${transivaTelemetryEnabled}" />

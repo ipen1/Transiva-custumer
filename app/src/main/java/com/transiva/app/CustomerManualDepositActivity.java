@@ -134,7 +134,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(18), dp(16), dp(30));
+        root.setPadding(dp(12), dp(10), dp(12), dp(20));
         scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -192,7 +192,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
 
     private void buildAmountCard() {
         LinearLayout card = card();
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setPadding(dp(12), dp(11), dp(12), dp(11));
         addWithMargin(card, 0, 0, 0, dp(14));
 
         card.addView(text("1. Masukkan nominal", 16, "#0B3A78", true));
@@ -241,7 +241,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
     private void buildQrisCard(boolean visible) {
         LinearLayout card = card();
         card.setTag("qris_card");
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setPadding(dp(12), dp(11), dp(12), dp(11));
         card.setVisibility(visible ? View.VISIBLE : View.GONE);
         addWithMargin(card, 0, 0, 0, dp(18));
 
@@ -256,7 +256,7 @@ public class CustomerManualDepositActivity extends CustomerAdaptiveActivity {
         qrisImage.setAdjustViewBounds(true);
         qrisImage.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(22), 1));
         qrisImage.setPadding(dp(10), dp(10), dp(10), dp(10));
-        card.addView(qrisImage, new LinearLayout.LayoutParams(-1, dp(320)));
+        card.addView(qrisImage, new LinearLayout.LayoutParams(-1, dp(244)));
 
         TextView amountTitle = text("Nominal yang harus dibayar", 12, "#64748B", false);
         amountTitle.setPadding(0, dp(14), 0, 0);

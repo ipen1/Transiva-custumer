@@ -68,7 +68,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     private volatile boolean legacy;
     private volatile boolean blocked;
     private boolean started;
-    private int historyLimit = 60;
+    private static final int HISTORY_PAGE = 60;
+    private long oldestTime, oldestRow;
     private int lastScroll;
     private boolean hasOlder;
     private boolean loadingOlder;
@@ -179,7 +180,6 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         lastScroll = y;
         if (!active || !hasOlder || loadingOlder || !movingUp || y > dp(48)) return;
         loadingOlder = true;
-        historyLimit += 60;
         main.removeCallbacks(tick);
         main.post(tick);
     }
@@ -241,7 +241,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         final JSONObject previous = room;
         final int requestGeneration = generation;
         final boolean paginate = loadingOlder;
-        final int limit = historyLimit;
+        final int limit=HISTORY_PAGE;
+        final long beforeTime=paginate?oldestTime:0,beforeRow=paginate?oldestRow:0;
         final boolean probe = !started || SystemClock.elapsedRealtime() >= nextProbe;
         final String priorRegistration = registered;
         final String priorHistoryRoom = historyRoom;
@@ -325,7 +326,8 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                         try { ready = prepareKeys(local, state, enrollment); }
                         catch (SecurityException changed) { keyChanged = true; }
                     }
-                    items = local.messages(localRoom, limit + 1);
+                    items = localRoom.equals(priorHistoryRoom)
+                            ? local.messages(localRoom,limit+1,beforeTime,beforeRow) : local.messages(localRoom,limit+1);
                     if (state != null) E2eeSync.statuses(owner,local,state.optString("peer"),items);
                 } catch (Exception unavailable) { /* Retry on the next refresh. */ }
             }
@@ -363,14 +365,21 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
                     for (Rendered row : displayed.values()) rows.removeView(row.view);
                     displayed.clear();
                 chatControls.reset();
-                    historyRoom = savedRoom;
+                    historyRoom = savedRoom; oldestRow=0; hasOlder=false;
                     queuedSeen.clear();
                 }
                 voiceDrafts.useRoom(savedRoom);
                 if (history != null) {
-                    hasOlder = history.size() > limit;
-                    if (hasOlder) history.remove(0);
-                    render(history, owner.uid, paginate);
+                    boolean more=history.size()>limit;
+                    if (more) history.remove(0);
+                    if (paginate || oldestRow==0) {
+                        hasOlder=more;
+                        if (!history.isEmpty()) {
+                            oldestTime=history.get(0).optLong("local_time");
+                            oldestRow=history.get(0).optLong("local_row");
+                        }
+                    }
+                    render(history,owner.uid,paginate && beforeRow>0 && savedRoom.equals(priorHistoryRoom));
                 }
                 if (paginate) loadingOlder = false;
                 boolean outstanding = false;
@@ -391,7 +400,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         JSONObject state = room;
         String localRoom = historyRoom;
         if (owner==null || state==null || localRoom.isEmpty()) return;
-        int version=generation, limit=historyLimit;
+        int version=generation, limit=HISTORY_PAGE;
         IO.execute(() -> postLocal(owner,state,localRoom,version,limit));
     }
 
@@ -525,7 +534,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         }
         int anchorTop = anchor == null ? 0 : anchor.getTop();
         int scrollBefore = scroll.getScrollY();
-        View nextSecure = null;
+        View nextSecure = anchor;
         boolean changed = false;
         int incoming=0;
         boolean alreadyLoaded=!displayed.isEmpty();

@@ -137,3 +137,26 @@
     org.json.JSONArray selectedOptions;
     double price;
 }
+
+# E2eeChatRegressionTest runs from the separate minified release test APK.
+# Preserve its exact calls and the callback/key types present in their signatures.
+-keep,includedescriptorclasses class com.transiva.app.E2eeTyping {
+    <init>(android.widget.LinearLayout, android.widget.ScrollView, android.widget.EditText, com.transiva.app.E2eeTyping$Value, com.transiva.app.E2eeTyping$Value, com.transiva.app.E2eeTyping$Value);
+}
+-keep interface com.transiva.app.E2eeTyping$Value {
+    java.lang.Object get();
+}
+-keep class com.transiva.app.E2eeChatControls {
+    static java.lang.String label(org.json.JSONObject, boolean, boolean, boolean, boolean, boolean);
+}
+-keep,includedescriptorclasses class com.transiva.app.E2eeProtocol {
+    static com.google.crypto.tink.KeysetHandle newEncryptionKey();
+    static byte[] encodeKey(com.google.crypto.tink.KeysetHandle);
+    static java.lang.String b64(byte[]);
+    static java.lang.String fingerprint(org.json.JSONObject);
+    static org.json.JSONObject seal(org.json.JSONObject, org.json.JSONObject, java.security.PrivateKey, byte[]);
+    static byte[] open(org.json.JSONObject, org.json.JSONObject, com.google.crypto.tink.KeysetHandle);
+}
+-keep class com.google.crypto.tink.KeysetHandle {
+    public com.google.crypto.tink.KeysetHandle getPublicKeysetHandle();
+}

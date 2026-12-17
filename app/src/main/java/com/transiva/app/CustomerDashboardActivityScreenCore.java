@@ -309,6 +309,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         }
 
         startPromoAutoSlide();
+        if (homeAds != null) homeAds.resume();
 
         if (recommendationController != null) {
             recommendationController.refresh();
@@ -338,6 +339,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         getSharedPreferences("customer_profile_cache_v28", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(accountStatusListener);
         orderStatusVisible=false;uiHandler.removeCallbacks(orderStatusRefresh);
         stopPromoAutoSlide();
+        if (homeAds != null) homeAds.pause();
         featureRuntime.onPause();
         super.onPause();
     }
@@ -440,7 +442,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         content.setClipToPadding(false);
         content.addView(hero, heroLp);
         buildHeader(hero);
-        buildSmartDestinationSection(hero);
+        buildTransSimpelHero(hero);
 
         dashboardRetry = text("", 12, "#075BB8", true);
         dashboardRetry.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -458,9 +460,10 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         // Dashboard 4.0: urutan dibuat seperti super-app modern dan lebih fokus pada aksi utama.
         // Header sudah memuat identitas, saldo dan royalti dalam satu card responsif.
         buildServiceSection();
-        LinearLayout.LayoutParams courierCard = new LinearLayout.LayoutParams(-1, -2);
-        courierCard.setMargins(0, dp(5), 0, dp(9));
-        content.addView(TransSendCourierDirectoryActivity.homeCard(this), courierCard);
+        homeAds = new CustomerHomeAdCarousel(this);
+        LinearLayout.LayoutParams adsSlot = new LinearLayout.LayoutParams(-1, -2);
+        adsSlot.setMargins(0, dp(5), 0, dp(9));
+        content.addView(homeAds, adsSlot);
         buildOrderSection();
         // Fitur lanjutan dipindahkan ke "Lihat Semua" agar Dashboard tetap sederhana.
 
@@ -1870,81 +1873,16 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         );
     }
 
-    /** Smart Dashboard 5.1: compact destination-first entry point. */
-    private void buildSmartDestinationSection(LinearLayout hero) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(9), dp(7), dp(9), dp(7));
-        card.setBackground(Shape.roundStroke("#FFFFFF", "#D8E8F8", dp(18), 1));
-        card.setElevation(dp(3));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(dp(12), -dp(29), dp(12), 0);
-        hero.addView(card, lp);
+    private CustomerHomeAdCarousel homeAds;
 
-        LinearLayout search = new LinearLayout(this);
-        search.setGravity(Gravity.CENTER_VERTICAL);
-        search.setPadding(dp(10), 0, dp(10), 0);
-        search.setBackground(Shape.round("#F2F7FD", dp(15)));
-        ImageView pin = new ImageView(this);
-        pin.setImageResource(drawable("ic_smart_search"));
-        pin.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        pin.setPadding(dp(6), dp(6), dp(6), dp(6));
-        search.addView(pin, new LinearLayout.LayoutParams(dp(32), dp(40)));
-        LinearLayout copy = new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setGravity(Gravity.CENTER_VERTICAL);
-        copy.addView(text("Mau ke mana?", 16, "#0B3A78", true));
-        TextView sub = text("Cari alamat atau tempel link Google Maps", 10, "#516781", false);
-        sub.setMaxLines(2);
-        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        copy.addView(sub);
-        search.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView arrow = text("›", 23, "#0878F9", true);
-        search.addView(arrow);
-        search.setOnClickListener(v -> {
-            recordServiceUsage("TransRide");
-            startActivity(new Intent(this, TransRideActivity.class).putExtra("focus_destination_search", true));
-        });
-        search.setMinimumHeight(dp(40));
-        card.addView(search, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout quick = new LinearLayout(this);
-        quick.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, dp(32));
-        qlp.setMargins(0, dp(6), 0, 0);
-        card.addView(quick, qlp);
-        quick.addView(smartQuickAction("ic_smart_my_location", "Lokasi", () -> loadLocation()), new LinearLayout.LayoutParams(0, dp(30), 1));
-        addQuickGap(quick);
-        quick.addView(smartQuickAction("ic_smart_home", "Rumah", () -> startActivity(new Intent(this, FavoritePlacesActivity.class))), new LinearLayout.LayoutParams(0, dp(30), 1));
-        addQuickGap(quick);
-        quick.addView(smartQuickAction("ic_smart_work", "Kantor", () -> startActivity(new Intent(this, FavoritePlacesActivity.class))), new LinearLayout.LayoutParams(0, dp(30), 1));
-        addQuickGap(quick);
-        quick.addView(smartQuickAction("ic_smart_map", "Peta", () -> startActivity(new Intent(this, TransRideActivity.class).putExtra("open_map_picker", true))), new LinearLayout.LayoutParams(0, dp(30), 1));
-
+    private void buildTransSimpelHero(LinearLayout hero) {
+        View banner = TransSendCourierDirectoryActivity.homeCard(this);
+        banner.setElevation(dp(3));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(12), -dp(29), dp(12), 0);
+        hero.addView(banner, params);
     }
 
-    protected void addQuickGap(LinearLayout row) {
-        View gap = new View(this);
-        row.addView(gap, new LinearLayout.LayoutParams(dp(4), 1));
-    }
-
-    protected View smartQuickAction(String iconName, String label, Runnable action) {
-        LinearLayout item = new LinearLayout(this);
-        item.setGravity(Gravity.CENTER);
-        item.setBackground(Shape.round("#E3F1FE", dp(12)));
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(drawable(iconName));
-        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        item.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
-        TextView t = text(label, 9, "#0B6DD9", true);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
-        tlp.setMargins(dp(3), 0, 0, 0);
-        item.addView(t, tlp);
-        t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        item.setOnClickListener(v -> action.run());
-        return item;
-    }
 
     /**
      * Dashboard service launcher 3.0

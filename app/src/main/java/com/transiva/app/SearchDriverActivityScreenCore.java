@@ -438,9 +438,18 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             });
             settings.setLoadWithOverviewMode(true);
             settings.setUseWideViewPort(true);
-            LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(-1, dp(230));
-            mapLp.setMargins(0, dp(16), 0, 0);
+            LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(-1, dp(144));
+            mapLp.setMargins(0, dp(10), 0, 0);
             driverCard.addView(miniMap, mapLp);
+            page.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                int available = bottom - top;
+                if (available <= 0 || miniMap == null) return;
+                int target = Math.max(dp(96), Math.min(dp(240), available * 32 / 100));
+                if (mapLp.height != target) {
+                    mapLp.height = target;
+                    miniMap.setLayoutParams(mapLp);
+                }
+            });
         }
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);

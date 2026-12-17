@@ -50,8 +50,16 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
     private JSONObject order = new JSONObject();
     private boolean refreshingOrder;
     private boolean detailVisible;
+    private boolean submittingReview;
+    private String reviewDraft = "";
     private CustomerTripAppreciation appreciation;
-    private final Runnable orderRefresh = new Runnable() { public void run() { if(detailVisible) { refreshOrder(); main.postDelayed(this,8000); } } };
+    private final Runnable orderRefresh = new Runnable() {
+        @Override public void run() {
+            if (!detailVisible) return;
+            refreshOrder();
+            if (!CustomerOrderState.isEnded(order.optString("status"))) main.postDelayed(this, 12000);
+        }
+    };
 
     private LinearLayout body;
     private ProgressBar progress;
@@ -63,7 +71,17 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         try { order = new JSONObject(getIntent().getStringExtra("order_json")); } catch (Exception ignored) {}
+        if (savedInstanceState != null) {
+            reviewDraft = savedInstanceState.getString("reviewDraft", "");
+            selectedRating = savedInstanceState.getInt("reviewRating");
+        }
         buildUi();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putString("reviewDraft", reviewInput == null ? reviewDraft : reviewInput.getText().toString());
+        out.putInt("reviewRating", selectedRating);
+        super.onSaveInstanceState(out);
     }
 
     @Override protected void onResume() {
@@ -81,19 +99,29 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
         detailVisible=false; main.removeCallbacks(orderRefresh); super.onPause();
     }
     private void refreshOrder() {
-        if(refreshingOrder || !detailVisible) return;
+        if(refreshingOrder || !detailVisible || submittingReview) return;
         refreshingOrder=true;
         final String selected=first(order.optString("order_id"),order.optString("id"));
-        final String selectedSource=order.optString("source","orders");
+        final String selectedSource=order.optString("source", isPickupOrder() ? "pickup_orders" : "orders");
+        if (selected.isEmpty()) { refreshingOrder = false; return; }
         networkScope.newThread(() -> {
             try {
-                JSONObject response=TransivaHttpRepository.getJson(this,BASE_URL+"server/get_user_orders.php",20000);
+                String url = BASE_URL + "server/get_user_orders.php?order_id="
+                        + android.net.Uri.encode(selected) + "&source=" + android.net.Uri.encode(selectedSource);
+                JSONObject response=TransivaHttpRepository.getJson(this,url,12000);
                 org.json.JSONArray rows=response.optJSONArray("orders");
                 if(!response.optBoolean("success") || rows==null) return;
                 for(int i=0;i<rows.length();i++) {
                     JSONObject row=rows.optJSONObject(i);
                     if(row!=null && selected.equals(first(row.optString("order_id"),row.optString("id"))) && selectedSource.equals(row.optString("source","orders"))) {
-                        main.post(() -> { if(!isFinishing()) { order=row; render(); } }); break;
+                        main.post(() -> {
+                            if (detailVisible && !isFinishing() && !isDestroyed() && !submittingReview
+                                    && !order.toString().equals(row.toString())) {
+                                order=row;
+                                render();
+                            }
+                        });
+                        break;
                     }
                 }
             } catch(Exception ignored) { } finally { main.post(() -> refreshingOrder=false); }
@@ -146,6 +174,8 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
 
     private void render() {
         CustomerActivityOrderAction.applyConfirmedStatus(this, CustomerSessionGuard.capture(this).account, order);
+        if (reviewInput != null) reviewDraft = reviewInput.getText().toString();
+        reviewInput = null;
         body.removeAllViews();
         String service = first(order.optString("service_name"), order.optString("order_type"), order.optString("service"), "Pesanan Transiva");
         String statusRaw = order.optString("status", "").toLowerCase(Locale.US);
@@ -201,11 +231,18 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
         totalBox.setPadding(dp(16), dp(15), dp(16), dp(15));
         totalBox.setBackground(gradient("#0D7BF5", "#28A7F8", 18));
         LinearLayout totalLabel = new LinearLayout(this); totalLabel.setOrientation(LinearLayout.VERTICAL);
-        totalLabel.addView(text("Total pembayaran", 13, Color.parseColor("#DDF2FF"), false));
+        String serviceKey = service.toLowerCase(Locale.ROOT);
+        boolean titip = serviceKey.contains("shop") || serviceKey.contains("titip");
+        boolean adjusted = "approved".equalsIgnoreCase(order.optString("price_change_status"));
+        String totalTitle = titip ? (adjusted ? "Total disetujui" : "Ongkir TransTitip") : "Total pembayaran";
+        totalLabel.addView(text(totalTitle, 13, Color.parseColor("#DDF2FF"), false));
         totalLabel.addView(text(paymentLabel(order.optString("payment_method")), 12, Color.WHITE, false));
         totalBox.addView(totalLabel, new LinearLayout.LayoutParams(0, -2, 1));
         totalBox.addView(text(rupiah(order.optDouble("price", 0)), 22, Color.WHITE, true));
         LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(-1, -2); tbp.setMargins(0, dp(14), 0, 0); route.addView(totalBox, tbp);
+        if (titip) {
+            route.addView(infoRow("Belanja di toko", "Harga barang mengikuti struk toko.", "🧾"));
+        }
         addCard(route);
 
         java.util.List<CustomerOrderRichFormatter.Line> serviceDetails = CustomerOrderRichFormatter.detailLines(order);
@@ -250,7 +287,7 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
         boolean received = order.optInt("customer_received", 0) == 1;
         int actionCount = 0;
         if (CustomerOrderChangeState.canReceive(order)) {
-            Button receive = primary("✓ Terima Pesanan");
+            Button receive = primary(CustomerOrderChangeState.receiveLabel(order, order.optString("source")));
             receive.setOnClickListener(v -> confirmAction("confirm_received", "Terima pesanan ini?", "Pastikan pesanan sudah Anda terima dengan baik."));
             actionBox.addView(receive, buttonLp()); actionCount++;
         }
@@ -367,6 +404,7 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
 
         reviewInput = new EditText(this);
         reviewInput.setHint("Tulis ulasan singkat (opsional)");
+        reviewInput.setText(reviewDraft);
         reviewInput.setTextSize(14); reviewInput.setTextColor(Color.parseColor("#243447")); reviewInput.setHintTextColor(Color.parseColor("#94A3B8"));
         reviewInput.setMinLines(2); reviewInput.setMaxLines(4); reviewInput.setPadding(dp(14), dp(12), dp(14), dp(12));
         reviewInput.setBackground(roundStroke("#F8FAFC", "#D5E4F2", 14));
@@ -377,6 +415,7 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
         submitReviewButton.setOnClickListener(v -> submitReview());
         reviewCard.addView(submitReviewButton, buttonLp());
         addCard(reviewCard);
+        if (selectedRating > 0) selectRating(selectedRating, false);
     }
 
 
@@ -422,8 +461,10 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
     }
 
     private void submitReview() {
+        if (submittingReview) return;
         if (selectedRating < 1) { Toast.makeText(this, "Pilih minimal 1 bintang", Toast.LENGTH_SHORT).show(); return; }
-        progress.setVisibility(View.VISIBLE); submitReviewButton.setEnabled(false); submitReviewButton.setText("Mengirim...");
+        progress.setVisibility(View.VISIBLE); submittingReview = true;
+        submitReviewButton.setEnabled(false); submitReviewButton.setText("Mengirim...");
         final String review = reviewInput == null ? "" : reviewInput.getText().toString().trim();
         networkScope.newThread(() -> {
             try {
@@ -435,7 +476,7 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
                 JSONObject response = post(REVIEW_URL, payload);
                 boolean ok = response.optBoolean("success", false);
                 String message = first(response.optString("message"), ok ? "Terima kasih atas penilaian Anda." : "Rating gagal disimpan.");
-                main.post(() -> {
+                main.post(() -> { submittingReview = false;
                     progress.setVisibility(View.GONE);
                     if (ok) {
                         try { order.put("rating", selectedRating); order.put("customer_rating", selectedRating); order.put("review", review); } catch (Exception ignored) {}
@@ -446,7 +487,7 @@ public class CustomerOrderDetailActivity extends CustomerAdaptiveActivity {
                     }
                 });
             } catch (Exception e) {
-                main.post(() -> { progress.setVisibility(View.GONE); submitReviewButton.setEnabled(true); submitReviewButton.setText(ratingLabel(selectedRating)); new TransivaAlertDialogBuilder(this).setTitle("Gagal").setMessage(CustomerOrderChangeState.error(e)).setPositiveButton("OK", null).show(); refreshOrder(); });
+                main.post(() -> { submittingReview = false; progress.setVisibility(View.GONE); submitReviewButton.setEnabled(true); submitReviewButton.setText(ratingLabel(selectedRating)); new TransivaAlertDialogBuilder(this).setTitle("Gagal").setMessage(CustomerOrderChangeState.error(e)).setPositiveButton("OK", null).show(); refreshOrder(); });
             }
         }, "detail-save-review").start();
     }

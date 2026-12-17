@@ -429,6 +429,7 @@ public class RepeatRideOrderActivity extends CustomerAdaptiveActivity {
                                         );
 
                                         startActivity(intent);
+                                        ReliableOrderClient.acknowledgeRide(this, response.optString("order_id"));
                                         finish();
                                     }
                             )
@@ -442,10 +443,9 @@ public class RepeatRideOrderActivity extends CustomerAdaptiveActivity {
                             ProgressBar.GONE
                     );
 
-                    toast(
-                            "Order gagal: "
-                                    + error.getMessage()
-                    );
+                    if (!RideOrderRecoveryPrompt.show(this, CREATE_ORDER_URL)) {
+                        toast(ReliableOrderClient.failureMessage(error));
+                    }
                 });
             }
         }).start();

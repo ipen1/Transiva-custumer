@@ -171,8 +171,11 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         page.addView(layout, new FrameLayout.LayoutParams(-1, -1));
 
         buildMapHeader(layout);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         FrameLayout viewport = new FrameLayout(this);
-        layout.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
+        content.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         mapView = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.PICKER);
         mapView.useNumberedRideStops();
         mapView.useExternalPickerAction();
@@ -194,16 +197,25 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         viewport.addView(gpsMapBtn, gpsLp);
         gpsMapBtn.setOnClickListener(v -> { if (isCheckout()) { mapView.cancelCheckoutPreview(); fitCheckout(); } else loadPickupLocation(); });
 
-        buildBottomSheet(layout);
+        buildBottomSheet(content);
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setVisibility(View.GONE);
         FrameLayout.LayoutParams loading = new FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM);
         viewport.addView(progressBar, loading);
 
         page.addOnLayoutChangeListener((v, l, top, r, b, oldL, oldTop, oldR, oldB) -> {
-            if (b-top == oldB-oldTop) return;
+            boolean wide = r - l >= dp(640) && r - l > b - top;
+            int orientation = wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+            if (content.getOrientation() != orientation) {
+                content.setOrientation(orientation);
+                viewport.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, -1, 1)
+                        : new LinearLayout.LayoutParams(-1, 0, 1));
+                bottomSheet.setLayoutParams(wide ? new LinearLayout.LayoutParams(dp(328), -2)
+                        : new LinearLayout.LayoutParams(-1, -2));
+            }
             android.view.ViewGroup.LayoutParams params = packageScroll.getLayoutParams();
-            int height = Math.min(dp(235), Math.max(dp(105), (b-top) / 3));
+            int height = wide ? Math.max(dp(72), Math.min(dp(330), (b-top) - dp(200)))
+                    : Math.min(dp(220), Math.max(dp(72), (b-top) / 3));
             if (params.height != height) {
                 params.height = height;
                 packageScroll.setLayoutParams(params);
@@ -757,7 +769,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
     private void buildPaymentCard() {
         LinearLayout card = card();
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setPadding(dp(12), dp(8), dp(12), dp(8));
         card.addView(text("Pembayaran", 17, "#0B3A78", true));
         LinearLayout row = row();
         cashBtn = choiceButton("Tunai", true);
@@ -992,7 +1004,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 p.put("receiver_name", receiverName); p.put("receiver_phone", receiverPhone); p.put("note", submittedNote);
                 p.put("payment_method", submittedPayment);
                 p.put("waypoints", new org.json.JSONArray(submittedStops));
-                if ("balance".equals(submittedPayment) || !courierContactId.isEmpty()) p.put("approved_price", approvedPrice);
+                p.put("approved_price", approvedPrice);
                 if (!courierContactId.isEmpty()) p.put("courier_contact_id", courierContactId);
                 JSONObject res = ReliableOrderClient.create(this, BASE_URL + "server/create_pickup_order.php", p, TIMEOUT_MS);
                 networkScope.post(mainHandler, () -> {
@@ -1022,6 +1034,12 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                             if (rejection != null && "PICKUP_QUOTE_CHANGED".equals(rejection.optString("code"))) {
                                 pickupFareGate.invalidate();
                                 calculateOngkir();
+                                double newPrice = rejection.optDouble("price", 0);
+                                String detail = newPrice > 0
+                                        ? "Sebelumnya " + rupiah(approvedPrice) + " · terbaru " + rupiah(newPrice)
+                                        : "Periksa ongkir terbaru di ringkasan.";
+                                showInfo("Ongkir diperbarui", detail + "\n\nKetuk Kirim paket untuk menyetujui tarif terbaru.");
+                                return;
                             }
                         }
                         showInfo("Pengiriman", ReliableOrderClient.failureMessage(e));
@@ -1118,11 +1136,14 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         recoveryReceipt = new TransivaAlertDialogBuilder(this)
                 .setTitle("Paket siap dikirim")
                 .setCancelable(false)
-                .setMessage(("driver_accepted".equals(response.optString("status"))
+                .setMessage((CustomerOrderState.hasDriver(response.optString("status"))
                         ? "Pesanan diterima kurir pilihan Anda." : "Pengiriman berhasil dibuat.")
                         + "\n\nOrder ID: " + completedOrderId)
-                .setPositiveButton("Lihat Aktivitas", (dialog, which) -> {
-                    startActivity(new Intent(this, CustomerHistoryActivity.class).putExtra("order_id", completedOrderId));
+                .setPositiveButton("Lacak paket", (dialog, which) -> {
+                    startActivity(new Intent(this, CustomerTripActivity.class)
+                            .putExtra("order_id", completedOrderId)
+                            .putExtra("order_source", "pickup_orders")
+                            .putExtra("active_driver_type", "bike"));
                     ReliableOrderClient.acknowledgePickup(this, completedOrderId);
                     finish();
                 })

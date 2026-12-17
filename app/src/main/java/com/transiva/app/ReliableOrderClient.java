@@ -32,6 +32,9 @@ public final class ReliableOrderClient {
             changed=!saved.isEmpty()&&!saved.equals(canonical)&&!key.isEmpty();IN_FLIGHT.add(slot);
         }
         try{
+            if (isRideSlot(slot) && prefs.contains(slot + ":receipt")) {
+                throw new PendingAttemptException("Pesanan sebelumnya sudah tercatat. Periksa hasilnya dahulu.");
+            }
             if (isPickupSlot(slot) && prefs.contains(slot + ":receipt")) {
                 throw new PendingAttemptException("Pesanan sebelumnya sudah berhasil. Buka kembali TransSend untuk melihat hasilnya.");
             }
@@ -138,6 +141,10 @@ public final class ReliableOrderClient {
 
     private static final String PICKUP_URL = "https://transiva.my.id/server/create_pickup_order.php";
 
+    private static boolean isRideSlot(String slot) {
+        return slot.endsWith(":createOrder.php");
+    }
+
     private static boolean isPickupSlot(String slot) {
         return slot.endsWith(":create_pickup_order.php");
     }
@@ -165,6 +172,15 @@ public final class ReliableOrderClient {
             }
             return;
         }
+        if (isRideSlot(slot) && result.optBoolean("success")) {
+            String id = result.optString("order_id", "").trim();
+            if (id.isEmpty()) throw new PendingAttemptException("Bukti pesanan belum lengkap. Periksa Aktivitas.");
+            if (!prefs.edit().putString(slot + ":receipt", id)
+                    .remove(slot + ":payload").remove(slot + ":key").commit()) {
+                throw new PendingAttemptException("Pesanan tercatat. Periksa Aktivitas.");
+            }
+            return;
+        }
         if (!isPickupSlot(slot) || !result.optBoolean("success")) {
             clear(prefs, slot);
             return;
@@ -179,6 +195,57 @@ public final class ReliableOrderClient {
                 .putString(slot + ":receipt_attempt", key)
                 .remove(slot + ":payload").remove(slot + ":key").commit();
         if (!stored) throw new PendingAttemptException("Hasil pengiriman belum tersimpan di perangkat. Periksa kembali TransSend.");
+    }
+
+    private static String rideSlot(Context context) {
+        return "order:" + new SessionManager(context).getUserId() + ":createOrder.php";
+    }
+
+    static boolean hasRideRecovery(Context context) {
+        String slot = rideSlot(context);
+        SharedPreferences prefs = context.getSharedPreferences("transiva_order_attempts", Context.MODE_PRIVATE);
+        return prefs.contains(slot + ":receipt") || prefs.contains(slot + ":key");
+    }
+
+    static void acknowledgeRide(Context context, String orderId) {
+        String slot = rideSlot(context);
+        SharedPreferences prefs = context.getSharedPreferences("transiva_order_attempts", Context.MODE_PRIVATE);
+        synchronized (ReliableOrderClient.class) {
+            if (orderId.equals(prefs.getString(slot + ":receipt", ""))) {
+                prefs.edit().remove(slot + ":receipt").commit();
+            }
+        }
+    }
+
+    static String recoverRide(Context context, String checkoutUrl) throws Exception {
+        Context app = context.getApplicationContext();
+        CustomerTransportSession owner = CustomerTransportSession.capture(app);
+        String slot = rideSlot(app);
+        SharedPreferences prefs = app.getSharedPreferences("transiva_order_attempts", Context.MODE_PRIVATE);
+        synchronized (ReliableOrderClient.class) {
+            if (!IN_FLIGHT.add(slot)) throw new PendingAttemptException("Pesanan masih diproses.");
+        }
+        try {
+            owner.check(app);
+            String receipt = prefs.getString(slot + ":receipt", "");
+            if (!receipt.isEmpty()) return receipt;
+            String key = prefs.getString(slot + ":key", "");
+            if (key.isEmpty()) return "";
+            String url = checkoutUrl.substring(0, checkoutUrl.lastIndexOf('/') + 1)
+                    + "customer_resolve_order_attempt.php?attempt_key=" + java.net.URLEncoder.encode(key, "UTF-8");
+            JSONObject response = TransivaHttpRepository.getJsonOnce(app, url, 6000, owner);
+            owner.check(app);
+            if (!response.optBoolean("success")) throw new PendingAttemptException("Status belum bisa dipastikan.");
+            if (!response.optBoolean("attempt_found")) return "";
+            JSONObject result = response.optJSONObject("order_response");
+            if (result == null || !result.optBoolean("success") || result.optString("order_id").isEmpty()) {
+                throw new PendingAttemptException("Bukti pesanan belum lengkap.");
+            }
+            saveOutcome(prefs, slot, "", result);
+            return result.optString("order_id");
+        } finally {
+            synchronized (ReliableOrderClient.class) { IN_FLIGHT.remove(slot); }
+        }
     }
 
     private static String pickupSlot(Context context) {

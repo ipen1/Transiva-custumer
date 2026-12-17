@@ -66,7 +66,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     protected final Runnable trackingRunnable = new Runnable() {
         @Override public void run() {
             fetchDriverPosition();
-            mainHandler.postDelayed(this, TRACKING_MS);
+            long interval = CustomerOrderState.hasDriver(lastStatus) ? TRACKING_MS : 7000L;
+            mainHandler.postDelayed(this, consecutiveTrackingFailures == 0 ? interval : Math.max(interval, 8000L));
         }
     };
 
@@ -125,6 +126,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     protected boolean mapReady = false;
     protected boolean firstFocus = true;
     protected boolean trackingStarted = false;
+    private int consecutiveTrackingFailures;
     protected boolean finishedCountdownStarted = false;
     protected boolean lastDataAlreadyPushed = false;
 
@@ -269,10 +271,11 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                 sp.getString("active_order_id", "")
         );
 
-        pickupLat = getDoubleExtraOrPref(i, sp, "pickup_lat", 0);
-        pickupLng = getDoubleExtraOrPref(i, sp, "pickup_lng", 0);
-        deliveryLat = getDoubleExtraOrPref(i, sp, "delivery_lat", 0);
-        deliveryLng = getDoubleExtraOrPref(i, sp, "delivery_lng", 0);
+        SharedPreferences locationPrefs = orderId.equals(sp.getString("active_order_id", "")) ? sp : null;
+        pickupLat = getDoubleExtraOrPref(i, locationPrefs, "pickup_lat", 0);
+        pickupLng = getDoubleExtraOrPref(i, locationPrefs, "pickup_lng", 0);
+        deliveryLat = getDoubleExtraOrPref(i, locationPrefs, "delivery_lat", 0);
+        deliveryLng = getDoubleExtraOrPref(i, locationPrefs, "delivery_lng", 0);
 
         String savedSource = orderId.equals(sp.getString("active_order_id", ""))
                 ? sp.getString("active_order_source", "") : "";
@@ -300,6 +303,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
             }
         } catch (Exception ignored) {}
 
+        if (sp == null) return def;
         try {
             String v = sp.getString(key, "");
             if (v != null && v.trim().length() > 0 && !"null".equalsIgnoreCase(v.trim())) {
@@ -556,8 +560,10 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                     if (generation != trackingGeneration.get() || isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     if (res.optBoolean("success", false)) {
+                        consecutiveTrackingFailures = 0;
                         handleStatusResponse(res);
                     } else if (statusText != null) {
+                        consecutiveTrackingFailures = 1;
                         if (entertainment != null) entertainment.reconnecting();
                         statusText.setVisibility(View.VISIBLE);
                         String message = res.optString("message", "");
@@ -572,6 +578,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                 featureRuntime.post(mainHandler, () -> {
                     if (generation != trackingGeneration.get() || isFinishing() || isDestroyed()) return;
                     setLoading(false);
+                    consecutiveTrackingFailures = 1;
                     if (entertainment != null) entertainment.reconnecting();
                     if (statusText != null) { statusText.setVisibility(View.VISIBLE); statusText.setText("Koneksi tracking belum stabil. Mencoba lagi..."); }
                 });
@@ -706,7 +713,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         String vehicle = CustomerDriverIdentity.vehicleLabel(driver, order, res, "car".equals(activeDriverType));
         driverVehicleText.setText(vehicle);
         boolean hasPlate = !"-".equals(plate);
-        driverPlateText.setText(hasPlate ? plate.trim().toUpperCase(Locale.ROOT) : "Plat belum tersedia");
+        driverPlateText.setText(hasPlate ? "Pelat " + plate.trim().toUpperCase(Locale.ROOT) : "Pelat belum tersedia");
+        driverPlateText.setTextSize("car".equalsIgnoreCase(activeDriverType) ? 15 : 12);
         driverPlateText.setContentDescription(hasPlate ? "Nomor plat " + driverPlateText.getText() : "Plat belum tersedia");
         driverPlateText.setVisibility(View.VISIBLE);
         setStatusText(status, driverName, hasDriverLocation);
@@ -905,7 +913,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         if(rejectPriceButton!=null)rejectPriceButton.setText(locationRequestId>0?"Tidak":"Tolak");
         if(approvePriceButton!=null)approvePriceButton.setText(locationRequestId>0?"Ya, setujui lokasi":destinationRequestId>0?"Setujui Tujuan & Biaya":"Setujui Harga");
         paymentInfoText.setText(line); paymentInfoText.setVisibility(View.VISIBLE); paymentInfoText.setBackground(round("#EFF6FF",dp(14)));
-        receivedButton.setVisibility(CustomerOrderChangeState.canReceive(order) ? View.VISIBLE:View.GONE);
+        receivedButton.setText(CustomerOrderChangeState.receiveLabel(order, orderSource));
+        receivedButton.setVisibility(!trackingOnly && CustomerOrderChangeState.canReceive(order) ? View.VISIBLE : View.GONE);
         View priceActions=null; android.view.ViewParent par=approvePriceButton==null?null:approvePriceButton.getParent(); if(par instanceof View) priceActions=(View)par;
         if(priceActions!=null) priceActions.setVisibility(CustomerOrderChangeState.pending(order)?View.VISIBLE:View.GONE);
     }

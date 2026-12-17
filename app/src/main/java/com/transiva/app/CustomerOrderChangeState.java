@@ -6,6 +6,14 @@ final class CustomerOrderChangeState {
     static JSONObject extension(JSONObject o) { return o.optJSONObject("destination_extension"); }
     static boolean pending(JSONObject o) { JSONObject e=extension(o); return "pending".equalsIgnoreCase(o.optString("price_change_status")) || (e!=null && "pending".equals(e.optString("status"))); }
     static boolean travelling(JSONObject o) { JSONObject e=extension(o); return e!=null && "approved".equals(e.optString("status")) && e.optInt("needs_arrival")==1; }
+    static String receiveLabel(JSONObject order, String source) {
+        String service = order.optString("order_type").toLowerCase(java.util.Locale.ROOT);
+        if ("pickup_orders".equals(source) || service.contains("send")) return "Paket diterima";
+        if (service.contains("shop") || service.contains("titip")) return "Belanja diterima";
+        if (service.contains("bike") || service.contains("ride") || service.contains("car")) return "Konfirmasi tiba";
+        return "Terima pesanan";
+    }
+
     static boolean canReceive(JSONObject o) { return !pending(o) && !travelling(o) && "arrived_delivery".equalsIgnoreCase(o.optString("status")) && o.optInt("customer_received")==0; }
     static JSONObject receiptPayload(JSONObject order) throws org.json.JSONException {
         return new JSONObject()

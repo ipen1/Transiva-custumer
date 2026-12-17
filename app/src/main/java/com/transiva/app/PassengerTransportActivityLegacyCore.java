@@ -160,7 +160,6 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private android.window.OnBackInvokedCallback checkoutBackCallback;
     protected EditText googleMapInput, noteInput, voucherInput;
     private String driverNoteDraft = "";
-    private boolean orderAfterNote;
     protected Button pickupBtn, deliveryBtn, gpsBtn, orderBtn, backBtn, useLinkBtn;
     protected ProgressBar progressBar;
 
@@ -1001,21 +1000,18 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         input.setPadding(dp(14), dp(8), dp(14), dp(8));
 
         final android.app.AlertDialog noteDialog = new TransivaAlertDialogBuilder(this)
-                .setTitle("Catatan untuk driver")
+                .setTitle("Catatan untuk driver (opsional)")
                 .setView(input)
-                .setNegativeButton("Batal", (dialog, which) -> orderAfterNote=false)
+                .setNegativeButton("Batal", null)
                 .setPositiveButton("Simpan", null)
                 .create();
-        noteDialog.setOnCancelListener(dialog -> orderAfterNote=false);
         noteDialog.show();
         noteDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
             String note=input.getText().toString().trim();
-            if(orderAfterNote && note.isEmpty()) { input.setError("Isi petunjuk singkat untuk driver"); input.requestFocus(); return; }
             driverNoteDraft=note;
             if(noteInput!=null) noteInput.setText(note);
             if(noteChoiceBtn!=null) noteChoiceBtn.setText(note.isEmpty()?"Catatan":"Catatan ✓");
-            boolean resumeOrder=orderAfterNote; orderAfterNote=false; noteDialog.dismiss();
-            if(resumeOrder) createOrder();
+            noteDialog.dismiss();
         });
     }
 
@@ -2771,13 +2767,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        if (noteInput == null || noteInput.getText().toString().trim().isEmpty()) {
-            orderAfterNote=true;
-            showNoteDialog();
-            return;
-        }
-
-        final String submittedDriverNote=noteInput.getText().toString().trim();
+        final String submittedDriverNote = noteInput == null ? "" : noteInput.getText().toString().trim();
         final String submittedQuoteToken=finalFareQuote==null?"":finalFareQuote.optString("quote_token", "");
         if(submittedQuoteToken.isEmpty()){requestPaymentQuote();toastDialog("Hitung ulang dan periksa tarif sebelum memesan.");return;}
         ordering = true;
@@ -2843,7 +2833,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 featureRuntime.post(mainHandler, () -> {
                     resetOrderButton();
                     if(CustomerOrderQuotePolicy.refreshRequired(e))requestPaymentQuote();
-                    toastDialog(ReliableOrderClient.failureMessage(e));
+                    if (!RideOrderRecoveryPrompt.show(this, CREATE_ORDER_URL)) toastDialog(ReliableOrderClient.failureMessage(e));
                 });
             }
         }, () -> { Exception e = new java.util.concurrent.RejectedExecutionException("Antrean penuh atau waktu tunggu habis"); 
@@ -2869,6 +2859,10 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
         if (DuitkuSandboxCheckout.showResult(this, CREATE_ORDER_URL, res, TIMEOUT_MS)) return;
         String orderId = firstNonEmpty(res.optString("order_id", ""), res.optString("id", ""));
+        if (res.optBoolean("recovered_previous_attempt")) {
+            RideOrderRecoveryPrompt.result(this, orderId, "Pesanan " + orderId + " sudah tercatat.");
+            return;
+        }
         syncEcosystemOrder(orderId);
         if (orderId.length() == 0) {
             toastDialog("Order berhasil, tetapi ID order tidak ditemukan.");
@@ -2876,6 +2870,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         }
 
         if ("scheduled".equalsIgnoreCase(res.optString("status", ""))) {
+            ReliableOrderClient.acknowledgeRide(this, orderId);
             toastDialog("Perjalanan dijadwalkan untuk " + res.optString("scheduled_at", scheduledAt) + ". Driver akan dicari sekitar 15 menit sebelum jadwal.");
             finish();
             return;
@@ -2883,6 +2878,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
         getSharedPreferences("transiva", MODE_PRIVATE).edit()
                 .putString("active_order_id", orderId)
+                .putString("active_order_source", "orders")
                 .putString("active_order_type", serviceName())
                 .putString("active_driver_type", driverType())
                 .putString("active_service_name", serviceName())
@@ -2905,6 +2901,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             Intent i = new Intent(this, SearchDriverActivity.class);
             i.putExtra("order_id", orderId);
             i.putExtra("active_order_id", orderId);
+            i.putExtra("order_source", "orders");
             i.putExtra("active_driver_type", driverType());
             i.putExtra("driver_type", driverType());
             i.putExtra("active_order_type", serviceName());
@@ -2915,6 +2912,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             i.putExtra("pickup_address", firstNonEmpty(pickupAddress, "Lokasi Jemput"));
             i.putExtra("delivery_address", firstNonEmpty(deliveryAddress, "Lokasi Pengantaran"));
             startActivity(i);
+            ReliableOrderClient.acknowledgeRide(this, orderId);
             finish();
         } catch (Exception e) {
             toastDialog("Order " + serviceName() + " berhasil dibuat. ID: " + orderId);
@@ -3441,6 +3439,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     @Override protected void onResume() {
         super.onResume();
         featureRuntime.onResume();
+        if (!ordering) RideOrderRecoveryPrompt.show(this, CREATE_ORDER_URL);
         screenLocationActive = true;
         updateGpsBadge(liveGpsBest);
         startLiveGps();

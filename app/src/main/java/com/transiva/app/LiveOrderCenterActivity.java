@@ -105,7 +105,10 @@ public class LiveOrderCenterActivity extends CustomerAdaptiveActivity implements
             empty.setAction(v -> finish()); list.addView(empty, margin(8));
         } else for (UnifiedLiveOrderCenter.Order order : orders) {
             PremiumOrderStatusView card = new PremiumOrderStatusView(this, false);
-            card.bind(order.raw, "", order.queued() ? "Lihat antrean  ›" : order.hasDriver() ? "Buka perjalanan  ›" : "Pantau pencarian driver  ›");
+            String action = CustomerOrderChangeState.canReceive(order.raw)
+                    ? CustomerOrderChangeState.receiveLabel(order.raw, order.source)
+                    : order.queued() ? "Lihat antrean" : order.hasDriver() ? "Buka perjalanan" : "Pantau pencarian driver";
+            card.bind(order.raw, "", action + "  ›");
             card.setAction(v -> {
                 UnifiedLiveOrderCenter.persistLegacyActiveOrder(this, order);
                 startActivity(UnifiedLiveOrderCenter.routeIntent(this, order));

@@ -494,22 +494,22 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
         pickupBtn = compactPointButton("Jemput", "Lokasi Anda", "#116138");
         deliveryBtn = compactPointButton("Tujuan", "Mau ke mana?", "#B8201A");
-        pickupBtn.setBackground(roundStroke("#F1FAF6","#DCEDE5",dp(11),1));
-        deliveryBtn.setBackground(roundStroke("#FFF5F4","#F3DFDF",dp(11),1));
-        pickupBtn.setMinimumHeight(dp(44));
-        deliveryBtn.setMinimumHeight(dp(44));
+        pickupBtn.setBackground(rideRipple("#F1FAF6","#DCEDE5",11));
+        deliveryBtn.setBackground(rideRipple("#FFF5F4","#F3DFDF",11));
+        pickupBtn.setMinimumHeight(dp(40));
+        deliveryBtn.setMinimumHeight(dp(40));
         pickupBtn.setTextSize(12);
         deliveryBtn.setTextSize(12);
-        pickupBtn.setCompoundDrawablePadding(dp(9));
-        deliveryBtn.setCompoundDrawablePadding(dp(9));
-        pickupBtn.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_pickup,18),null,pointGlyph(R.drawable.ic_smart_search,20),null);
+        pickupBtn.setCompoundDrawablePadding(dp(7));
+        deliveryBtn.setCompoundDrawablePadding(dp(7));
+        pickupBtn.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_pickup,17),null,pointGlyph(R.drawable.ic_smart_search,16),null);
         deliveryBtn.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_destination,17),null,
-                pointGlyph(R.drawable.ic_smart_search,20),null);
+                pointGlyph(R.drawable.ic_smart_search,16),null);
         pointCardText(pickupBtn, "Jemput\nLokasi Anda");
         pointCardText(deliveryBtn, "Tujuan\nMau ke mana?");
         pointRow.addView(pickupBtn, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams deliveryLp = new LinearLayout.LayoutParams(-1, -2);
-        deliveryLp.setMargins(0, dp(4), 0, 0);
+        deliveryLp.setMargins(0, dp(3), 0, 0);
         waypointHeaderRows = new LinearLayout(this);
         waypointHeaderRows.setOrientation(LinearLayout.VERTICAL);
         pointRow.addView(waypointHeaderRows, new LinearLayout.LayoutParams(-1, -2));
@@ -525,13 +525,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         pickupGpsBadge.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_gps,14),null,null,null);
         pickupGpsBadge.setOnClickListener(v -> showGpsPickupDialog());
         pointUtilityRow.addView(pickupGpsBadge, new LinearLayout.LayoutParams(0, dp(35), 1));
-        waypointHeaderAdd = smallButton("＋ Singgah", "#FFF7E8", "#95510C", "#EAC987");
-        waypointHeaderAdd.setTextSize(10);
-        waypointHeaderAdd.setMinHeight(0); waypointHeaderAdd.setMinimumHeight(0);
-        waypointHeaderAdd.setPadding(dp(8), 0, dp(8), 0);
+        waypointHeaderAdd = smallButton("＋ Singgah", "#ECF4FF", "#164676", "#D7E5F8");
+        compactBookingButton(waypointHeaderAdd);
+        waypointHeaderAdd.setBackground(rideRipple("#EBF3FE","#D7E5F8",11));
         waypointHeaderAdd.setContentDescription("Tambah persinggahan, opsional, maksimal tiga titik");
         waypointHeaderAdd.setOnClickListener(v -> showWaypointDialog());
-        pointUtilityRow.addView(waypointHeaderAdd, new LinearLayout.LayoutParams(dp(94), dp(34)));
+        pointUtilityRow.addView(waypointHeaderAdd, new LinearLayout.LayoutParams(dp(88), dp(34)));
         pointRow.addView(pointUtilityRow, new LinearLayout.LayoutParams(-1, -2));
         refreshWaypointHeader();
 
@@ -1336,19 +1335,20 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             row.setBackground(roundStroke("#FFF9F0", "#F2D5A8", dp(14), 1));
             Button place = compactPointButton("●  " + name, address, "#A65408");
             place.setBackground(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            place.setMinimumHeight(dp(48));
+            place.setMinimumHeight(dp(42));
             place.setContentDescription(name + ", " + address + ". Ketuk untuk mencari atau mengubah lokasi.");
             place.setEnabled(!ordering && !editingCheckoutPoint);
             place.setOnClickListener(v -> beginWaypointSelection(position, true));
             row.addView(place, new LinearLayout.LayoutParams(0, -2, 1));
             Button remove = smallButton("×", "#FFF1E1", "#9A440A", "#F2D5A8");
-            remove.setTextSize(21);
+            compactBookingButton(remove);
+            remove.setTextSize(20);
             remove.setPadding(0, 0, 0, 0);
             remove.setMinWidth(0);
             remove.setContentDescription("Hapus " + name);
             remove.setEnabled(!ordering && !editingCheckoutPoint);
             remove.setOnClickListener(v -> removeWaypointAt(position));
-            row.addView(remove, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            row.addView(remove, new LinearLayout.LayoutParams(dp(42), dp(42)));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.topMargin = dp(4);
             waypointHeaderRows.addView(row, params);
@@ -2238,8 +2238,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 "GPS ±" + Math.round(loc.getAccuracy()) + " m")));
         pickupGpsBadge.setContentDescription(quality + ". Ketuk untuk detail lokasi.");
         boolean fresh = loc != null && Math.abs(System.currentTimeMillis()-loc.getTime()) <= 15000 && loc.hasAccuracy();
-        int color = !fresh || loc.getAccuracy()>50 ? 0xFFB64539 : 0xFF935D0F;
-        pickupGpsBadge.setTextColor(!pickupGpsSelected ? 0xFF64748B : color);
+        int color = !fresh || loc.getAccuracy()>50 ? 0xFFB64539 : loc.getAccuracy()<=20 ? 0xFF15803D : 0xFF935D0F;
+        int actualColor=!pickupGpsSelected?0xFF64748B:color;
+        pickupGpsBadge.setTextColor(actualColor);
+        android.graphics.drawable.Drawable gps=pointGlyph(R.drawable.ic_booking_gps,14);
+        if(gps!=null){gps=gps.mutate();gps.setTint(actualColor);pickupGpsBadge.setCompoundDrawablesRelative(gps,null,null,null);}
     }
     private String gpsQuality(Location loc) {
         if (loc == null) return "GPS mencari sinyal…";
@@ -2884,19 +2887,25 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 if (!response.optBoolean("success") || drivers == null) return;
                 featureRuntime.post(mainHandler, () -> {
                     if (!screenLocationActive || destroyed || generation != nearbyPickupGeneration || mapView == null) return;
-                    mapView.clearOnlineDrivers();
-                    int count = 0;
-                    for (int i = 0; i < drivers.length() && count < 8; i++) {
+                    java.util.List<TransivaGoogleMapView.RideDriverFrame> frames=new java.util.ArrayList<>();
+                    java.util.Set<String> seen=new java.util.HashSet<>();
+                    for (int i = 0; i < drivers.length() && frames.size() < 8; i++) {
                         JSONObject driver = drivers.optJSONObject(i);
                         if (driver == null || isDriverBusy(driver)) continue;
                         double latitude = driver.optDouble("latitude", Double.NaN);
                         double longitude = driver.optDouble("longitude", Double.NaN);
                         if (!validCoord(latitude, longitude)
                                 || distanceMeter(nearbyPickupLat, nearbyPickupLng, latitude, longitude) > 10000) continue;
-                        mapView.addOnlineDriver(latitude, longitude,
-                                firstNonEmpty(driver.optString("name"), driver.optString("username"), "Driver"), isCarService());
-                        count++;
+                        String key=RideMapMotion.driverKey(driver.optString("driver_id",""),
+                                driver.optString("id",""),driver.optString("username",""),latitude,longitude);
+                        if(!seen.add(key))continue;
+                        double bearing=RideMapMotion.firstBearing(driver.optDouble("bearing",Double.NaN),
+                                driver.optDouble("heading",Double.NaN),driver.optDouble("rotation",Double.NaN));
+                        frames.add(new TransivaGoogleMapView.RideDriverFrame(key,latitude,longitude,bearing,
+                                firstNonEmpty(driver.optString("name"),driver.optString("username"),"Driver"),isCarService()));
                     }
+                    mapView.setRideDriverFrames(frames);
+                    int count=frames.size();
                     confirmedAvailabilityGeneration=generation;
                     showDriverAvailability(count==0
                             ? "Belum ada driver tersedia di sekitar titik jemput"
@@ -3467,26 +3476,25 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         if (routeStops.length() < 2) return;
         featureRuntime.execute(() -> {
             try {
-                JSONArray merged = new JSONArray();
-                java.util.List<Integer> legEnds = new java.util.ArrayList<>();
+                // Keep each OSRM leg intact. The renderer draws exact road geometry
+                // plus separate access connectors to the original booking points.
+                JSONArray legs = new JSONArray();
+                java.util.List<Boolean> approximateLegs=new java.util.ArrayList<>();
                 for (int i = 0; i < routeStops.length() - 1; i++) {
                     JSONArray a = routeStops.optJSONArray(i);
                     JSONArray b = routeStops.optJSONArray(i + 1);
                     if (a == null || b == null) continue;
-                    StableRouteEngine.Result segment = StableRouteEngine.fetch(
+                    StableRouteEngine.Result segment = StableRouteEngine.fetchRidePreview(
                             a.optDouble(0), a.optDouble(1), b.optDouble(0), b.optDouble(1));
                     JSONArray pts = segment.latLngPoints;
-                    for (int j = 0; pts != null && j < pts.length(); j++) {
-                        if (i > 0 && j == 0) continue;
-                        JSONArray pt = pts.optJSONArray(j);
-                        if (pt != null) merged.put(pt);
-                    }
-                    if (i < routeStops.length() - 2) legEnds.add(merged.length() - 1);
+                    if (pts == null || pts.length() < 2) return;
+                    legs.put(pts);
+                    approximateLegs.add(segment.approximate);
                 }
                 featureRuntime.post(mainHandler, () -> {
                     if (!destroyed && checkoutRouteVisible && previewRequest == routePreviewVersion && mapView != null) {
                         mapView.setWaypoints(ecosystemFeatures.waypoints);
-                        mapView.drawCheckoutRoute(merged, legEnds, routeStops.toString());
+                        mapView.drawRideCheckoutRoute(legs, approximateLegs, routeStops.toString());
                     }
                 });
             } catch (Exception ignored) {}
@@ -3600,7 +3608,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         b.setIncludeFontPadding(false);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setTextColor(Color.parseColor(color));
-        b.setBackground(roundStroke("#FFFFFF", "#E2E8F0", dp(14), 1));
+        flatRideButton(b);
+        b.setBackground(rideRipple("#FFFFFF", "#E2E8F0",11));
         return b;
     }
 

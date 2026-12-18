@@ -22,6 +22,26 @@ public final class StableRouteEngine {
     private static volatile Result cacheResult;
     private static volatile double cacheFromLat, cacheFromLng, cacheToLat, cacheToLng;
     private static volatile long cacheAt;
+    // Ride/Car visual-only cache: atomic keys use the same coordinate precision
+    // as the HTTP request. The legacy navigation/fare cache is left untouched.
+    private static final java.util.LinkedHashMap<String,PreviewCache> ridePreviewCache=
+            new java.util.LinkedHashMap<String,PreviewCache>(8,.75f,true){
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,PreviewCache> entry){return size()>8;}
+            };
+    private static final class PreviewCache{
+        final Result result;final long at;
+        PreviewCache(Result result){this.result=result;this.at=android.os.SystemClock.elapsedRealtime();}
+    }
+    private static String previewKey(double a,double b,double c,double d){
+        return String.format(Locale.US,"%.7f,%.7f>%.7f,%.7f",a,b,c,d);
+    }
+    private static synchronized Result previewCached(String key){
+        PreviewCache entry=ridePreviewCache.get(key);
+        if(entry==null)return null;
+        if(android.os.SystemClock.elapsedRealtime()-entry.at>CACHE_TTL_MS){ridePreviewCache.remove(key);return null;}
+        return entry.result;
+    }
+    private static synchronized void putPreview(String key,Result result){ridePreviewCache.put(key,new PreviewCache(result));}
 
     private StableRouteEngine() {}
 
@@ -30,9 +50,14 @@ public final class StableRouteEngine {
         public final double distanceMeters;
         public final double durationSeconds;
         public final JSONArray maneuvers;
+        public final boolean approximate;
 
         Result(JSONArray latLngPoints, double distanceMeters, double durationSeconds,
                JSONArray maneuvers) {
+            this(latLngPoints,distanceMeters,durationSeconds,maneuvers,false);
+        }
+        Result(JSONArray latLngPoints,double distanceMeters,double durationSeconds,JSONArray maneuvers,boolean approximate){
+            this.approximate=approximate;
             this.latLngPoints = latLngPoints;
             this.distanceMeters = distanceMeters;
             this.durationSeconds = durationSeconds;
@@ -45,11 +70,20 @@ public final class StableRouteEngine {
     }
 
     public static Result fetch(double fromLat, double fromLng, double toLat, double toLng) throws Exception {
+        return fetchInternal(fromLat,fromLng,toLat,toLng,false);
+    }
+
+    static Result fetchRidePreview(double fromLat,double fromLng,double toLat,double toLng)throws Exception{
+        return fetchInternal(fromLat,fromLng,toLat,toLng,true);
+    }
+
+    private static Result fetchInternal(double fromLat,double fromLng,double toLat,double toLng,boolean ridePreview)throws Exception{
         if (!valid(fromLat, fromLng) || !valid(toLat, toLng)) {
             throw new IllegalArgumentException("Invalid route coordinates");
         }
 
-        Result cached = getCached(fromLat, fromLng, toLat, toLng);
+        String previewKey=ridePreview?previewKey(fromLat,fromLng,toLat,toLng):null;
+        Result cached=ridePreview?previewCached(previewKey):getCached(fromLat,fromLng,toLat,toLng);
         if (cached != null) return cached;
 
         Exception last = null;
@@ -109,10 +143,13 @@ public final class StableRouteEngine {
                         route.optDouble("distance", 0d),
                         route.optDouble("duration", 0d),
                         maneuvers);
-                cacheResult = result;
-                cacheFromLat = fromLat; cacheFromLng = fromLng;
-                cacheToLat = toLat; cacheToLng = toLng;
-                cacheAt = System.currentTimeMillis();
+                if(ridePreview)putPreview(previewKey,result);
+                else{
+                    cacheResult = result;
+                    cacheFromLat = fromLat; cacheFromLng = fromLng;
+                    cacheToLat = toLat; cacheToLng = toLng;
+                    cacheAt = System.currentTimeMillis();
+                }
                 return result;
             } catch (Exception e) {
                 last = e;
@@ -138,7 +175,7 @@ public final class StableRouteEngine {
         double distance = meters(fromLat, fromLng, toLat, toLng);
         // Conservative city-speed fallback. It is explicitly approximate and keeps the map usable offline.
         double duration = Math.max(60d, distance / 7.0d);
-        return new Result(points, distance, duration, new JSONArray());
+        return new Result(points, distance, duration, new JSONArray(),true);
     }
 
 

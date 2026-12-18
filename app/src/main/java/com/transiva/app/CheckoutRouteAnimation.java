@@ -45,6 +45,7 @@ final class CheckoutRouteAnimation {
     private final float[] arrival;
     private final float density;
     private final CameraUpdate overview;
+    private final boolean keepMarkersAnchored;
 
     private Polyline aura, trail, spark;
     private Circle head;
@@ -53,7 +54,8 @@ final class CheckoutRouteAnimation {
     private boolean finalRouteShown;
 
     CheckoutRouteAnimation(GoogleMap map, Polyline route, Polyline casing, List<LatLng> fullRoute,
-                           List<Marker> markers, List<Integer> legEnds, float density, CameraUpdate overview) {
+                           List<Marker> markers, List<Integer> legEnds, float density, CameraUpdate overview,
+                           boolean keepMarkersAnchored) {
         this.map = map;
         this.route = route;
         this.casing = casing;
@@ -61,6 +63,7 @@ final class CheckoutRouteAnimation {
         this.markers = markers;
         this.density = density;
         this.overview = overview;
+        this.keepMarkersAnchored=keepMarkersAnchored;
         anchors = new LatLng[markers.size()];
         pulses = new Circle[markers.size()];
         arrival = new float[markers.size()];
@@ -168,6 +171,8 @@ final class CheckoutRouteAnimation {
         pulse.setFillColor(withAlpha(colors[1], Math.round(85 * decay)));
         if (!pulse.isVisible()) pulse.setVisible(true);
 
+        // Transport pins remain on their real coordinates during the visual cue.
+        if(keepMarkersAnchored)return;
         Projection projection = map.getProjection();
         Point pixel = projection.toScreenLocation(anchor);
         float lift = (float) Math.abs(Math.sin(2 * Math.PI * progress)) * decay;

@@ -65,6 +65,13 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private final Mode mode;
     private final List<Marker> placeMarkers = new ArrayList<>();
     private final List<Marker> driverMarkers = new ArrayList<>();
+    private final Map<String,RideNearbyMarker> rideNearbyMarkers=new HashMap<>();
+    private final List<Polyline> rideAccessLines=new ArrayList<>();
+    private final List<Polyline> rideExtraRoads=new ArrayList<>();
+    private final List<Polyline> rideExtraCasings=new ArrayList<>();
+    private final List<Polyline> rideApproximateLines=new ArrayList<>();
+    private String rideRouteKey="";
+    private static final int RIDE_PIN_SIZE_DP=44;
     private final List<Marker> waypointMarkers = new ArrayList<>();
     private final ImageView centerPin;
     private View pinShadow;
@@ -114,6 +121,11 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     void enableFloatingRideChrome() {
         floatingRideChrome = true;
         setClipToOutline(false);
+        if(centerPin!=null){
+            LayoutParams pin=(LayoutParams)centerPin.getLayoutParams();
+            pin.width=pin.height=dp(RIDE_PIN_SIZE_DP);
+            centerPin.setLayoutParams(pin);
+        }
     }
 
     void setFloatingRideInsets(int left, int top, int bottom) {
@@ -137,7 +149,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             floatingPinX=nextX; floatingPinY=nextY;
             if(centerPin!=null){
                 centerPin.setTranslationX(nextX);
-                centerPin.setTranslationY(pinGround()-dp(9));
+                centerPin.setTranslationY(pinGround()-dp(floatingRideChrome?2:9));
             }
             if(pinShadow!=null){pinShadow.setTranslationX(nextX);pinShadow.setTranslationY(nextY);}
             if(landingRing!=null){landingRing.setTranslationX(nextX);landingRing.setTranslationY(nextY);}
@@ -473,6 +485,13 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         android.graphics.RectF art = new android.graphics.RectF(
                 centerPin.getDrawable().getBounds());
         centerPin.getImageMatrix().mapRect(art);
+        if(floatingRideChrome){
+            boolean waypoint="waypoint".equals(selectionMode), delivery="delivery".equals(selectionMode);
+            float x=waypoint?.476f:delivery?RideMapMotion.DELIVERY_X:RideMapMotion.PICKUP_X;
+            float y=waypoint?.997f:delivery?RideMapMotion.DELIVERY_Y:RideMapMotion.PICKUP_Y;
+            centerPin.setTranslationX(floatingPinX+centerPin.getWidth()/2f-(art.left+art.width()*x));
+            return floatingPinY+centerPin.getHeight()/2f-(art.top+art.height()*y);
+        }
         return floatingPinY + centerPin.getHeight() / 2f - art.bottom;
     }
 
@@ -583,7 +602,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         }
         if (pinHover != null) return;
         float ground = pinGround();
-        centerPin.setTranslationY(ground - dp(9));
+        centerPin.setTranslationY(ground - dp(floatingRideChrome?2:9));
         pinShadow.setScaleX(1f);
         pinShadow.setAlpha(.75f);
 
@@ -596,7 +615,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         pinHover.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         pinHover.addUpdateListener(tick -> {
             float lift = (float) tick.getAnimatedValue();
-            centerPin.setTranslationY(pinGround() - dp(9) - dp(5) * lift);
+            centerPin.setTranslationY(pinGround() - dp(floatingRideChrome?2:9) - dp(floatingRideChrome?3:5) * lift);
             pinShadow.setScaleX(1f - .15f * lift);
             pinShadow.setAlpha(.75f - .2f * lift);
         });
@@ -626,12 +645,16 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     @Override protected void onDetachedFromWindow() {
         cancelPinMotion();
         cancelCheckoutAnimation(true);
+        settleRideDriverMarkers();
         super.onDetachedFromWindow();
     }
 
     /** Menampilkan pin pemilih hanya saat pengguna sedang memilih titik. */
     public void showCenterPin(boolean show) {
-        if (show) cancelCheckoutAnimation(true);
+        if (show) {
+            cancelCheckoutAnimation(true);
+            if(floatingRideChrome)clearRoute();
+        }
         pickerVisible = show;
         if (pinShadow != null) pinShadow.setVisibility(show ? VISIBLE : GONE);
         if (!show) cancelPinMotion();
@@ -734,6 +757,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     public void clearRoute() {
         cancelCheckoutAnimation(true);
         checkoutGeometry = "";
+        rideRouteKey="";
         removeCheckoutCasing();
         if (routePolyline != null) {
             routePolyline.remove();
@@ -785,6 +809,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private BitmapDescriptor pickupIcon() {
         int res = merchantPickupResource;
         if (res == 0 && shopDeliveryClick != null) return shopPin(R.drawable.map_shop_pickup_pin);
+        if(res==0&&floatingRideChrome)return icon(R.drawable.map_pickup_pin,RIDE_PIN_SIZE_DP,RIDE_PIN_SIZE_DP);
         return res == 0 ? icon(R.drawable.map_pickup_pin, PICKER_PIN_WIDTH_DP, PICKER_PIN_HEIGHT_DP)
                 : icon(res, 34, 44);
     }
@@ -795,7 +820,9 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (pickupMarker == null) {
             pickupMarker = googleMap.addMarker(new MarkerOptions()
                     .position(p)
-                    .anchor(0.5f, 1f)
+                    .anchor(floatingRideChrome?RideMapMotion.PICKUP_X:0.5f,
+                            floatingRideChrome?RideMapMotion.PICKUP_Y:1f)
+                    .zIndex(floatingRideChrome?5f:0f)
                     .icon(pickupIcon())
                     .title(shopDeliveryClick != null ? "Lokasi Belanja" : "Lokasi Jemput"));
         } else if (!p.equals(pickupMarker.getPosition())) {
@@ -804,6 +831,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 return;
             }
             cancelCheckoutPreview();
+            if(floatingRideChrome)clearRoute();
             pickupMarker.setPosition(p);
         }
         if (pickupMarker != null) pickupMarker.setSnippet(label == null ? "" : label);
@@ -816,8 +844,11 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (deliveryMarker == null) {
             deliveryMarker = googleMap.addMarker(new MarkerOptions()
                     .position(p)
-                    .anchor(0.5f, 1f)
+                    .anchor(floatingRideChrome?RideMapMotion.DELIVERY_X:0.5f,
+                            floatingRideChrome?RideMapMotion.DELIVERY_Y:1f)
+                    .zIndex(floatingRideChrome?5f:0f)
                     .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_delivery_pin)
+                            : floatingRideChrome?icon(R.drawable.map_destination_pin,RIDE_PIN_SIZE_DP,RIDE_PIN_SIZE_DP)
                             : icon(R.drawable.map_destination_pin, PICKER_PIN_WIDTH_DP, PICKER_PIN_HEIGHT_DP))
                     .title("Lokasi Pengantaran"));
         } else if (!p.equals(deliveryMarker.getPosition())) {
@@ -826,6 +857,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 return;
             }
             cancelCheckoutPreview();
+            if(floatingRideChrome)clearRoute();
             deliveryMarker.setPosition(p);
         }
         if (deliveryMarker != null) deliveryMarker.setSnippet(label == null ? "" : label);
@@ -889,6 +921,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             }
             return;
         }
+        if(floatingRideChrome)clearRoute();
         clearWaypoints(); waypointSignature = signature;
         if (waypoints == null) return;
         for (int i = 0; i < waypoints.length() && i < CustomerStopPricing.MAX_STOPS; i++) {
@@ -902,6 +935,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             Marker marker = googleMap.addMarker(new MarkerOptions()
                     .position(new LatLng(lat, lng))
                     .anchor(0.5f, numberedRideStops ? 0.5f : 1f)
+                    .zIndex(floatingRideChrome?5f:0f)
                     .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_stop_pin)
                             : numberedRideStops ? numberedRideStop(seq)
                             : BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE))
@@ -975,6 +1009,148 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     public void clearOnlineDrivers() {
         for (Marker m : driverMarkers) try { m.remove(); } catch (Exception ignored) {}
         driverMarkers.clear();
+        for(RideNearbyMarker state:rideNearbyMarkers.values())removeRideNearbyMarker(state);
+        rideNearbyMarkers.clear();
+    }
+
+    static final class RideDriverFrame {
+        final String key,name;
+        final LatLng point;
+        final double bearing;
+        final boolean car;
+        RideDriverFrame(String key,double latitude,double longitude,double bearing,String name,boolean car){
+            this.key=key;this.point=new LatLng(latitude,longitude);this.bearing=bearing;this.name=name;this.car=car;
+        }
+    }
+    private static final class RideNearbyMarker {
+        Marker marker;
+        LatLng target;
+        double targetBearing;
+        long receivedAt;
+        boolean car;
+        ValueAnimator animation;
+    }
+
+    /** Reconcile the latest successful transport poll in place. No extra network calls. */
+    void setRideDriverFrames(List<RideDriverFrame> frames){
+        if(!floatingRideChrome||!isReady())return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        java.util.Set<String> seen=new java.util.HashSet<>();
+        for(RideDriverFrame frame:frames){
+            if(frame==null||!valid(frame.point.latitude,frame.point.longitude)||!seen.add(frame.key))continue;
+            RideNearbyMarker state=rideNearbyMarkers.get(frame.key);
+            if(state==null){
+                state=new RideNearbyMarker();
+                state.target=frame.point;state.car=frame.car;state.receivedAt=now;
+                state.targetBearing=RideMapMotion.normalize(frame.bearing);
+                state.marker=googleMap.addMarker(new MarkerOptions().position(frame.point).anchor(.5f,.5f)
+                        .flat(true).rotation((float)state.targetBearing).zIndex(3f)
+                        .icon(rideVehicleIcon(frame.car)).title(empty(frame.name)?"Driver":frame.name).snippet("Driver online"));
+                if(state.marker!=null)rideNearbyMarkers.put(frame.key,state);
+                continue;
+            }
+            state.marker.setTitle(empty(frame.name)?"Driver":frame.name);
+            if(state.car!=frame.car){state.car=frame.car;state.marker.setIcon(rideVehicleIcon(frame.car));}
+            long elapsed=now-state.receivedAt;
+            state.receivedAt=now;
+            if(frame.point.equals(state.target))continue;
+            double movement=CustomerGeoMath.distanceMeters(state.target.latitude,state.target.longitude,frame.point.latitude,frame.point.longitude);
+            double heading=state.targetBearing;
+            if(movement>=2.5){
+                heading=Double.isFinite(frame.bearing)?frame.bearing:
+                        CustomerGeoMath.bearing(state.target.latitude,state.target.longitude,frame.point.latitude,frame.point.longitude);
+            }
+            state.target=frame.point;state.targetBearing=RideMapMotion.normalize(heading);
+            animateRideNearbyMarker(state,elapsed);
+        }
+        java.util.Iterator<Map.Entry<String,RideNearbyMarker>> iterator=rideNearbyMarkers.entrySet().iterator();
+        while(iterator.hasNext()){
+            Map.Entry<String,RideNearbyMarker> item=iterator.next();
+            if(!seen.contains(item.getKey())){removeRideNearbyMarker(item.getValue());iterator.remove();}
+        }
+    }
+    private void animateRideNearbyMarker(RideNearbyMarker state,long elapsed){
+        stopRideNearbyAnimation(state);
+        LatLng start=state.marker.getPosition(), end=state.target;
+        double distance=CustomerGeoMath.distanceMeters(start.latitude,start.longitude,end.latitude,end.longitude);
+        long duration=RideMapMotion.durationMs(distance,elapsed);
+        if(!pickerResumed||!checkoutAnimationsEnabled()||duration==0){
+            state.marker.setPosition(end);state.marker.setRotation((float)state.targetBearing);return;
+        }
+        float startBearing=state.marker.getRotation();
+        double turn=RideMapMotion.shortestTurn(startBearing,state.targetBearing);
+        ValueAnimator animation=ValueAnimator.ofFloat(0f,1f);
+        animation.setDuration(duration);
+        animation.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        state.animation=animation;
+        animation.addUpdateListener(a->{
+            if(state.animation!=animation)return;
+            float f=(float)a.getAnimatedValue();
+            state.marker.setPosition(new LatLng(start.latitude+(end.latitude-start.latitude)*f,
+                    RideMapMotion.longitudeAt(start.longitude,end.longitude,f)));
+            state.marker.setRotation((float)RideMapMotion.normalize(startBearing+turn*f));
+        });
+        animation.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator a){
+                if(state.animation!=animation)return;
+                state.animation=null;
+                state.marker.setPosition(end);state.marker.setRotation((float)state.targetBearing);
+            }
+        });
+        animation.start();
+    }
+    private void stopRideNearbyAnimation(RideNearbyMarker state){
+        ValueAnimator animation=state.animation;state.animation=null;
+        if(animation!=null)animation.cancel();
+    }
+    private void removeRideNearbyMarker(RideNearbyMarker state){
+        stopRideNearbyAnimation(state);
+        try{state.marker.remove();}catch(Exception ignored){}
+    }
+    private void settleRideDriverMarkers(){
+        for(RideNearbyMarker state:rideNearbyMarkers.values()){
+            stopRideNearbyAnimation(state);
+            state.marker.setPosition(state.target);state.marker.setRotation((float)state.targetBearing);
+        }
+    }
+
+    private BitmapDescriptor rideVehicleIcon(boolean car){
+        String key="ride-vehicle:"+car;
+        BitmapDescriptor cached=iconCache.get(key);
+        if(cached!=null)return cached;
+        Bitmap raw=null,scaled=null,mask=null,blurred=null;
+        try{
+            raw=BitmapFactory.decodeResource(getResources(),car?R.drawable.map_car_top:R.drawable.map_motor_top);
+            if(raw==null)return icon(car?R.drawable.map_car_top:R.drawable.map_motor_top,46,46);
+            int artwork=dp(42), pad=dp(4), size=artwork+pad*2;
+            scaled=Bitmap.createScaledBitmap(raw,artwork,artwork,true);
+            mask=scaled.extractAlpha();
+            Bitmap out=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas=new android.graphics.Canvas(out);
+            android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.FILTER_BITMAP_FLAG);
+            android.graphics.Paint blurPaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            blurPaint.setMaskFilter(new android.graphics.BlurMaskFilter(Math.max(1,dpF(1.2f)),android.graphics.BlurMaskFilter.Blur.NORMAL));
+            int[] offset=new int[2];blurred=scaled.extractAlpha(blurPaint,offset);
+            paint.setColor(0xA51B2836);
+            canvas.drawBitmap(blurred,pad+offset[0],pad+offset[1]+dp(1),paint);
+            paint.setColor(Color.WHITE);
+            float stroke=Math.max(1,dpF(1.05f));
+            for(int i=0;i<12;i++){
+                double angle=i*Math.PI/6d;
+                canvas.drawBitmap(mask,pad+(float)Math.cos(angle)*stroke,pad+(float)Math.sin(angle)*stroke,paint);
+            }
+            paint.setColor(Color.WHITE);
+            canvas.drawBitmap(scaled,pad,pad,paint);
+            BitmapDescriptor result=BitmapDescriptorFactory.fromBitmap(out);
+            iconCache.put(key,result);return result;
+        }catch(Exception ignored){
+            return icon(car?R.drawable.map_car_top:R.drawable.map_motor_top,46,46);
+        }finally{
+            if(blurred!=null)blurred.recycle();
+            if(mask!=null)mask.recycle();
+            if(scaled!=null&&scaled!=raw)scaled.recycle();
+            if(raw!=null)raw.recycle();
+        }
     }
 
     public void addOnlineDriver(double lat, double lng, String name, boolean car) {
@@ -1069,6 +1245,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         cancelCheckoutPreview();
         removeCheckoutCasing();
         checkoutGeometry = "";
+        rideRouteKey="";
         int color = "on_delivery".equals(status) ? Color.rgb(22, 163, 74)
                 : ("arrived_pickup".equals(status) ? Color.rgb(245, 158, 11) : Color.rgb(37, 99, 235));
         setRouteLine(points, color, 5.5f);
@@ -1089,16 +1266,97 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     private void applyCheckoutRouteColors() {
-        if (checkoutCasing == null || routePolyline == null) return;
         boolean night = CustomerAppSettings.isDarkMode(getContext());
-        routePolyline.setColor(night ? 0xFF66C7FF : 0xFF1260D4);
-        checkoutCasing.setColor(night ? 0xFF11263D : 0xFFF1FAFF);
+        int road=night?0xFF66C7FF:0xFF1260D4, casing=night?0xFF11263D:0xFFF1FAFF;
+        if(checkoutCasing!=null&&routePolyline!=null){routePolyline.setColor(road);checkoutCasing.setColor(casing);}
+        for(Polyline line:rideExtraRoads)line.setColor(road);
+        for(Polyline line:rideExtraCasings)line.setColor(casing);
     }
 
     private void removeCheckoutCasing() {
-        if (checkoutCasing == null) return;
-        checkoutCasing.remove();
-        checkoutCasing = null;
+        if(checkoutCasing!=null){checkoutCasing.remove();checkoutCasing=null;}
+        for(Polyline line:rideAccessLines)line.remove();
+        for(Polyline line:rideExtraRoads)line.remove();
+        for(Polyline line:rideExtraCasings)line.remove();
+        for(Polyline line:rideApproximateLines)line.remove();
+        rideAccessLines.clear();rideExtraRoads.clear();rideExtraCasings.clear();rideApproximateLines.clear();
+    }
+
+    /** The underlying OSRM geometry is never snapped to the booking pins.
+     * Dashed access links show off-road distance; disconnected legs stay separate. */
+    void drawRideCheckoutRoute(JSONArray rawLegs,List<Boolean> approximate,String selection){
+        if(!floatingRideChrome||!isReady()||pickerVisible||pickupMarker==null||deliveryMarker==null||rawLegs==null
+                ||rawLegs.length()!=waypointMarkers.size()+1||approximate==null||approximate.size()!=rawLegs.length())return;
+        String key=selection+"|"+rawLegs+"|"+approximate;
+        if(key.equals(rideRouteKey)&&(routePolyline!=null||!rideExtraRoads.isEmpty()||!rideApproximateLines.isEmpty()))return;
+        List<List<LatLng>> legs=new ArrayList<>();
+        for(int i=0;i<rawLegs.length();i++){
+            List<LatLng> leg=routePoints(rawLegs.optJSONArray(i));
+            if(leg.size()<2)return;
+            legs.add(leg);
+        }
+        clearRoute();
+        List<LatLng> anchors=new ArrayList<>();
+        anchors.add(pickupMarker.getPosition());
+        for(Marker marker:waypointMarkers)anchors.add(marker.getPosition());
+        anchors.add(deliveryMarker.getPosition());
+        boolean contiguous=!approximate.contains(Boolean.TRUE);
+        for(int i=1;i<legs.size();i++){
+            List<LatLng> previous=legs.get(i-1);
+            if(!previous.get(previous.size()-1).equals(legs.get(i).get(0))){contiguous=false;break;}
+        }
+        if(contiguous){
+            JSONArray merged=new JSONArray();List<Integer> ends=new ArrayList<>();
+            try{
+                for(int i=0;i<legs.size();i++){
+                    List<LatLng> leg=legs.get(i);
+                    for(int j=i==0?0:1;j<leg.size();j++){
+                        LatLng point=leg.get(j);
+                        merged.put(new JSONArray().put(point.latitude).put(point.longitude));
+                    }
+                    if(i+1<legs.size())ends.add(merged.length()-1);
+                }
+                drawCheckoutRoute(merged,ends,selection);
+            }catch(org.json.JSONException ignored){return;}
+        }else{
+            // Distinct road snaps must not create fake solid bridges. A network
+            // fallback is approximate, and therefore never rendered as a blue road.
+            for(int i=0;i<legs.size();i++){
+                if(Boolean.TRUE.equals(approximate.get(i))){
+                    rideApproximateLines.add(googleMap.addPolyline(new PolylineOptions().addAll(legs.get(i))
+                            .width(dpF(4f)).color(0xFFFFC65A).zIndex(2f)
+                            .pattern(java.util.Arrays.asList(new com.google.android.gms.maps.model.Dash(dpF(7f)),
+                                    new com.google.android.gms.maps.model.Gap(dpF(5f))))));
+                }else{
+                    rideExtraCasings.add(rideRoadLine(legs.get(i),10f,0xFFF1FAFF,1.8f));
+                    rideExtraRoads.add(rideRoadLine(legs.get(i),6f,0xFF1260D4,2f));
+                }
+            }
+            applyCheckoutRouteColors();
+            presentedCheckout=selection;
+            if(pickerResumed)fitAll();
+        }
+        for(int i=0;i<legs.size();i++){
+            List<LatLng> road=legs.get(i);
+            addRideAccess(anchors.get(i),road.get(0));
+            addRideAccess(anchors.get(i+1),road.get(road.size()-1));
+        }
+        rideRouteKey=key;
+    }
+
+    private Polyline rideRoadLine(List<LatLng> points,float width,int color,float z){
+        return googleMap.addPolyline(new PolylineOptions().addAll(points).width(dpF(width)).color(color)
+                .zIndex(z).geodesic(false).jointType(com.google.android.gms.maps.model.JointType.ROUND)
+                .startCap(new com.google.android.gms.maps.model.RoundCap()).endCap(new com.google.android.gms.maps.model.RoundCap()));
+    }
+    private void addRideAccess(LatLng anchor,LatLng road){
+        if(!RideMapMotion.needsAccessLine(CustomerGeoMath.distanceMeters(anchor.latitude,anchor.longitude,road.latitude,road.longitude)))return;
+        // Neutral dotted connector: visual access gap, not a navigable road or fare geometry.
+        Polyline line=googleMap.addPolyline(new PolylineOptions().add(anchor,road).width(dpF(3.5f))
+                .color(0xFFE8F2FF).zIndex(2.2f).geodesic(false)
+                .pattern(java.util.Arrays.asList(new com.google.android.gms.maps.model.Dash(dpF(4f)),
+                        new com.google.android.gms.maps.model.Gap(dpF(4f)))));
+        rideAccessLines.add(line);
     }
 
     public void drawRideRoute(JSONArray latLngPoints) {
@@ -1143,7 +1401,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         int padding = Math.min(dp(70), (Math.min(width, height) - dp(24)) / 2);
         CameraUpdate overview = transportBounds(bounds.build(), width, height, padding);
         checkoutAnimation = new CheckoutRouteAnimation(googleMap, routePolyline, checkoutCasing, points,
-                markers, legEnds, getResources().getDisplayMetrics().density, overview);
+                markers, legEnds, getResources().getDisplayMetrics().density, overview, floatingRideChrome);
         checkoutAnimation.start();
     }
 
@@ -1220,6 +1478,12 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if ((numberedRideStops || checkoutCasing != null) && routePolyline != null) {
             for (LatLng point : routePolyline.getPoints()) { bounds.include(point); count++; }
         }
+        for(Polyline road:rideExtraRoads){
+            for(LatLng point:road.getPoints()){bounds.include(point);count++;}
+        }
+        for(Polyline road:rideApproximateLines){
+            for(LatLng point:road.getPoints()){bounds.include(point);count++;}
+        }
         if (count == 0) return;
         try {
             CameraUpdate overview;
@@ -1278,13 +1542,14 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     public void onStartMap() { try { nativeMapView.onStart(); } catch (Exception ignored) {} }
     public void onResumeMap() { pickerResumed = true; refreshPinHover(); try { nativeMapView.onResume(); } catch (Exception ignored) {} }
-    public void onPauseMap() { pickerResumed = false; cancelCheckoutAnimation(true); cancelPinMotion(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
+    public void onPauseMap() { pickerResumed = false; cancelCheckoutAnimation(true); cancelPinMotion(); settleRideDriverMarkers(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
     public void onStopMap() { try { nativeMapView.onStop(); } catch (Exception ignored) {} }
     public void onDestroyMap() {
         pickerResumed = false;
         cancelCheckoutAnimation(true);
         cancelPinMotion();
         TransivaNetworkMonitor.removeListener(networkListener);
+        if(floatingRideChrome){clearOnlineDrivers();clearRoute();}
         try { if (driverAnimator != null) driverAnimator.cancel(); } catch (Exception ignored) {}
         try { nativeMapView.onDestroy(); } catch (Exception ignored) {}
         googleMap = null;

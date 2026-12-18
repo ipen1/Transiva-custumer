@@ -1,0 +1,33 @@
+package com.transiva.app;
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class RideMapMotionTest {
+    @Test public void stableDriverKeyAcrossPolls(){
+        assertEquals(RideMapMotion.driverKey("51","","u",1,2),RideMapMotion.driverKey("51","","u",3,4));
+        assertEquals("id:12",RideMapMotion.driverKey("0","12","x",1,2));
+        assertEquals("user:x",RideMapMotion.driverKey("null","0","x",1,2));
+        assertNotEquals(RideMapMotion.driverKey("","","",1,2),RideMapMotion.driverKey("","","",3,4));
+    }
+    @Test public void anglesTurnThroughShortestArc(){
+        assertEquals(20d,RideMapMotion.shortestTurn(350,10),0.001);
+        assertEquals(-20d,RideMapMotion.shortestTurn(10,350),0.001);
+        assertEquals(0d,RideMapMotion.firstBearing(Double.NaN,-1,360),0.001);
+        assertTrue(Double.isNaN(RideMapMotion.firstBearing(-1,361,Double.NaN)));
+    }
+    @Test public void datelineDoesNotTravelAroundWorld(){
+        assertEquals(-180d,RideMapMotion.longitudeAt(179,-179,.5),.001);
+        assertEquals(-179d,RideMapMotion.longitudeAt(179,-179,1),.001);
+    }
+    @Test public void durationBoundedAndLargeJumpSnaps(){
+        assertEquals(0,RideMapMotion.durationMs(800,15000));
+        assertEquals(0,RideMapMotion.durationMs(20,60000));
+        assertEquals(0,RideMapMotion.durationMs(.3,15000));
+        assertTrue(RideMapMotion.durationMs(20,15000)>=650);
+        assertTrue(RideMapMotion.durationMs(600,15000)<=3600);
+    }
+    @Test public void accessLineOnlyForMeaningfulGap(){
+        assertFalse(RideMapMotion.needsAccessLine(.8));
+        assertTrue(RideMapMotion.needsAccessLine(15));
+        assertFalse(RideMapMotion.needsAccessLine(Double.NaN));
+    }
+}

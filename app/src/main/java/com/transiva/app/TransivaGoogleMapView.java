@@ -106,6 +106,64 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private boolean userCameraGesture;
     private long lastDriverFrameAt;
     private boolean numberedRideStops;
+    private boolean floatingRideChrome;
+    private int floatingLeft, floatingTop, floatingBottom;
+    private float floatingPinX, floatingPinY;
+
+    /** Transport-only chrome: keep the camera target, picker pin and route inside the unobscured viewport. */
+    void enableFloatingRideChrome() {
+        floatingRideChrome = true;
+        setClipToOutline(false);
+    }
+
+    void setFloatingRideInsets(int left, int top, int bottom) {
+        if (!floatingRideChrome) return;
+        floatingLeft = Math.max(0,left);
+        floatingTop = Math.max(0,top);
+        floatingBottom = Math.max(0,bottom);
+        applyFloatingRideInsets();
+    }
+
+    private void applyFloatingRideInsets() {
+        if (!floatingRideChrome || getWidth()<=0 || getHeight()<=0) return;
+        // IME and split screen can transiently make the viewport very short.
+        int left = Math.min(floatingLeft, Math.max(0,getWidth()-dp(100)));
+        int available = Math.max(0,getHeight()-dp(96));
+        int top = Math.min(floatingTop,available);
+        int bottom = Math.min(floatingBottom,Math.max(0,available-top));
+        float nextX=left/2f, nextY=(top-bottom)/2f;
+        if(floatingPinX!=nextX || floatingPinY!=nextY){
+            cancelPinMotion();
+            floatingPinX=nextX; floatingPinY=nextY;
+            if(centerPin!=null){
+                centerPin.setTranslationX(nextX);
+                centerPin.setTranslationY(pinGround()-dp(9));
+            }
+            if(pinShadow!=null){pinShadow.setTranslationX(nextX);pinShadow.setTranslationY(nextY);}
+            if(landingRing!=null){landingRing.setTranslationX(nextX);landingRing.setTranslationY(nextY);}
+            refreshPinHover();
+        }
+        if(googleMap!=null) googleMap.setPadding(left,top,0,bottom);
+        TransivaMapLayers.positionFloatingRide(this,top);
+        LayoutParams badge=(LayoutParams)networkBadge.getLayoutParams();
+        int badgeTop=top+dp(6);
+        if(badge.topMargin!=badgeTop || badge.leftMargin!=left){
+            badge.topMargin=badgeTop;badge.leftMargin=left;
+            networkBadge.setLayoutParams(badge);
+        }
+    }
+
+    @Override protected void onSizeChanged(int w,int h,int oldW,int oldH) {
+        super.onSizeChanged(w,h,oldW,oldH);
+        if(floatingRideChrome) post(this::applyFloatingRideInsets);
+    }
+
+    private int routeViewportWidth(){return floatingRideChrome?Math.max(0,getWidth()-floatingLeft):getWidth();}
+    private int routeViewportHeight(){return floatingRideChrome?Math.max(0,getHeight()-floatingTop-floatingBottom):getHeight();}
+    private CameraUpdate transportBounds(LatLngBounds bounds,int width,int height,int padding){
+        return floatingRideChrome ? CameraUpdateFactory.newLatLngBounds(bounds,padding)
+                : CameraUpdateFactory.newLatLngBounds(bounds,width,height,padding);
+    }
     private final Map<String, BitmapDescriptor> iconCache = new HashMap<>();
 
     private static final int PICKER_PIN_WIDTH_DP = 42;
@@ -257,7 +315,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         googleMap = map;
         map.setOnCameraMoveListener(merchantPopup::position);
         map.setOnMapClickListener(point -> merchantPopup.dismiss());
-        TransivaMapLayers.install(this, map);
+        TransivaMapLayers.install(this, map, floatingRideChrome);
+        if(floatingRideChrome) applyFloatingRideInsets();
         ready = true;
 
         try {
@@ -410,11 +469,11 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     private float pinGround() {
-        if (centerPin.getDrawable() == null || centerPin.getHeight() == 0) return -dp(21);
+        if (centerPin.getDrawable() == null || centerPin.getHeight() == 0) return floatingPinY-dp(21);
         android.graphics.RectF art = new android.graphics.RectF(
                 centerPin.getDrawable().getBounds());
         centerPin.getImageMatrix().mapRect(art);
-        return centerPin.getHeight() / 2f - art.bottom;
+        return floatingPinY + centerPin.getHeight() / 2f - art.bottom;
     }
 
     private void chooseCenter() {
@@ -1069,7 +1128,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         markers.addAll(waypointMarkers);
         markers.add(deliveryMarker);
         if (legEnds == null || !validLegEnds(legEnds, points.size())) legEnds = nearestLegEnds(points);
-        int width = getWidth(), height = getHeight();
+        int width = routeViewportWidth(), height = routeViewportHeight();
         if (selection.equals(presentedCheckout)) return;
         presentedCheckout = selection;
         if (!checkoutAnimationsEnabled() || !pickerResumed || !validLegEnds(legEnds, points.size())
@@ -1082,7 +1141,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         for (LatLng point : points) bounds.include(point);
         for (Marker marker : markers) bounds.include(marker.getPosition());
         int padding = Math.min(dp(70), (Math.min(width, height) - dp(24)) / 2);
-        CameraUpdate overview = CameraUpdateFactory.newLatLngBounds(bounds.build(), width, height, padding);
+        CameraUpdate overview = transportBounds(bounds.build(), width, height, padding);
         checkoutAnimation = new CheckoutRouteAnimation(googleMap, routePolyline, checkoutCasing, points,
                 markers, legEnds, getResources().getDisplayMetrics().density, overview);
         checkoutAnimation.start();
@@ -1167,10 +1226,10 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             if (count == 1) {
                 overview = CameraUpdateFactory.newLatLngZoom(bounds.build().getCenter(), 16f);
             } else if (numberedRideStops || checkoutCasing != null) {
-                int width = getWidth(), height = getHeight();
+                int width = routeViewportWidth(), height = routeViewportHeight();
                 if (width < 2 || height < 2) return;
-                int padding = Math.min(dp(66), Math.max(0, (Math.min(width, height) - dp(12)) / 2));
-                overview = CameraUpdateFactory.newLatLngBounds(bounds.build(), width, height, padding);
+                int padding = Math.min(dp(floatingRideChrome?42:66), Math.max(0, (Math.min(width, height) - dp(12)) / 2));
+                overview = transportBounds(bounds.build(), width, height, padding);
             } else {
                 overview = CameraUpdateFactory.newLatLngBounds(bounds.build(), dp(58));
             }

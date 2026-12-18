@@ -26,7 +26,9 @@ public final class CustomerWindowPolicy {
     private static final class State {
         int topColor = 0xff0b7cff, bottomColor = 0xff071426;
         Insets bars = Insets.NONE;
-        boolean installed, pip;
+        boolean installed, pip, floatingRide;
+        boolean imeVisible;
+        Runnable floatingInsetsChanged;
         int left, top, right, bottom;
         final BarProtection protection = new BarProtection(this);
     }
@@ -39,6 +41,8 @@ public final class CustomerWindowPolicy {
         return state;
     }
     public static void install(Activity activity) {
+        State state=state(activity.getWindow());
+        state.floatingRide=activity instanceof PassengerTransportActivityLegacyCore;
         install(activity.getWindow(),
                 Build.VERSION.SDK_INT >= 26 && activity.isInPictureInPictureMode(),
                 Build.VERSION.SDK_INT < 35);
@@ -74,14 +78,16 @@ public final class CustomerWindowPolicy {
                         | WindowInsetsCompat.Type.displayCutout());
                 Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
                 state.bars = state.pip ? Insets.NONE : bars;
+                state.imeVisible=insets.isVisible(WindowInsetsCompat.Type.ime());
                 int l = state.pip ? 0 : state.left + bars.left;
-                int t = state.pip ? 0 : state.top + bars.top;
+                int t = state.pip ? 0 : state.top + (state.floatingRide?0:bars.top);
                 int r = state.pip ? 0 : state.right + bars.right;
-                int b = state.pip ? 0 : state.bottom + Math.max(bars.bottom, ime.bottom);
+                int b = state.pip ? 0 : state.bottom + (state.floatingRide?ime.bottom:Math.max(bars.bottom, ime.bottom));
                 if (v.getPaddingLeft()!=l || v.getPaddingTop()!=t || v.getPaddingRight()!=r || v.getPaddingBottom()!=b)
                     v.setPadding(l,t,r,b);
                 state.protection.setBounds(0,0,decor.getWidth(),decor.getHeight());
                 state.protection.invalidateSelf();
+                if(state.floatingRide && state.floatingInsetsChanged!=null) v.post(state.floatingInsetsChanged);
                 // Descendants receive zero consumed insets: no duplicate padding in old views.
                 return WindowInsetsCompat.CONSUMED;
             });
@@ -89,12 +95,21 @@ public final class CustomerWindowPolicy {
         applyIcons(window, state);
         ViewCompat.requestApplyInsets(content);
     }
+    static void setFloatingRideInsetsListener(Window window, Runnable listener){
+        State state=state(window);
+        if(state.floatingRide)state.floatingInsetsChanged=listener;
+    }
+    static Insets floatingRideBars(Window window){
+        State s=state(window);
+        if(!s.floatingRide)return Insets.NONE;
+        return Insets.of(0,s.bars.top,0,s.imeVisible?0:s.bars.bottom);
+    }
     public static void status(Window window, int color) {
-        State state = state(window); state.topColor = color;
+        State state = state(window); state.topColor = state.floatingRide?0x95091B30:color;
         state.protection.invalidateSelf(); applyIcons(window,state);
     }
     public static void navigation(Window window, int color) {
-        State state = state(window); state.bottomColor = color;
+        State state = state(window); state.bottomColor = state.floatingRide?0xA5091B30:color;
         state.protection.invalidateSelf(); applyIcons(window,state);
     }
     static void setBarColorsIfChanged(Window window, int top, int bottom) {

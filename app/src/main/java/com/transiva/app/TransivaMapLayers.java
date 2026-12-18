@@ -68,6 +68,18 @@ final class TransivaMapLayers {
         }
     }
 
+    static void positionFloatingRide(FrameLayout host, int top) {
+        View button=host.findViewWithTag(BUTTON);
+        if(button==null)return;
+        FrameLayout.LayoutParams params=(FrameLayout.LayoutParams)button.getLayoutParams();
+        int size=dp(host.getContext(),44);
+        int margin=top+dp(host.getContext(),10);
+        if(params.width!=size || params.height!=size || params.topMargin!=margin){
+            params.width=size;params.height=size;params.topMargin=margin;
+            button.setLayoutParams(params);
+        }
+    }
+
     static void placeAboveTripCenter(FrameLayout host) {
         View button = host.findViewWithTag(BUTTON);
         if (button == null) return;

@@ -226,6 +226,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private boolean waypointDraft;
     private boolean checkoutRouteExpanded, checkoutRouteVisible;
     private ScrollView routeEditor;
+    private FrameLayout floatingPage;
+    private LinearLayout floatingTop, floatingDock;
+    private FrameLayout floatingMap;
+    private int chromeTop, chromeBottom, chromeLeft;
+    private boolean searchDockHidden;
     private LinearLayout collapsedRoute;
     private LinearLayout pickPointBar;
     private Button pickPointAction;
@@ -363,12 +368,10 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         FrameLayout page = new FrameLayout(this);
         page.setBackgroundColor(Color.parseColor("#F4F8FD"));
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        floatingPage = page;
         final int screenHeightDp = getResources().getConfiguration().screenHeightDp;
         final boolean compactScreen = screenHeightDp < 700;
-        root.setPadding(0, 0, 0, 0);
-        page.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        page.setClipChildren(false);
 
         /* =========================
          * HEADER COMPACT
@@ -376,24 +379,29 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         LinearLayout topCard = new LinearLayout(this);
         topCard.setOrientation(LinearLayout.VERTICAL);
         topCard.setPadding(0, 0, 0, dp(4));
-        topCard.setBackgroundColor(Color.WHITE);
-        root.addView(topCard, new LinearLayout.LayoutParams(-1, -2));
+        floatingTop = topCard;
+        FrameLayout.LayoutParams topPosition = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.LEFT);
+        topPosition.setMargins(dp(10),dp(4),dp(10),0);
+        page.addView(topCard, topPosition);
 
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFF072450,0xFF075FE3}));
-        titleRow.setPadding(0,0,dp(11),0);
+        titleRow.setPadding(0,0,0,0);
         CustomerAppSettings.preserveArtwork(titleRow);
         topCard.addView(titleRow, new LinearLayout.LayoutParams(-1, -2));
-        backBtn = smallButton("‹", "#00000000", "#FFFFFF", "#00000000");
+        backBtn = smallButton("‹", "#B5132944", "#FFFFFF", "#50FFFFFF");
+        backBtn.setBackground(roundStroke("#B5132944","#50FFFFFF",dp(22),1));
         backBtn.setTextSize(27);
         backBtn.setMinWidth(0);
         backBtn.setPadding(0, 0, 0, 0);
         backBtn.setElevation(0);
-        titleRow.addView(backBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        backBtn.setMinimumHeight(0); backBtn.setMinHeight(0);
+        LinearLayout.LayoutParams backSpace = new LinearLayout.LayoutParams(dp(44),dp(44));
+        backSpace.rightMargin=dp(9);
+        titleRow.addView(backBtn, backSpace);
 
         TextView title = text(serviceTitle(), compactScreen ? 18 : 20, "#FFFFFF", true);
+        title.setShadowLayer(dp(3),0,dp(1),0xCC06162C);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         editRouteButton = smallButton("Ubah rute", "#FFFFFF", "#075BDD", "#A9CCFF");
         compactBookingButton(editRouteButton);
@@ -401,16 +409,16 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         editRouteButton.setMinimumHeight(dp(36));
         editRouteButton.setBackground(roundStroke("#FFFFFF","#FFFFFF",dp(11),1));
         editRouteButton.setOnClickListener(v -> toggleCheckoutRoute());
-        titleRow.addView(editRouteButton, new LinearLayout.LayoutParams(-2, -2));
+        titleRow.addView(editRouteButton, new LinearLayout.LayoutParams(-2, dp(40)));
         wizardStepText = text("", 10, "#0B7CFF", true);
         wizardStepText.setVisibility(View.GONE);
         topCard.addView(wizardStepText);
 
         collapsedRoute = new LinearLayout(this);
         collapsedRoute.setGravity(Gravity.CENTER_VERTICAL);
-        collapsedRoute.setPadding(dp(9), dp(4), dp(6), dp(4));
-        collapsedRoute.setBackground(roundStroke("#FFFCF7", "#E9E4DA", dp(13), 1));
-        collapsedRoute.setElevation(dp(2));
+        collapsedRoute.setPadding(dp(10), dp(5), dp(7), dp(5));
+        collapsedRoute.setBackground(roundStroke("#F5FFFFFF", "#D9E6F5", dp(15), 1));
+        collapsedRoute.setElevation(dp(4));
         LinearLayout routeLabels = new LinearLayout(this);
         routeLabels.setOrientation(LinearLayout.VERTICAL);
         routePickup = checkoutEndpoint("Jemput", "#15803D", "pickup");
@@ -418,20 +426,28 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         routeLabels.addView(routePickup);
         routeLabels.addView(routeDestination);
         collapsedRoute.addView(routeLabels, new LinearLayout.LayoutParams(0, -2, 1));
-        stopChip = smallButton("Singgah", "#FFF3DA", "#995100", "#FFF3DA");
+        stopChip = smallButton("Singgah", "#ECF4FF", "#164676", "#D7E5F8");
         compactBookingButton(stopChip);
         stopChip.setMinHeight(dp(36));
         stopChip.setMinimumHeight(dp(36));
-        stopChip.setOnClickListener(v -> toggleCheckoutRoute());
+        stopChip.setOnClickListener(v -> {
+            if (ecosystemFeatures.waypoints.length() == 0 && maxStopCount() > 0) showWaypointDialog();
+            else toggleCheckoutRoute();
+        });
         collapsedRoute.addView(stopChip, new LinearLayout.LayoutParams(-2, -2));
         LinearLayout.LayoutParams summarySpace = new LinearLayout.LayoutParams(-1, -2);
-        summarySpace.setMargins(dp(10), dp(5), dp(10), dp(2));
+        summarySpace.setMargins(0, dp(6), 0, dp(2));
         topCard.addView(collapsedRoute, summarySpace);
 
         routeEditor = new ScrollView(this) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = getResources().getConfiguration().screenHeightDp;
-                int max = dp(Math.max(100, Math.min(355, Math.round(available * .46f))));
+                int max = dp(Math.max(90, Math.min(300, Math.round(available * .43f))));
+                if (floatingPage != null && floatingPage.getHeight() > 0 && floatingDock != null) {
+                    androidx.core.graphics.Insets bars=CustomerWindowPolicy.floatingRideBars(getWindow());
+                    int remaining = floatingPage.getHeight() - floatingDock.getHeight() - bars.top - bars.bottom - dp(68);
+                    max = Math.min(max, Math.max(dp(64), remaining));
+                }
                 if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
                     max = Math.min(max, MeasureSpec.getSize(heightSpec));
                 }
@@ -439,20 +455,24 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             }
         };
         routeEditor.setFillViewport(false);
-        routeEditor.setPadding(dp(10),dp(5),dp(10),0);
+        routeEditor.setPadding(dp(3),dp(3),dp(3),dp(3));
+        routeEditor.setVerticalScrollBarEnabled(false);
+        routeEditor.setBackground(roundStroke("#F5FFFFFF","#D9E6F5",dp(15),1));
+        routeEditor.setElevation(dp(4));
         routeEditor.setClipToPadding(false);
-        topCard.addView(routeEditor, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams editorSpace = new LinearLayout.LayoutParams(-1,-2);
+        editorSpace.topMargin=dp(6);
+        topCard.addView(routeEditor, editorSpace);
         LinearLayout pointRow = new LinearLayout(this);
-        pointFields = pointRow;
         pointRow.setOrientation(LinearLayout.VERTICAL);
         routeEditor.addView(pointRow, new ScrollView.LayoutParams(-1, -2));
 
         pickupBtn = compactPointButton("Jemput", "Lokasi Anda", "#116138");
-        deliveryBtn = compactPointButton("Mau ke mana?", "", "#B8201A");
-        pickupBtn.setBackground(roundStroke("#FAF8F2","#EDE7DC",dp(12),1));
-        deliveryBtn.setBackground(roundStroke("#FFF1EC","#F3E0D8",dp(12),1));
-        pickupBtn.setMinimumHeight(dp(48));
-        deliveryBtn.setMinimumHeight(dp(42));
+        deliveryBtn = compactPointButton("Tujuan", "Mau ke mana?", "#B8201A");
+        pickupBtn.setBackground(roundStroke("#F1FAF6","#DCEDE5",dp(11),1));
+        deliveryBtn.setBackground(roundStroke("#FFF5F4","#F3DFDF",dp(11),1));
+        pickupBtn.setMinimumHeight(dp(44));
+        deliveryBtn.setMinimumHeight(dp(44));
         pickupBtn.setTextSize(12);
         deliveryBtn.setTextSize(12);
         pickupBtn.setCompoundDrawablePadding(dp(9));
@@ -461,7 +481,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         deliveryBtn.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_destination,17),null,
                 pointGlyph(R.drawable.ic_smart_search,20),null);
         pointCardText(pickupBtn, "Jemput\nLokasi Anda");
-        pointCardText(deliveryBtn, "Mau ke mana?");
+        pointCardText(deliveryBtn, "Tujuan\nMau ke mana?");
         pointRow.addView(pickupBtn, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams deliveryLp = new LinearLayout.LayoutParams(-1, -2);
         deliveryLp.setMargins(0, dp(4), 0, 0);
@@ -507,12 +527,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
          * MAP - PRIORITAS RUANG UTAMA
          * ========================= */
         FrameLayout mapBox = new FrameLayout(this);
-        mapBox.setBackground(roundStroke("#EAF4FF", "#AFCFF2", dp(14), 1));
-        LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(-1, 0, 1);
-
-        root.addView(mapBox, mapLp);
+        mapBox.setBackgroundColor(0xff10243b);
+        floatingMap=mapBox;
+        page.addView(mapBox, 0, new FrameLayout.LayoutParams(-1,-1));
 
         mapView = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.PICKER);
+        mapView.enableFloatingRideChrome();
         mapView.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{
             if (checkoutRouteVisible && !editingCheckoutPoint && !selectingWaypoint
                     && (r-l!=oldR-oldL || b-t!=oldB-oldT)) mapView.post(()->{
@@ -624,7 +644,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         FrameLayout.LayoutParams gpsMapLp = new FrameLayout.LayoutParams(dp(42), dp(42));
         gpsMapLp.gravity = Gravity.BOTTOM | Gravity.END;
         gpsMapLp.setMargins(0, 0, dp(10), dp(64));
-        gpsMapLp.width = gpsMapLp.height = dp(48);
+        gpsMapLp.width = gpsMapLp.height = dp(44);
+        compactBookingButton(gpsBtn);
+        gpsBtn.setTextSize(20);
+        gpsBtn.setBackground(roundStroke("#F5FFFFFF","#DCE6F4",dp(13),1));
+        gpsBtn.setElevation(dp(4));
         gpsBtn.setContentDescription("Lokasi saya");
         gpsBtn.setPadding(0, 0, 0, 0);
         mapBox.addView(gpsBtn, gpsMapLp);
@@ -633,13 +657,22 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         fitRouteButton.setPadding(0, 0, 0, 0);
         fitRouteButton.setContentDescription("Tampilkan seluruh rute");
         fitRouteButton.setOnClickListener(v -> { if (mapView != null) { mapView.cancelCheckoutPreview(); mapView.fitAll(); } });
-        FrameLayout.LayoutParams fitParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM | Gravity.END);
+        compactBookingButton(fitRouteButton);
+        fitRouteButton.setTextSize(20);
+        fitRouteButton.setBackground(roundStroke("#F5FFFFFF","#DCE6F4",dp(13),1));
+        fitRouteButton.setElevation(dp(4));
+        FrameLayout.LayoutParams fitParams = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM | Gravity.END);
         fitParams.setMargins(0, 0, dp(10), dp(10));
         mapBox.addView(fitRouteButton, fitParams);
 
 
+        floatingDock = new LinearLayout(this);
+        floatingDock.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout.LayoutParams dockPosition = new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM | Gravity.LEFT);
+        dockPosition.setMargins(dp(10),0,dp(10),dp(8));
+        page.addView(floatingDock,dockPosition);
         pickPointBar=new LinearLayout(this);
-        pickPointBar.setPadding(dp(13),dp(7),dp(13),dp(7));
+        pickPointBar.setPadding(dp(6),dp(6),dp(6),dp(6));
         pickPointBar.setBackground(roundStroke("#FFFFFF","#D7E6F8",dp(16),1));
         pickPointAction=smallButton("Pilih lokasi ini","#075EE2","#FFFFFF","#075EE2");
         pickPointAction.setTextSize(14);
@@ -647,7 +680,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         pickPointAction.setMinimumHeight(dp(44));
         pickPointAction.setOnClickListener(v->mapView.confirmPickerCenter());
         pickPointBar.addView(pickPointAction,new LinearLayout.LayoutParams(-1,-2));
-        root.addView(pickPointBar,new LinearLayout.LayoutParams(-1,-2));
+        pickPointBar.setElevation(dp(4));
+        floatingDock.addView(pickPointBar,new LinearLayout.LayoutParams(-1,-2));
 
         /* =========================
          * DRAIV-STYLE BOTTOM CARD
@@ -655,11 +689,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         LinearLayout bottomCard = new LinearLayout(this);
         bookingDetailsCard = bottomCard;
         bottomCard.setOrientation(LinearLayout.VERTICAL);
-        bottomCard.setPadding(dp(12), dp(7), dp(12), dp(8));
-        bottomCard.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(18), 1));
+        bottomCard.setPadding(dp(9), dp(7), dp(9), dp(8));
+        bottomCard.setBackground(roundStroke("#F9FFFFFF", "#D7E6F8", dp(17), 1));
+        bottomCard.setElevation(dp(5));
         LinearLayout.LayoutParams bottomLp = new LinearLayout.LayoutParams(-1, -2);
 
-        root.addView(bottomCard, bottomLp);
+        floatingDock.addView(bottomCard, bottomLp);
         bottomCard.setVisibility(View.GONE);
 
         driverAvailabilityText = text("Tidak ada driver " + serviceName() + " yang online", 10, "#B91C1C", true);
@@ -801,7 +836,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         orderBtn.setVisibility(View.GONE);
         orderBtn.setEnabled(false);
         configureBookingPrimary(orderBtn);
-        orderBtn.setMinimumHeight(dp(48));
+        orderBtn.setMinimumHeight(dp(44));
         LinearLayout.LayoutParams orderLp = new LinearLayout.LayoutParams(-1, -2);
         orderLp.setMargins(0, dp(7), 0, 0);
         bottomCard.addView(orderBtn, orderLp);
@@ -812,14 +847,70 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         progressLp.gravity = Gravity.CENTER;
         page.addView(progressBar, progressLp);
 
-        CustomerAdaptivePanels.install(root, mapBox);
+        // Only this shared Ride/Car screen uses edge-to-edge map overlays.
+        page.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> updateFloatingChrome());
+        topCard.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> updateFloatingChrome());
+        floatingDock.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> updateFloatingChrome());
         setContentView(page);
+        CustomerWindowPolicy.setFloatingRideInsetsListener(getWindow(), this::updateFloatingChrome);
         CustomerAppSettings.apply(this);
         bindActions();
         updateModeUI();
     }
 
 
+
+    private void updateFloatingChrome() {
+        if (destroyed || floatingPage == null || floatingMap == null || mapView == null
+                || floatingPage.getWidth() <= 0 || floatingPage.getHeight() <= 0) return;
+        int width=floatingPage.getWidth(), height=floatingPage.getHeight();
+        boolean wide=width>=dp(520) && (width>height || width>=dp(700));
+        int panelWidth=wide ? Math.min(dp(420),width*44/100) : -1;
+        FrameLayout.LayoutParams top=(FrameLayout.LayoutParams)floatingTop.getLayoutParams();
+        FrameLayout.LayoutParams dock=(FrameLayout.LayoutParams)floatingDock.getLayoutParams();
+        androidx.core.graphics.Insets bars=CustomerWindowPolicy.floatingRideBars(getWindow());
+        int topMargin=bars.top+dp(4), bottomMargin=bars.bottom+dp(8);
+        if(top.width!=panelWidth || top.topMargin!=topMargin){
+            top.width=panelWidth;top.topMargin=topMargin;floatingTop.setLayoutParams(top);
+        }
+        // On short landscape screens, put the checkout on the opposite side if the
+        // two floating cards otherwise overlap. Keep the same view tree and form state.
+        boolean dockOpposite=wide && floatingTop.getHeight()+floatingDock.getHeight()
+                +topMargin+bottomMargin+dp(8)>height;
+        int dockGravity=Gravity.BOTTOM | (dockOpposite?Gravity.RIGHT:Gravity.LEFT);
+        if(dock.width!=panelWidth || dock.bottomMargin!=bottomMargin || dock.gravity!=dockGravity){
+            dock.width=panelWidth;dock.bottomMargin=bottomMargin;dock.gravity=dockGravity;
+            floatingDock.setLayoutParams(dock);
+        }
+        boolean hideDock=pointSearchHost!=null && height<dp(420);
+        if(searchDockHidden!=hideDock){
+            searchDockHidden=hideDock;
+            floatingDock.setVisibility(hideDock?View.GONE:View.VISIBLE);
+        }
+        int topInset=floatingTop.getHeight()+top.topMargin+dp(6);
+        int bottomInset=hideDock?bars.bottom:floatingDock.getHeight()+dock.bottomMargin+dp(6);
+        int leftInset=wide?panelWidth+top.leftMargin+dp(8):0;
+        if(wide){topInset=bars.top;if(!dockOpposite)bottomInset=bars.bottom;}
+        if(chromeTop!=topInset || chromeBottom!=bottomInset || chromeLeft!=leftInset){
+            chromeTop=topInset;chromeBottom=bottomInset;chromeLeft=leftInset;
+            mapView.setFloatingRideInsets(leftInset,topInset,bottomInset);
+            if(checkoutRouteVisible && !editingCheckoutPoint && !selectingWaypoint && pointSearchHost==null)
+                mapView.post(() -> {if(!destroyed && mapView!=null && checkoutRouteVisible && !editingCheckoutPoint && !selectingWaypoint && pointSearchHost==null) mapView.fitAll();});
+        }
+        gpsBtn.setVisibility(hideDock?View.GONE:View.VISIBLE);
+        fitRouteButton.setVisibility(checkoutRouteVisible&&!hideDock?View.VISIBLE:View.GONE);
+        positionFloatingMapControls();
+    }
+
+    private void positionFloatingMapControls(){
+        if(gpsBtn==null || fitRouteButton==null)return;
+        int base=chromeBottom+dp(10);
+        FrameLayout.LayoutParams gps=(FrameLayout.LayoutParams)gpsBtn.getLayoutParams();
+        FrameLayout.LayoutParams fit=(FrameLayout.LayoutParams)fitRouteButton.getLayoutParams();
+        int gpsBottom=base+(checkoutRouteVisible?dp(52):0);
+        if(gps.bottomMargin!=gpsBottom){gps.bottomMargin=gpsBottom;gpsBtn.setLayoutParams(gps);}
+        if(fit.bottomMargin!=base){fit.bottomMargin=base;fitRouteButton.setLayoutParams(fit);}
+    }
 
     private android.graphics.drawable.Drawable pointGlyph(int id, int sizeDp) {
         android.graphics.drawable.Drawable glyph = getDrawable(id);
@@ -887,10 +978,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         view.setCompoundDrawablePadding(dp(7));
         view.setCompoundDrawablesRelative(pointGlyph("pickup".equals(point)
                 ? R.drawable.ic_booking_pickup : R.drawable.ic_booking_destination, 15),null,null,null);
-        view.setMinHeight(dp(24));
+        view.setMinHeight(dp(28));
+        view.setTextColor(0xff173153);
         view.setMaxLines(1);
         view.setEllipsize(android.text.TextUtils.TruncateAt.END);
         view.setFocusable(true);
+        view.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x190B65DF),null,
+                round("#FFFFFF",dp(9))));
         view.setOnClickListener(v -> onPointCardClicked(point));
         return view;
     }
@@ -935,16 +1030,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private void renderCheckoutRoute() {
         if (routeEditor == null) return;
         collapsedRoute.setVisibility(checkoutRouteVisible && !checkoutRouteExpanded ? View.VISIBLE : View.GONE);
-        routeEditor.setVisibility(!checkoutRouteVisible || checkoutRouteExpanded ? View.VISIBLE : View.GONE);
+        routeEditor.setVisibility(pointSearchHost==null && (!checkoutRouteVisible || checkoutRouteExpanded) ? View.VISIBLE : View.GONE);
         editRouteButton.setVisibility(checkoutRouteVisible ? View.VISIBLE : View.GONE);
         editRouteButton.setText(checkoutRouteExpanded ? "Tutup rute" : "Ubah rute");
         fitRouteButton.setVisibility(checkoutRouteVisible ? View.VISIBLE : View.GONE);
-        FrameLayout.LayoutParams gpsParams = (FrameLayout.LayoutParams) gpsBtn.getLayoutParams();
-        int margin = dp(checkoutRouteVisible ? 64 : 10);
-        if (gpsParams.bottomMargin != margin) {
-            gpsParams.bottomMargin = margin;
-            gpsBtn.setLayoutParams(gpsParams);
-        }
+        positionFloatingMapControls();
         routePickup.setText( compactDisplayName(firstNonEmpty(pickupAddress, "Lokasi jemput")));
         routeDestination.setText( compactDisplayName(firstNonEmpty(deliveryAddress, "Tujuan")));
         routePickup.setContentDescription("Ubah jemput. " + pickupAddress);
@@ -1027,7 +1117,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         int count = ecosystemFeatures.waypoints.length();
         if (count >= maxStopCount()) return;
         waypointDraft = true;
-        beginWaypointSelection(count, false);
+        beginWaypointSelection(count, true);
     }
 
     private void beginWaypointSelection(int index, boolean search) {
@@ -1509,7 +1599,6 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         }
     }
 
-    private LinearLayout pointFields;
     private LinearLayout pointUtilityRow;
     private Button waypointHeaderAdd;
     private FrameLayout pointSearchHost;
@@ -1558,13 +1647,23 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 mapView.centerOnInitialLocation(oldLat, oldLng, 17f);
             }
         }
-        final Button selectedButton = pickup ? pickupBtn : deliveryBtn;
         final FrameLayout host = new FrameLayout(this);
         host.setTag(selectedMode);
         pointSearchHost = host;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(8),dp(6),dp(8),dp(8));
+        String accent=waypoint?"#A65408":pickup?"#116138":"#B8201A";
+        box.setBackground(roundStroke("#F9FFFFFF","#D9E6F5",dp(15),1));
+        host.setElevation(dp(5));
         host.addView(box, new FrameLayout.LayoutParams(-1, -2));
+        String fieldName=waypoint?"Singgah "+(waypointEditIndex+1):pickup?"Jemput":"Tujuan";
+        TextView fieldLabel=text(fieldName,11,accent,true);
+        fieldLabel.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+        fieldLabel.setCompoundDrawablePadding(dp(5));
+        if(!waypoint)fieldLabel.setCompoundDrawablesRelative(pointGlyph(pickup?R.drawable.ic_booking_pickup:R.drawable.ic_booking_destination,14),null,null,null);
+        fieldLabel.setPadding(dp(3),0,0,dp(4));
+        box.addView(fieldLabel,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         EditText search = new EditText(this);
@@ -1572,8 +1671,10 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         search.setSingleLine(true);
         search.setTextSize(12);
         search.setPadding(dp(10), dp(3), dp(8), dp(3));
-        search.setHint(waypoint ? "Cari singgah / tempel link Maps"
-                : pickup ? "Cari jemput / tempel link Maps" : "Cari tujuan / tempel link Maps");
+        search.setHint("Cari lokasi atau link Maps");
+        search.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        search.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        search.setSelectAllOnFocus(false);
         search.setContentDescription(waypoint ? "Pencarian lokasi Singgah " + (waypointEditIndex + 1)
                 : pickup ? "Pencarian lokasi jemput" : "Pencarian lokasi tujuan");
         search.setTextColor(Color.parseColor("#0B3A78"));
@@ -1581,11 +1682,23 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         row.addView(search, new LinearLayout.LayoutParams(0, dp(44), 1));
         Button map = smallButton("Peta", "#EAF4FF", "#0B7CFF", "#C8D9EC");
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(54), dp(42));
+        compactBookingButton(map);
+        map.setContentDescription("Tutup pencarian dan pilih lokasi di peta");
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(58), dp(44));
         mlp.setMargins(dp(4), 0, 0, 0);
         row.addView(map, mlp);
         box.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(this) {
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                int height=View.MeasureSpec.getSize(heightSpec);
+                if(floatingPage!=null && floatingPage.getHeight()>0){
+                    int room=floatingPage.getHeight()-CustomerWindowPolicy.floatingRideBars(getWindow()).top-dp(132);
+                    height=Math.min(height,Math.max(dp(52),room));
+                }
+                super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
+            }
+        };
+        scroll.setVerticalScrollBarEnabled(false);
         pointSearchScroll = scroll;
         LinearLayout results = new LinearLayout(this);
         pointSearchResults = results;
@@ -1593,10 +1706,19 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         scroll.addView(results, new ScrollView.LayoutParams(-1, -2));
         scroll.setVisibility(View.GONE);
         box.addView(scroll, new LinearLayout.LayoutParams(-1, dp(compactScreen ? 126 : 150)));
-        int index = pointFields.indexOfChild(selectedButton);
-        pointFields.addView(host, index, new LinearLayout.LayoutParams(-1, -2));
-        if (!waypoint) selectedButton.setVisibility(View.GONE);
+        LinearLayout.LayoutParams focusSpace=new LinearLayout.LayoutParams(-1,-2);
+        focusSpace.topMargin=dp(6);
+        floatingTop.addView(host,2,focusSpace);
+        routeEditor.setVisibility(View.GONE);
+        collapsedRoute.setVisibility(View.GONE);
         if (pointUtilityRow != null) pointUtilityRow.setVisibility(View.GONE);
+        if(android.os.Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled()){
+            host.setPivotX(0f);host.setPivotY(0f);
+            host.setAlpha(.55f);host.setTranslationY(-dp(8));host.setScaleX(.97f);
+            host.animate().alpha(1f).translationY(0f).scaleX(1f).setDuration(210L)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+        floatingPage.post(this::updateFloatingChrome);
         map.setOnClickListener(v -> { closePointSearch(); updateModeUI(); });
         initializePlacesAutocomplete();
         final AutocompleteSessionToken token = AutocompleteSessionToken.newInstance();
@@ -1669,6 +1791,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         if (pointSearchHost != null && pointSearchHost.getParent() instanceof android.view.ViewGroup)
             ((android.view.ViewGroup)pointSearchHost.getParent()).removeView(pointSearchHost);
         pointSearchHost = null; pointSearchInput = null;
+        if(!destroyed && routeEditor!=null)renderCheckoutRoute();
+        if(!destroyed && floatingPage!=null)floatingPage.post(this::updateFloatingChrome);
         pointSearchResults = null; pointSearchScroll = null;
         if (pointUtilityRow != null) pointUtilityRow.setVisibility(View.VISIBLE);
         if (pickupBtn != null) pickupBtn.setVisibility(View.VISIBLE);
@@ -3210,7 +3334,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         if (pickPointBar != null) {
             pickPointBar.setVisibility(routeComplete || waypointDraft&&!selectingWaypoint ? View.GONE : View.VISIBLE);
             pickPointAction.setEnabled(mapReady && !ordering);
-            updatePickerLabel(selectingWaypoint ? "Pilih lokasi singgah" : "Pilih lokasi ini");
+            updatePickerLabel(selectingWaypoint ? "Pilih lokasi singgah" : pickupMode ? "Pilih titik jemput" : "Pilih titik tujuan");
         }
         renderCheckoutRoute();
         if (pickupBtn != null) pickupBtn.setContentDescription("Ubah titik jemput. " + pickupAddress);
@@ -3383,8 +3507,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         b.setMaxLines(2);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setMinHeight(0); b.setMinimumHeight(0);
-        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         b.setPadding(dp(10), dp(2), dp(8), dp(2));
+        b.setIncludeFontPadding(false);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setTextColor(Color.parseColor(color));
         b.setBackground(roundStroke("#FFFFFF", "#E2E8F0", dp(14), 1));
@@ -3474,6 +3599,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         setCheckoutBackEnabled(false);
         featureRuntime.destroy();
         destroyed = true;
+        CustomerWindowPolicy.setFloatingRideInsetsListener(getWindow(),null);
         screenLocationActive = false;
         stopLiveGps();
         closePointSearch();

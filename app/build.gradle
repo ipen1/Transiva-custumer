@@ -48,8 +48,8 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         minSdk 23
         targetSdk 36
-        versionCode 107
-        versionName "2.9.57"
+        versionCode 108
+        versionName "2.9.58"
     }
 
     signingConfigs {

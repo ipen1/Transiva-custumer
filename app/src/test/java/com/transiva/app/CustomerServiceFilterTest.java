@@ -15,7 +15,7 @@ public class CustomerServiceFilterTest {
                 {"motor","ride"},{"Transcar","car"},{"mobil","car"},{"food","food"},
                 {"TransFood","food"},{"pickup","pickup"},{"TransPickup","pickup"},
                 {"TransSend","pickup"},{"TransShop","shop"},{"TransMart","shop"},
-                {"TransTour","tour"},{"wisata","tour"},{"laundry","laundry"}};
+                {"TransBarber","barber"},{"TransTour","tour"},{"wisata","tour"},{"laundry","laundry"}};
         for (String[] entry : aliases)
             assertEquals(entry[0], entry[1], CustomerHistoryPolicy.serviceKey(order(entry[0], "pending")));
     }
@@ -36,7 +36,7 @@ public class CustomerServiceFilterTest {
         List<JSONObject> orders = Arrays.asList(order("TransShop", "pending"), order("TransPickup", "on_delivery"), order("Transbike", "finished"));
         List<String> active = CustomerHistoryPolicy.orderedServiceKeys(orders, true);
         assertEquals(Arrays.asList("pickup", "shop", "ride", "car", "food", "simpel",
-                "tour", "laundry", "other"), active);
+                "barber", "tour", "laundry", "other"), active);
         assertEquals("ride", CustomerHistoryPolicy.orderedServiceKeys(orders, false).get(0));
     }
     @Test public void transSimpelHasItsOwnTabEvenWithPickupOrderType() throws Exception {

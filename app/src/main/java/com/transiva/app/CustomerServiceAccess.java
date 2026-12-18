@@ -27,7 +27,8 @@ final class CustomerServiceAccess {
             case "RepeatRideOrderActivity": return RepeatOrderData.fromIntent(intent).isCar() ? "car" : "ride";
             case "TransPickupActivity":
             case "TransSendCourierDirectoryActivity": return "send";
-            case "TransShopLegacyActivity": return "titip";
+            case "TransShopLegacyActivity":
+                return intent.hasExtra("transshop_store_json") && intent.hasExtra("transshop_cart_json") ? "shop" : "titip";
             case "TransFoodActivity":
             case "RepeatFoodOrderActivity": return "food";
             case "TransShopActivity":

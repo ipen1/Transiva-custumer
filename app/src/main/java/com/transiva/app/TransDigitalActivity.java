@@ -37,12 +37,14 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
     private boolean pageFailed;
     private String failedStorePage;
     private boolean comingBackFromExternal;
-    private TextView checkoutHint;
+    private LinearLayout checkoutHint;
+    private static final String HISTORY_URL = TransDigitalLinkPolicy.STORE_URL + "history";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null && TransDigitalLinkPolicy.isStore(state.getString(LAST_PAGE))) {
             lastStorePage = state.getString(LAST_PAGE);
+            comingBackFromExternal = state.getBoolean("digital_payment_handoff");
         }
         buildScreen();
         createWebView();
@@ -66,7 +68,7 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(0xffffffff);
-        bar.setMinimumHeight(dp(54));
+        bar.setMinimumHeight(dp(48));
         page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         Button back = new Button(this, null, android.R.attr.borderlessButtonStyle);
@@ -82,6 +84,13 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(0xff162c4e);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Button history = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        history.setAllCaps(false);
+        history.setText("Riwayat");
+        history.setTextColor(0xff1764cf);
+        history.setMinHeight(dp(48));
+        history.setOnClickListener(v -> openStoreHistory());
+        bar.addView(history, new LinearLayout.LayoutParams(-2, -2));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
@@ -117,11 +126,27 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         catalog.setText("Kembali ke katalog");
         catalog.setOnClickListener(v -> loadPage(TransDigitalLinkPolicy.STORE_URL));
         errorPanel.addView(catalog);
-        checkoutHint = new TextView(this);
-        checkoutHint.setText("Sudah membayar? Cek riwayat di toko sebelum membayar lagi. Ketuk untuk menutup pesan ini.");
-        checkoutHint.setPadding(dp(14), dp(8), dp(14), dp(8));
+        checkoutHint = new LinearLayout(this);
+        checkoutHint.setOrientation(LinearLayout.VERTICAL);
+        checkoutHint.setPadding(dp(12), dp(4), dp(12), dp(4));
+        checkoutHint.setBackgroundColor(0xffeaf3ff);
         checkoutHint.setVisibility(View.GONE);
-        checkoutHint.setOnClickListener(v -> checkoutHint.setVisibility(View.GONE));
+        TextView hint = new TextView(this);
+        hint.setText("Sudah membayar? Periksa status di riwayat toko.");
+        hint.setTextColor(0xff162c4e);
+        checkoutHint.addView(hint);
+        LinearLayout actions = new LinearLayout(this);
+        Button check = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        check.setText("Cek riwayat toko");
+        check.setAllCaps(false);
+        check.setOnClickListener(v -> openStoreHistory());
+        actions.addView(check, new LinearLayout.LayoutParams(0, -2, 1));
+        Button dismiss = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        dismiss.setText("Tutup");
+        dismiss.setAllCaps(false);
+        dismiss.setOnClickListener(v -> checkoutHint.setVisibility(View.GONE));
+        actions.addView(dismiss);
+        checkoutHint.addView(actions);
         page.addView(checkoutHint, 1, new LinearLayout.LayoutParams(-1, -2));
         setContentView(page);
     }
@@ -148,6 +173,11 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         });
         web.setWebViewClient(new StoreClient());
         content.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void openStoreHistory() {
+        checkoutHint.setVisibility(View.GONE);
+        loadPage(HISTORY_URL);
     }
 
     private void loadLastPage() { loadPage(lastStorePage); }
@@ -298,6 +328,8 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putBoolean("digital_payment_handoff", comingBackFromExternal
+                || (checkoutHint != null && checkoutHint.getVisibility() == View.VISIBLE));
         state.putString(LAST_PAGE, lastStorePage);
         if (web != null && !pageFailed && TransDigitalLinkPolicy.isStore(web.getUrl())) {
             Bundle webState = new Bundle();

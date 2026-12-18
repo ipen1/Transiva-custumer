@@ -52,8 +52,13 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private void setShoppingPlanExpanded(boolean expanded){
         shoppingPlanExpanded=expanded;
         if(shoppingScroll!=null)shoppingScroll.setVisibility(expanded?View.VISIBLE:View.GONE);
-        if(noteChoiceBtn!=null)noteChoiceBtn.setText(expanded?"List Belanjaan ▴":"List Belanjaan ▾");
+        updateShoppingDetailsLabel();
         if(!expanded)hideShoppingKeyboard();
+    }
+    private void updateShoppingDetailsLabel() {
+        if (noteChoiceBtn == null) return;
+        String label = isCatalogOrder() ? "Detail belanja" : "List Belanjaan";
+        noteChoiceBtn.setText(label + (shoppingPlanExpanded ? " ▴" : " ▾"));
     }
     private void hideShoppingKeyboard(){try{View focus=getCurrentFocus();if(focus!=null){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focus.getWindowToken(),0);focus.clearFocus();}}catch(Exception ignored){}}
     private void compactShopButton(Button b){b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinimumWidth(0);b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);b.setIncludeFontPadding(false);b.setPadding(dp(7),0,dp(7),0);if(android.os.Build.VERSION.SDK_INT>=21){b.setElevation(0);b.setStateListAnimator(null);}}
@@ -86,8 +91,13 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         Button collapse=smallButton("Tutup ▴","#FFFFFF","#0B7CFF","#FFFFFF");compactShopButton(collapse);collapse.setTextSize(11);editorHead.addView(collapse,new LinearLayout.LayoutParams(dp(76),dp(40)));collapse.setOnClickListener(v->setShoppingPlanExpanded(false));shoppingPlanBox.addView(editorHead);
         shoppingPlanBox.addView(text("Toko pertama",12,"#0B3A78",true));
         TextView origin=text(pickupAddress,11,"#64748B",false);origin.setSingleLine(true);origin.setEllipsize(android.text.TextUtils.TruncateAt.END);shoppingPlanBox.addView(origin);
-        if(noteInput.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)noteInput.getParent()).removeView(noteInput);
-        shoppingPlanBox.addView(new ShopSavedNoteView(this,noteInput,primaryNoteSaved,saved -> primaryNoteSaved = saved),new LinearLayout.LayoutParams(-1,-2));
+        if (!isCatalogOrder()) {
+            if (noteInput.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) noteInput.getParent()).removeView(noteInput);
+            }
+            shoppingPlanBox.addView(new ShopSavedNoteView(this, noteInput, primaryNoteSaved,
+                    saved -> primaryNoteSaved = saved), new LinearLayout.LayoutParams(-1, -2));
+        }
         for (int i = 0; i < shoppingStops.length(); i++) {
             final int position = i;
             JSONObject stop = shoppingStops.optJSONObject(i);
@@ -137,7 +147,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         updateShoppingStopButton();
         shoppingTariffText=text(shopTariffLabel(),10,"#64748B",false);shoppingPlanBox.addView(shoppingTariffText);
         if(cartDetailText!=null&&cartDetailText.getVisibility()==View.VISIBLE){if(cartDetailText.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)cartDetailText.getParent()).removeView(cartDetailText);shoppingPlanBox.addView(cartDetailText,new LinearLayout.LayoutParams(-1,-2));}
-        if(noteChoiceBtn!=null)noteChoiceBtn.setText(shoppingPlanExpanded?"List Belanjaan ▴":"List Belanjaan ▾");
+        updateShoppingDetailsLabel();
     }
     private void removeShoppingStop(int position) {
         if (ordering) return;
@@ -165,7 +175,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void updateShoppingStopButton() {
         if (addStopButton == null) return;
-        boolean available = !catalogPickup && shoppingStops.length() < allowedShoppingStops;
+        boolean available = !isCatalogOrder() && shoppingStops.length() < allowedShoppingStops;
         if (!available && selectingShoppingStop) {
             selectingShoppingStop = false;
             updateModeUI();
@@ -176,7 +186,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void toggleShoppingStopSelection() {
-        if (ordering || !mapReady || catalogPickup || shoppingStops.length() >= allowedShoppingStops) return;
+        if (ordering || !mapReady || isCatalogOrder() || shoppingStops.length() >= allowedShoppingStops) return;
         selectingShoppingStop = !selectingShoppingStop;
         cameraTouched = true;
         setShoppingPlanExpanded(false);
@@ -185,7 +195,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     private String shopTariffLabel(){if(shoppingStopRule==null)return "Ongkir dan singgah mengikuti tarif admin. Harga barang dikonfirmasi dengan driver lewat chat.";return "Singgah Rp"+formatMoney(shoppingStopRule.optInt("stop_fee"))+"/titik · tunggu gratis "+CustomerStopPricing.freeTime(shoppingStopRule)+", lalu Rp"+formatMoney(shoppingStopRule.optInt("rate_per_minute"))+"/menit dimulai. Harga barang di luar ongkir.";}
     private void addShoppingStop(){
-        if (ordering || !mapReady || catalogPickup || shoppingStops.length() >= allowedShoppingStops) return;
+        if (ordering || !mapReady || isCatalogOrder() || shoppingStops.length() >= allowedShoppingStops) return;
         com.google.android.gms.maps.model.LatLng point = mapView.getCenter();
         final double lat = point.latitude, lng = point.longitude;
         if (!validCoord(lat, lng)) return;
@@ -263,8 +273,12 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     protected String catalogStoreName = "";
     protected boolean catalogPickup = false;
 
+    private boolean isCatalogOrder() {
+        return getIntent().hasExtra("transshop_store_json");
+    }
+
     private String shoppingName() {
-        return getIntent().hasExtra("transshop_store_json") ? "TransShop" : "TransTitip";
+        return isCatalogOrder() ? "TransShop" : "TransTitip";
     }
     protected String pickupAddress = "Lokasi Belanja";
     protected String deliveryAddress = "Lokasi Pengantaran";
@@ -306,6 +320,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         requestPaymentQuote();
     }
 
+    private JSONObject catalogCheckout;
+
     protected void applyCatalogCheckout() {
         String raw = getIntent().getStringExtra("transshop_store_json");
         if (raw == null || raw.isEmpty()) return;
@@ -325,15 +341,22 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 updateModeUI();
             }
             org.json.JSONArray cart = new org.json.JSONArray(getIntent().getStringExtra("transshop_cart_json"));
-            StringBuilder detail = new StringBuilder("DETAIL BELANJA • " + catalogStoreName);
+            org.json.JSONArray products = new org.json.JSONArray();
+            for (int i = 0; i < cart.length(); i++) {
+                JSONObject line = cart.getJSONObject(i);
+                products.put(new JSONObject().put("id", line.getString("id"))
+                        .put("quantity", line.getInt("quantity")).put("price", Math.round(line.getDouble("price"))));
+            }
+            catalogCheckout = new JSONObject().put("store_id", shop.getString("id")).put("items", products);
+            StringBuilder detail = new StringBuilder("Dibelikan oleh driver · " + catalogStoreName);
             double subtotal=0;
             for(int i=0;i<cart.length();i++) {org.json.JSONObject line=cart.optJSONObject(i);if(line==null)continue;
                 int qty=line.optInt("quantity");double price=line.optDouble("price");subtotal+=qty*price;
                 detail.append("\n").append(qty).append("x ").append(line.optString("name")).append(" • Rp ").append(String.format(java.util.Locale.forLanguageTag("id-ID"),"%,.0f",qty*price));
             }
-            detail.append("\nSubtotal produk: Rp ").append(String.format(java.util.Locale.forLanguageTag("id-ID"),"%,.0f",subtotal)).append(" (di luar biaya antar/layanan)");
+            detail.append("\nSubtotal produk: Rp ").append(String.format(java.util.Locale.forLanguageTag("id-ID"),"%,.0f",subtotal)).append(" · harga barang mengikuti struk toko");
             if(cartDetailText!=null){cartDetailText.setText(detail.toString());cartDetailText.setVisibility(View.VISIBLE);}
-            noteChoiceBtn.setText("📝 Detail belanja");
+            updateShoppingDetailsLabel();
         } catch(Exception ignored) {toastDialog("Detail katalog tidak dapat dibaca.");}
     }
 
@@ -640,7 +663,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         bottomCard.addView(paymentSummaryText, new LinearLayout.LayoutParams(-1, -2));
 
         // CTA tetap terlihat di footer dan tidak menutupi rute peta.
-        orderBtn = smallButton("Pesan TransTitip", "#0B7CFF", "#FFFFFF", "#0B7CFF");
+        orderBtn = smallButton("Pesan " + shoppingName(), "#0B7CFF", "#FFFFFF", "#0B7CFF");
         compactShopButton(orderBtn);orderBtn.setTextSize(13);orderBtn.setEnabled(false);
         LinearLayout.LayoutParams ctaLp=new LinearLayout.LayoutParams(-1,-2);orderBtn.setMinHeight(dp(48));ctaLp.setMargins(0,dp(3),0,0);bottomCard.addView(orderBtn,ctaLp);
 
@@ -1233,6 +1256,14 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected void createOrder() {
         if (ordering) return;
+        if (getIntent().hasExtra("transshop_store_json") && catalogCheckout == null) {
+            toastDialog("Keranjang belum dapat dibaca. Kembali ke katalog.");
+            return;
+        }
+        if (catalogCheckout != null && shoppingStops.length() > 0) {
+            toastDialog("Checkout katalog hanya untuk satu toko. Hapus persinggahan tambahan atau gunakan TransTitip.");
+            return;
+        }
         if (selectingShoppingStop || !"idle".equals(mode)) {
             toastDialog("Konfirmasi titik yang sedang dipilih di peta terlebih dahulu.");
             return;
@@ -1263,7 +1294,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
         if(!shopFareGate.hasQuote(currentShopQuoteKey())) { if(!shopFareGate.isPending(currentShopQuoteKey()))requestPaymentQuote(); return; }
         String shoppingList = noteInput == null ? "" : noteInput.getText().toString().trim();
-        if (shoppingList.isEmpty()) {
+        if (catalogCheckout == null && shoppingList.isEmpty()) {
             setShoppingPlanExpanded(true);
             toastDialog("Isi List Belanjaan untuk toko pertama.");
             return;
@@ -1333,6 +1364,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("userLocation", userLocation);
                 payload.put("note", shoppingList);
                 payload.put("waypoints",submittedStops);payload.put("shopping_plan",submittedPlan);
+                if (catalogCheckout != null) payload.put("catalog_checkout", catalogCheckout);
                 payload.put("payment_method", submittedPayment);
                 payload.put("voucher_code", submittedVoucher);
 
@@ -1530,7 +1562,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                     int voucherDiscount=jsonInt(res,"voucher_discount",Math.max(0,discount-jsonInt(res,"hemat_discount",0)));
                     voucherChoiceBtn.setText(voucherDiscount>0?"🏷 Hemat Rp"+formatMoney(voucherDiscount):(voucherInput.getText().toString().trim().isEmpty()?"🏷 Voucher":"🏷 Voucher dipilih"));
                     if (orderBtn != null) {
-                        orderBtn.setText("PESAN TRANSSHOP");
+                        orderBtn.setText("Pesan " + shoppingName());
                         orderBtn.setEnabled(true);
                     }
                     drawQuotedRoute();
@@ -1715,7 +1747,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         ordering = false;
         setLoading(false);
         orderBtn.setEnabled(true);
-        orderBtn.setText(shopFareGate.hasQuote(currentShopQuoteKey()) ? "PESAN TRANSSHOP" : "Hitung ulang ongkir");
+        orderBtn.setText(shopFareGate.hasQuote(currentShopQuoteKey()) ? "Pesan " + shoppingName() : "Hitung ulang ongkir");
     }
     private void setLoading(boolean b) { if (progressBar != null) progressBar.setVisibility(b ? View.VISIBLE : View.GONE); }
     private int checkSelfPermissionCompat(String p) { return android.os.Build.VERSION.SDK_INT >= 23 ? checkSelfPermission(p) : PackageManager.PERMISSION_GRANTED; }

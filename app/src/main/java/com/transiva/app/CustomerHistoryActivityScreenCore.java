@@ -1492,6 +1492,11 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         // Barber has its own state machine and API; never call trip/driver mutations.
         if (barber) {
+            long scheduled = order.optLong("scheduled_epoch");
+            if (scheduled > 0) {
+                card.addView(text(("pending".equals(status) ? "Usulan · " : "Jadwal · ")
+                        + TransBarberProfileActivity.scheduleLabel(scheduled),12,"#31547D",true));
+            }
             if ("finished".equals(status) && order.optInt("rating") > 0) {
                 card.addView(text("★ " + order.optInt("rating") + "/5 · Sudah dinilai", 11, "#956A16", true));
             }

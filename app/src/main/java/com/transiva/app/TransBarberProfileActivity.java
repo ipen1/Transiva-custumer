@@ -206,18 +206,54 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
         if(home){
             address.setHint("Alamat lengkap dan patokan");
             address.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});
-            address.setText(DeliveryAddressGate.address(this));dialog.setView(address);
+            address.setText(DeliveryAddressGate.address(this));
         }
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPadding(dp(18), 0, dp(18), 0);
+        if (home) options.addView(address, new LinearLayout.LayoutParams(-1,-2));
+        long[] appointment = {0};
+        Button schedule = action("Pilih jadwal (opsional)", false, () -> {});
+        schedule.setOnClickListener(v -> chooseSchedule(appointment, schedule));
+        options.addView(schedule, new LinearLayout.LayoutParams(-1,-2));
+        dialog.setView(options);
         dialog.setNegativeButton("Batal",null).setPositiveButton("Kirim permintaan",(d,w)->{
             String location=home?address.getText().toString().trim():"";
             if(home&&location.isEmpty()){toast("Isi alamat lengkap.");confirm(item,true);return;}
-            book(item,home?"home":"studio",location);
+            book(item,home?"home":"studio",location,appointment[0]);
         }).show();
     }
 
-    private void book(JSONObject item,String mode,String address) {
+    private void chooseSchedule(long[] appointment, Button schedule) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        android.app.DatePickerDialog date = new android.app.DatePickerDialog(this, (view,y,m,d) -> {
+            new android.app.TimePickerDialog(this, (clock,h,min) -> {
+                java.util.Calendar picked = java.util.Calendar.getInstance();
+                picked.clear();
+                picked.set(y,m,d,h,min);
+                long epoch = picked.getTimeInMillis()/1000;
+                long current = System.currentTimeMillis()/1000;
+                if (epoch < current+1800 || epoch > current+14*86400L) {
+                    toast("Pilih jadwal 30 menit hingga 14 hari dari sekarang.");
+                    return;
+                }
+                appointment[0]=epoch;
+                schedule.setText("Usulan " + scheduleLabel(epoch));
+            }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE),true).show();
+        }, now.get(java.util.Calendar.YEAR),now.get(java.util.Calendar.MONTH),now.get(java.util.Calendar.DAY_OF_MONTH));
+        date.getDatePicker().setMinDate(now.getTimeInMillis());
+        date.getDatePicker().setMaxDate(now.getTimeInMillis()+14*86400000L);
+        date.show();
+    }
+
+    static String scheduleLabel(long epoch) {
+        return new java.text.SimpleDateFormat("EEE, d MMM · HH:mm",new Locale("id","ID"))
+                .format(new java.util.Date(epoch*1000));
+    }
+
+    private void book(JSONObject item,String mode,String address,long scheduled) {
         if(busy)return;
-        String key=item.optInt("slot")+"|"+item.optInt("total")+"|"+mode+"|"+address;
+        String key=item.optInt("slot")+"|"+item.optInt("total")+"|"+mode+"|"+address+"|"+scheduled;
         if(!pendingKey.equals(key)){pendingKey=key;pendingRequest=UUID.randomUUID().toString();}
         final String request=pendingRequest;
         busy=true;
@@ -226,6 +262,7 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
             try{
                 JSONObject payload=new JSONObject().put("request_id",request).put("slot",item.optInt("slot"))
                         .put("total",item.optInt("total")).put("order_mode",mode).put("address",address);
+                if (scheduled > 0) payload.put("scheduled_epoch",scheduled);
                 result=TransivaHttpRepository.postJson(this,url("customer",outlet),payload,11000);
             }catch(Exception ignored){}
             JSONObject response=result;
@@ -233,6 +270,8 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
                 busy=false;
                 if(response.optBoolean("success")){
                     pendingKey="";pendingRequest="";
+                    long created=response.optLong("order_id");
+                    if (created>0) getIntent().putExtra("barber_detail_id",Long.toString(created));
                     toast("Permintaan dikirim.");orders();
                 }else toast(response.optString("message","Hasil belum dikonfirmasi. Ulangi permintaan yang sama."));
             });
@@ -246,6 +285,12 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
             panel.addView(button("Kembali", outlet>0 ? this::load : this::finish));
             panel.addView(label("Pesanan TransBarber", 20, true));
             panel.addView(button("Muat ulang", this::orders));
+            if (getIntent().hasExtra("barber_detail_id")) {
+                panel.addView(action("Semua pesanan", false, () -> {
+                    getIntent().removeExtra("barber_detail_id");
+                    orders();
+                }));
+            }
             JSONArray orders = data.optJSONArray("orders");
             if (orders == null || orders.length() == 0) {
                 panel.addView(label("Belum ada pesanan.", 14, false));
@@ -264,6 +309,12 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
                 orderCard.addView(label(shop + " · #" + row.optLong("id"), 16, true));
                 orderCard.addView(label(row.optString("package_name") + " · " + status(state) + " · "
                         + price(row.optInt("base_price") + row.optInt("fee")), 14, false));
+                long scheduled=row.optLong("scheduled_epoch");
+                long deadline=row.optLong("reply_deadline_epoch");
+                if (scheduled>0) orderCard.addView(label(
+                        ("accepted".equals(state)||"finished".equals(state)?"Jadwal · ":"Usulan · ")+scheduleLabel(scheduled),12,true));
+                if ("pending".equals(state) && deadline>0)
+                    orderCard.addView(label("Konfirmasi hingga "+scheduleLabel(deadline),12,false));
                 orderCard.addView(label(CustomerHistoryFormatter.displayDate(row), 12, false));
                 orderCard.addView(button("Chat dengan Barber", () -> openChat(row, shop)));
                 if (getIntent().getBooleanExtra("open_secure_barber_chat", false)
@@ -323,9 +374,13 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
     }
 
     private void read(String mode, ProfileResponse ui) {
+        String target=url(mode,outlet);
+        String detail=getIntent().getStringExtra("barber_detail_id");
+        if ("customer".equals(mode) && detail!=null && detail.matches("[1-9][0-9]{0,18}")) target += "&order_id="+detail;
+        final String endpoint=target;
         network.execute(()->{
             JSONObject result=new JSONObject();
-            try{result=TransivaHttpRepository.getJsonOnce(this,url(mode,outlet),8500);}catch(Exception ignored){}
+            try{result=TransivaHttpRepository.getJsonOnce(this,endpoint,8500);}catch(Exception ignored){}
             JSONObject delivered=result;network.post(main,()->ui.onResult(delivered));
         },()->network.post(main,()->ui.onResult(new JSONObject())));
     }
@@ -355,7 +410,7 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     static String status(String raw){
-        switch(raw){case "accepted":return "Diterima";case "declined":return "Ditolak";case "finished":return "Selesai";case "cancelled":return "Dibatalkan";default:return "Menunggu konfirmasi";}
+        switch(raw){case "accepted":return "Diterima";case "declined":return "Ditolak";case "finished":return "Selesai";case "cancelled":return "Dibatalkan";case "expired":return "Konfirmasi kedaluwarsa";default:return "Menunggu konfirmasi";}
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putString("booking_key",pendingKey);state.putString("booking_id",pendingRequest);

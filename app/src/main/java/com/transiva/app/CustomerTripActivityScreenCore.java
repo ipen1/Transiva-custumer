@@ -914,7 +914,15 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         if(approvePriceButton!=null)approvePriceButton.setText(locationRequestId>0?"Ya, setujui lokasi":destinationRequestId>0?"Setujui Tujuan & Biaya":"Setujui Harga");
         paymentInfoText.setText(line); paymentInfoText.setVisibility(View.VISIBLE); paymentInfoText.setBackground(round("#EFF6FF",dp(14)));
         receivedButton.setText(CustomerOrderChangeState.receiveLabel(order, orderSource));
-        receivedButton.setVisibility(!trackingOnly && CustomerOrderChangeState.canReceive(order) ? View.VISIBLE : View.GONE);
+        boolean canReceive = !trackingOnly && CustomerOrderChangeState.canReceive(order);
+        receivedButton.setVisibility(canReceive ? View.VISIBLE : View.GONE);
+        boolean foodOrder = orderId.toUpperCase(java.util.Locale.ROOT).startsWith("FOOD-")
+                || order.optString("order_type").toLowerCase(java.util.Locale.ROOT).contains("food");
+        if (canReceive && foodOrder) {
+            receivedButton.setText("Terima pesanan");
+            receivedButton.setTextColor(android.graphics.Color.WHITE);
+            receivedButton.setBackground(round("#1166CD", dp(14)));
+        }
         View priceActions=null; android.view.ViewParent par=approvePriceButton==null?null:approvePriceButton.getParent(); if(par instanceof View) priceActions=(View)par;
         if(priceActions!=null) priceActions.setVisibility(CustomerOrderChangeState.pending(order)?View.VISIBLE:View.GONE);
     }

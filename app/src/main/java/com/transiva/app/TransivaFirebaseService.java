@@ -535,6 +535,9 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             return CustomerQueuedOrderActivity.intent(this,orderId,first(data.get("source"),"orders"),
                     parseQueueWait(data.get("queue_wait_position")),first(data.get("queue_driver_name"),""));
         }
+        if ("customer_barber_status".equals(type)) {
+            return new Intent(this, TransBarberProfileActivity.class).putExtra("barber_detail_id", orderId);
+        }
         if ("food_group_trip".equals(type) && data != null) {
             return new Intent(this, FoodGroupActivity.class).putExtra("group_trip_id", data.get("group_trip_id"));
         }
@@ -857,7 +860,7 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
     private boolean isOrder(String type) {
         type = first(type, "").toLowerCase();
 
-        return type.contains("order")
+        return "customer_barber_status".equals(type) || type.contains("order")
                 || type.contains("ride")
                 || type.contains("food")
                 || type.contains("pickup")

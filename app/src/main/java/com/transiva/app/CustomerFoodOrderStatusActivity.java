@@ -21,6 +21,7 @@ public class CustomerFoodOrderStatusActivity extends CustomerAdaptiveActivity {
     private boolean foreground,terminal,inFlight,routed,rendered,orderStatusStale;
     private final java.util.concurrent.atomic.AtomicBoolean heartbeatInFlight=new java.util.concurrent.atomic.AtomicBoolean();
     private long generation,remaining=8000,lastTick;
+    private final java.util.concurrent.atomic.AtomicLong lastHeartbeat = new java.util.concurrent.atomic.AtomicLong(-15000L);
     private final Runnable poll=()->fetch();
     private final Runnable tick=new Runnable(){public void run(){
         if(!foreground||!terminal||routed)return;
@@ -30,7 +31,7 @@ public class CustomerFoodOrderStatusActivity extends CustomerAdaptiveActivity {
     }};
     @Override protected void onCreate(Bundle state){super.onCreate(state);registerCustomBackNavigation();if(state!=null)remaining=Math.max(1000,Math.min(8000,state.getLong("remaining",8000)));readIntent();}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);switchOrder(intent);}
-    private void switchOrder(Intent intent){setIntent(intent);generation++;handler.removeCallbacksAndMessages(null);inFlight=false;routed=false;rendered=false;terminal=false;signature="";remaining=8000;readIntent();if(foreground){fetch();startTick();}}
+    private void switchOrder(Intent intent){setIntent(intent);generation++;lastHeartbeat.set(-15000L);handler.removeCallbacksAndMessages(null);inFlight=false;routed=false;rendered=false;terminal=false;signature="";remaining=8000;readIntent();if(foreground){fetch();startTick();}}
     private void readIntent(){
         closeGame();
         latestWaiting = null;
@@ -78,10 +79,11 @@ public class CustomerFoodOrderStatusActivity extends CustomerAdaptiveActivity {
                     return;
                 }
                 orderStatusStale = false;
-                showWaiting(response);if(foreground)handler.postDelayed(poll,4000);
+                showWaiting(response);if(foreground)handler.postDelayed(poll,5000);
             });
             // Preserve the existing redispatch heartbeat only for a still-active, unassigned food order.
-            if(response.optBoolean("success")&&!FoodOrderDecision.terminal(response)&&!CustomerOrderState.hasDriver(FoodOrderDecision.status(response))&&!CustomerOrderState.isFinished(FoodOrderDecision.status(response))&&heartbeatInFlight.compareAndSet(false,true)){
+            if(response.optBoolean("success")&&!FoodOrderDecision.terminal(response)&&!CustomerOrderState.hasDriver(FoodOrderDecision.status(response))&&!CustomerOrderState.isFinished(FoodOrderDecision.status(response))&& SystemClock.elapsedRealtime()-lastHeartbeat.get()>=15000L && heartbeatInFlight.compareAndSet(false,true)){
+                lastHeartbeat.set(SystemClock.elapsedRealtime());
                 try{TransivaHttpRepository.postJson(this,ApiConfig.ROOT+"server/check_order_status.php",new JSONObject().put("order_id",requestedOrder),12000);}catch(Exception ignored){}finally{heartbeatInFlight.set(false);}
             }
 
@@ -94,7 +96,7 @@ public class CustomerFoodOrderStatusActivity extends CustomerAdaptiveActivity {
             orderStatusStale = true;
             if (gameOpen()) game.reconnecting();
             handler.removeCallbacks(poll);
-            handler.postDelayed(poll, 4000);
+            handler.postDelayed(poll, 8000);
             return;
         }
         latestWaiting = null;

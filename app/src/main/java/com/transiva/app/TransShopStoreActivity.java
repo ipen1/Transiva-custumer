@@ -22,7 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.json.JSONArray;
@@ -144,7 +144,17 @@ public class TransShopStoreActivity extends CustomerAdaptiveActivity {
         add(root, search, 6);
 
         list = new RecyclerView(this);
-        list.setLayoutManager(new LinearLayoutManager(this));
+        GridLayoutManager grid = new GridLayoutManager(this, 1);
+        grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) {
+                return position >= items.size() ? grid.getSpanCount() : 1;
+            }
+        });
+        list.setLayoutManager(grid);
+        list.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int columns = right - left >= dp(600) ? 2 : 1;
+            if (grid.getSpanCount() != columns) grid.setSpanCount(columns);
+        });
         adapter = new ProductAdapter();
         list.setAdapter(adapter);
         LinearLayout.LayoutParams listSize = new LinearLayout.LayoutParams(-1, 0, 1);
@@ -359,7 +369,7 @@ public class TransShopStoreActivity extends CustomerAdaptiveActivity {
             total += line.optDouble("price",0) * line.optInt("quantity");
         }
         summary.setText(count == 0 ? "Pilih produk untuk dipesan"
-                : count + " barang  ·  " + money(total) + "  ›\nBelum termasuk biaya layanan/antar");
+                : count + " barang · Estimasi " + money(total) + "  ›\nDibelikan driver · Harga sesuai struk");
         summary.setClickable(count > 0);
         checkout.setEnabled(count > 0);
         checkout.setAlpha(count > 0 ? 1f : .5f);
@@ -385,6 +395,10 @@ public class TransShopStoreActivity extends CustomerAdaptiveActivity {
 
     private void order() {
         if (cart.isEmpty()) return;
+        if (cart.size() > 30) {
+            Toast.makeText(this, "Maksimal 30 jenis produk per pesanan.", Toast.LENGTH_LONG).show();
+            return;
+        }
         StringBuilder note = new StringBuilder("Belanja di ").append(store.optString("name"))
                 .append("\nAlamat toko: ").append(store.optString("location"));
         double total = 0;

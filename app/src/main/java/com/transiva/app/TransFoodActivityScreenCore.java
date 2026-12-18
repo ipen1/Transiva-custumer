@@ -2009,7 +2009,6 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             if (i > 0) checkoutDivider(items);
             addCheckoutProduct(items, activeCart, activeItems().get(i), null, checkoutFromCarts);
         }
-        addCheckoutCard(items);
 
         double grossTotal = foodTotal() + standardFee;
         refreshCheckoutVoucher(grossTotal);
@@ -2064,7 +2063,6 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
             }
             settings.addView(split);
         }
-        addCheckoutCard(settings);
 
         LinearLayout total = checkoutCard();
         total.addView(checkoutHeading("Rincian pembayaran"));
@@ -2081,7 +2079,25 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         if (!checkoutQuoteReady && !checkoutQuoteLoading) {
             total.addView(checkoutText("Ongkir belum terkonfirmasi.", 12, "#B42318", false));
         }
-        addCheckoutCard(total);
+        if (isWideSingleCheckout()) {
+            LinearLayout columns = new LinearLayout(this);
+            columns.setBaselineAligned(false);
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            details.addView(settings, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams totalParams = new LinearLayout.LayoutParams(-1, -2);
+            totalParams.topMargin = dp(9);
+            details.addView(total, totalParams);
+            LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            menuParams.setMarginEnd(dp(12));
+            columns.addView(items, menuParams);
+            columns.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
+            addCheckoutCard(columns);
+        } else {
+            addCheckoutCard(items);
+            addCheckoutCard(settings);
+            addCheckoutCard(total);
+        }
         buildCheckoutBar(amount);
         foodScroll.post(() -> { if (currentScreen == 2) foodScroll.scrollTo(0, scrollY); });
     }
@@ -2194,7 +2210,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout totals = new LinearLayout(this);
         totals.setOrientation(LinearLayout.VERTICAL);
         totals.addView(checkoutText(label, 12, "#64748B", false));
-        totals.addView(checkoutText(amount, 21, "#0F172A", true));
+        totals.addView(checkoutText(amount, 19, "#0F172A", true));
         row.addView(totals, stack ? new LinearLayout.LayoutParams(-1, -2)
                 : new LinearLayout.LayoutParams(0, -2, 1));
         Button button = primaryButton(action);
@@ -2226,7 +2242,11 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private int checkoutSideInset() {
-        return Math.max(dp(12), (checkoutWidth - dp(560)) / 2);
+        return Math.max(dp(12), (checkoutWidth - dp(isWideSingleCheckout() ? 920 : 560)) / 2);
+    }
+
+    private boolean isWideSingleCheckout() {
+        return currentScreen == 2 && checkoutWidth >= dp(700) && !checkoutNarrow;
     }
 
     private boolean isNarrowCheckout(int width) {

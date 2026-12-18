@@ -156,6 +156,15 @@ final class TransSendInlinePointSearch {
 
     View view(){return panel;}
 
+    void focusForMap() {
+        input.post(()->{
+            if(closed||!input.isShown())return;
+            input.requestFocus();
+            InputMethodManager keyboard=(InputMethodManager)host.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if(keyboard!=null)keyboard.showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
     void close() {
         closed=true;
         request++;

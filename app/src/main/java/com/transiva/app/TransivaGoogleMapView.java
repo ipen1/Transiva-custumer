@@ -123,7 +123,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         setClipToOutline(false);
         if(centerPin!=null){
             LayoutParams pin=(LayoutParams)centerPin.getLayoutParams();
-            pin.width=pin.height=dp(RIDE_PIN_SIZE_DP);
+            pin.width=dp(shopDeliveryClick!=null?SHOP_PIN_WIDTH_DP:RIDE_PIN_SIZE_DP);
+            pin.height=dp(shopDeliveryClick!=null?SHOP_PIN_HEIGHT_DP:RIDE_PIN_SIZE_DP);
             centerPin.setLayoutParams(pin);
         }
     }
@@ -487,8 +488,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         centerPin.getImageMatrix().mapRect(art);
         if(floatingRideChrome){
             boolean waypoint="waypoint".equals(selectionMode), delivery="delivery".equals(selectionMode);
-            float x=waypoint?.476f:delivery?RideMapMotion.DELIVERY_X:RideMapMotion.PICKUP_X;
-            float y=waypoint?.997f:delivery?RideMapMotion.DELIVERY_Y:RideMapMotion.PICKUP_Y;
+            float x=waypoint?.476f:markerAnchorX(delivery);
+            float y=waypoint?.997f:markerAnchorY(delivery);
             centerPin.setTranslationX(floatingPinX+centerPin.getWidth()/2f-(art.left+art.width()*x));
             return floatingPinY+centerPin.getHeight()/2f-(art.top+art.height()*y);
         }
@@ -814,14 +815,24 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 : icon(res, 34, 44);
     }
 
+    private float markerAnchorX(boolean delivery){
+        if(!floatingRideChrome)return .5f;
+        return shopDeliveryClick!=null?(delivery?.491f:.497f):
+                delivery?RideMapMotion.DELIVERY_X:RideMapMotion.PICKUP_X;
+    }
+    private float markerAnchorY(boolean delivery){
+        if(!floatingRideChrome)return 1f;
+        return shopDeliveryClick!=null?.993f:
+                delivery?RideMapMotion.DELIVERY_Y:RideMapMotion.PICKUP_Y;
+    }
+
     public void setPickup(double lat, double lng, String label) {
         if (!isReady() || !valid(lat, lng)) return;
         LatLng p = new LatLng(lat, lng);
         if (pickupMarker == null) {
             pickupMarker = googleMap.addMarker(new MarkerOptions()
                     .position(p)
-                    .anchor(floatingRideChrome?RideMapMotion.PICKUP_X:0.5f,
-                            floatingRideChrome?RideMapMotion.PICKUP_Y:1f)
+                    .anchor(markerAnchorX(false),markerAnchorY(false))
                     .zIndex(floatingRideChrome?5f:0f)
                     .icon(pickupIcon())
                     .title(shopDeliveryClick != null ? "Lokasi Belanja" : "Lokasi Jemput"));
@@ -844,8 +855,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (deliveryMarker == null) {
             deliveryMarker = googleMap.addMarker(new MarkerOptions()
                     .position(p)
-                    .anchor(floatingRideChrome?RideMapMotion.DELIVERY_X:0.5f,
-                            floatingRideChrome?RideMapMotion.DELIVERY_Y:1f)
+                    .anchor(markerAnchorX(true),markerAnchorY(true))
                     .zIndex(floatingRideChrome?5f:0f)
                     .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_delivery_pin)
                             : floatingRideChrome?icon(R.drawable.map_destination_pin,RIDE_PIN_SIZE_DP,RIDE_PIN_SIZE_DP)
@@ -934,7 +944,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             String address = wp.optString("address", "Pemberhentian " + seq);
             Marker marker = googleMap.addMarker(new MarkerOptions()
                     .position(new LatLng(lat, lng))
-                    .anchor(0.5f, numberedRideStops ? 0.5f : 1f)
+                    .anchor(floatingRideChrome&&shopDeliveryClick!=null?.476f:.5f, numberedRideStops ? .5f : floatingRideChrome&&shopDeliveryClick!=null?.997f:1f)
                     .zIndex(floatingRideChrome?5f:0f)
                     .icon(shopDeliveryClick != null ? shopPin(R.drawable.map_shop_stop_pin)
                             : numberedRideStops ? numberedRideStop(seq)
@@ -1386,6 +1396,14 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         markers.addAll(waypointMarkers);
         markers.add(deliveryMarker);
         if (legEnds == null || !validLegEnds(legEnds, points.size())) legEnds = nearestLegEnds(points);
+        if(floatingRideChrome&&shopDeliveryClick!=null){
+            for(Polyline line:rideAccessLines)line.remove();
+            rideAccessLines.clear();
+            addRideAccess(pickupMarker.getPosition(),points.get(0));
+            addRideAccess(deliveryMarker.getPosition(),points.get(points.size()-1));
+            if(validLegEnds(legEnds,points.size()))
+                for(int i=0;i<legEnds.size();i++)addRideAccess(waypointMarkers.get(i).getPosition(),points.get(legEnds.get(i)));
+        }
         int width = routeViewportWidth(), height = routeViewportHeight();
         if (selection.equals(presentedCheckout)) return;
         presentedCheckout = selection;
@@ -1536,8 +1554,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     void resetPickupDeliveryAnchors() {
-        if (pickupMarker != null) pickupMarker.setAnchor(.5f, 1f);
-        if (deliveryMarker != null) deliveryMarker.setAnchor(.5f, 1f);
+        if (pickupMarker != null) pickupMarker.setAnchor(markerAnchorX(false),markerAnchorY(false));
+        if (deliveryMarker != null) deliveryMarker.setAnchor(markerAnchorX(true),markerAnchorY(true));
     }
 
     public void onStartMap() { try { nativeMapView.onStart(); } catch (Exception ignored) {} }

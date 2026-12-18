@@ -26,7 +26,7 @@ public final class CustomerWindowPolicy {
     private static final class State {
         int topColor = 0xff0b7cff, bottomColor = 0xff071426;
         Insets bars = Insets.NONE;
-        boolean installed, pip, floatingRide;
+        boolean installed, pip, floatingRide, deliveryFloating;
         boolean imeVisible;
         Runnable floatingInsetsChanged;
         int left, top, right, bottom;
@@ -42,7 +42,7 @@ public final class CustomerWindowPolicy {
     }
     public static void install(Activity activity) {
         State state=state(activity.getWindow());
-        state.floatingRide=activity instanceof PassengerTransportActivityLegacyCore;
+        state.floatingRide=activity instanceof PassengerTransportActivityLegacyCore || state.deliveryFloating;
         install(activity.getWindow(),
                 Build.VERSION.SDK_INT >= 26 && activity.isInPictureInPictureMode(),
                 Build.VERSION.SDK_INT < 35);
@@ -94,6 +94,15 @@ public final class CustomerWindowPolicy {
         }
         applyIcons(window, state);
         ViewCompat.requestApplyInsets(content);
+    }
+    static void setDeliveryFloatingMap(Window window, boolean enabled, Runnable listener){
+        State s=state(window);
+        s.deliveryFloating=enabled;s.floatingRide=enabled;s.floatingInsetsChanged=listener;
+        s.topColor=enabled?0x95091B30:0xff072450;
+        s.bottomColor=enabled?0xA5091B30:0xff071426;
+        s.protection.invalidateSelf();applyIcons(window,s);
+        View content=window.findViewById(android.R.id.content);
+        if(content!=null)ViewCompat.requestApplyInsets(content);
     }
     static void setFloatingRideInsetsListener(Window window, Runnable listener){
         State state=state(window);

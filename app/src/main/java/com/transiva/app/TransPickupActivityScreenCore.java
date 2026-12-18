@@ -61,6 +61,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private LinearLayout pointFields, stopRows, routeUtility;
     private TextView gpsStatus;
     private TransSendInlinePointSearch pointSearch;
+    private DeliveryMapChrome deliveryChrome;
+    private LinearLayout mapHeader, searchHost;
+    private ScrollView mapEditor;
     private double previewLat=Double.NaN,previewLng=Double.NaN;
     private String previewAddress="";
     private int maxStops=2;
@@ -178,6 +181,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         content.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         mapView = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.PICKER);
         mapView.useNumberedRideStops();
+        mapView.enableFloatingRideChrome();
         mapView.useExternalPickerAction();
         mapView.setCenterActionListener(this::confirmMapPoint);
         mapView.setGestureListener(new TransivaGoogleMapView.GestureListener() {
@@ -185,13 +189,14 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             @Override public void onGestureEnd() {}
         });
         viewport.setBackground(roundStroke("#EAF4FF","#AFCFF2",dp(14),1));
-        viewport.setClipToOutline(true);
+        viewport.setClipToOutline(false);
         viewport.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
         viewport.addOnLayoutChangeListener((v, l, top, r, b, oldL, oldTop, oldR, oldB) -> {
             if (isCheckout() && (r-l != oldR-oldL || b-top != oldB-oldTop)) fitCheckout();
         });
         gpsMapBtn = outlineButton("⌖");
         gpsMapBtn.setTextSize(20);
+        gpsMapBtn.setElevation(dp(3));
         FrameLayout.LayoutParams gpsLp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.BOTTOM);
         gpsLp.setMargins(0,0,dp(10),dp(10));
         viewport.addView(gpsMapBtn, gpsLp);
@@ -204,15 +209,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         viewport.addView(progressBar, loading);
 
         page.addOnLayoutChangeListener((v, l, top, r, b, oldL, oldTop, oldR, oldB) -> {
-            boolean wide = r - l >= dp(640) && r - l > b - top;
-            int orientation = wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
-            if (content.getOrientation() != orientation) {
-                content.setOrientation(orientation);
-                viewport.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, -1, 1)
-                        : new LinearLayout.LayoutParams(-1, 0, 1));
-                bottomSheet.setLayoutParams(wide ? new LinearLayout.LayoutParams(dp(328), -2)
-                        : new LinearLayout.LayoutParams(-1, -2));
-            }
+            boolean wide = r-l>=dp(520) && r-l>b-top;
             android.view.ViewGroup.LayoutParams params = packageScroll.getLayoutParams();
             int height = wide ? Math.max(dp(72), Math.min(dp(330), (b-top) - dp(200)))
                     : Math.min(dp(220), Math.max(dp(72), (b-top) / 3));
@@ -222,6 +219,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             }
         });
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        deliveryChrome=new DeliveryMapChrome(this,page,viewport,mapHeader,bottomSheet,mapView,gpsMapBtn,this::isCheckout);
+        page.removeView(layout);
         setContentView(page);
         CustomerAppSettings.apply(this);
     }
@@ -257,20 +256,20 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private void buildMapHeader(LinearLayout parent) {
         LinearLayout header=new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setBackgroundColor(Color.WHITE);
+        mapHeader=header;
+        header.setBackgroundColor(Color.TRANSPARENT);
         parent.addView(header,new LinearLayout.LayoutParams(-1,-2));
 
         LinearLayout titleRow=row();
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFF072450,0xFF075FE3}));
+        titleRow.setBackgroundColor(Color.TRANSPARENT);
         CustomerAppSettings.preserveArtwork(titleRow);
         header.addView(titleRow);
         Button back=outlineButton("‹");
         back.setTextColor(Color.WHITE);
         back.setTextSize(27);
         back.setPadding(0,0,0,0);
-        back.setBackgroundColor(Color.TRANSPARENT);
+        DeliveryMapChrome.glass(this,back);
         back.setContentDescription("Kembali");
         back.setOnClickListener(v->handleBack());
         titleRow.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
@@ -286,14 +285,18 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             }
         };
         editor.setVerticalScrollBarEnabled(false);
-        header.addView(editor,new LinearLayout.LayoutParams(-1,-2));
+        mapEditor=editor;
+        DeliveryMapChrome.surface(this,editor);
+        LinearLayout.LayoutParams editorLp=new LinearLayout.LayoutParams(-1,-2);
+        editorLp.topMargin=dp(6);
+        header.addView(editor,editorLp);
         pointFields=new LinearLayout(this);
         pointFields.setOrientation(LinearLayout.VERTICAL);
-        pointFields.setPadding(dp(10),dp(5),dp(10),dp(4));
+        pointFields.setPadding(dp(7),dp(5),dp(7),dp(4));
         editor.addView(pointFields,new ScrollView.LayoutParams(-1,-2));
 
-        pickupMapBtn=routeButton("#FAF8F2","#EDE7DC","#116138",R.drawable.ic_booking_pickup,0);
-        deliveryMapBtn=routeButton("#FFF1EC","#F3E0D8","#B8201A",R.drawable.ic_booking_destination,R.drawable.ic_smart_search);
+        pickupMapBtn=routeButton("#F1F8F5","#D5E8DF","#116138",R.drawable.ic_booking_pickup,R.drawable.ic_smart_search);
+        deliveryMapBtn=routeButton("#FDF3F3","#F0DADA","#B8201A",R.drawable.ic_booking_destination,R.drawable.ic_smart_search);
         pointFields.addView(pickupMapBtn);
         stopRows=new LinearLayout(this);
         stopRows.setOrientation(LinearLayout.VERTICAL);
@@ -347,7 +350,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         button.setCompoundDrawablePadding(dp(8));
         button.setCompoundDrawablesRelative(glyph(startIcon,17),null,glyph(endIcon,18),null);
         button.setBackground(roundStroke(fill,border,dp(12),1));
-        button.setElevation(dp(1));
+        button.setElevation(0);
+        button.setStateListAnimator(null);
         return button;
     }
 
@@ -416,18 +420,28 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     closePointSearch();
                     mapView.centerOnInitialLocation(lat,lng,17f);
                 });
-        int insert="pickup".equals(kind)?1:"stop".equals(kind)?2:pointFields.indexOfChild(routeUtility);
-        pointFields.addView(pointSearch.view(),insert,new LinearLayout.LayoutParams(-1,-2));
-        routeUtility.setVisibility(View.GONE);
+        searchHost=new LinearLayout(this);
+        searchHost.setOrientation(LinearLayout.VERTICAL);
+        searchHost.setPadding(dp(9),dp(8),dp(9),dp(5));
+        DeliveryMapChrome.surface(this,searchHost);
+        String label="pickup".equals(kind)?"Jemput":"stop".equals(kind)?"Singgah "+(index+1):"Tujuan";
+        searchHost.addView(text(label,13,"#173153",true));
+        searchHost.addView(pointSearch.view());
+        mapEditor.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);
+        mapHeader.addView(searchHost,lp);
+        deliveryChrome.setSearching(true);
+        DeliveryMapChrome.animateIn(searchHost);
+        pointSearch.focusForMap();
     }
 
     private boolean closePointSearch() {
         if (pointSearch==null) return false;
-        View view=pointSearch.view();
         pointSearch.close();
-        pointFields.removeView(view);
         pointSearch=null;
-        routeUtility.setVisibility(View.VISIBLE);
+        if(searchHost!=null){mapHeader.removeView(searchHost);searchHost=null;}
+        mapEditor.setVisibility(View.VISIBLE);
+        if(deliveryChrome!=null)deliveryChrome.setSearching(false);
         return true;
     }
 
@@ -474,9 +488,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         boolean checkout = isCheckout();
         boolean stop="stop".equals(mapSelectionMode);
         setPointLabel(pickupMapBtn,"Jemput",firstNonEmpty(pickupAddress,"Lokasi Anda"));
-        setPointLabel(deliveryMapBtn,"Mau ke mana?",firstNonEmpty(deliveryAddress,"Cari tempat / tempel link Maps"));
+        setPointLabel(deliveryMapBtn,"Tujuan",firstNonEmpty(deliveryAddress,"Cari tempat / tempel link Maps"));
         renderStopRows();
-        String title=stop?"Pilih lokasi singgah":"Pilih lokasi ini";
+        String title=stop?"Pilih lokasi singgah":"pickup".equals(mapSelectionMode)?"Pilih titik jemput":"Pilih titik tujuan";
         android.text.SpannableString caption=new android.text.SpannableString("◉  "+title);
         android.graphics.drawable.Drawable pin=glyph(R.drawable.ic_booking_confirm,16);
         if (pin!=null) caption.setSpan(new android.text.style.ImageSpan(pin,android.text.style.ImageSpan.ALIGN_BOTTOM),
@@ -488,6 +502,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         packageScroll.setVisibility(checkout && detailsOpen ? View.VISIBLE : View.GONE);
         detailsButton.setText(detailsOpen ? "Tutup detail" : "Detail paket");
         gpsMapBtn.setContentDescription(checkout ? "Tampilkan seluruh rute" : "Lokasi saya");
+        gpsMapBtn.setText(checkout?"⛶":"⌖");
         if (checkout) mapView.showOrderAction(false,null);
         else {
             mapView.resetPickupDeliveryAnchors();
@@ -600,7 +615,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         if (!mapReady || mapView == null || !isCheckout()) return;
         mapView.post(() -> {
             if (!pickupScreenClosed && mapView != null && isCheckout()) {
-                if (waypoints.length()>0) mapView.fitAll(); else mapView.fitPickupDeliveryInViewport();
+                mapView.fitAll();
             }
         });
     }
@@ -634,7 +649,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     mapView.setDelivery(lat, lng, finalAddress);
                 }
                 setPointLabel(pickupMapBtn,"Jemput",firstNonEmpty(pickupAddress,"Lokasi Anda"));
-                setPointLabel(deliveryMapBtn,"Mau ke mana?",firstNonEmpty(deliveryAddress,"Cari tempat / tempel link Maps"));
+                setPointLabel(deliveryMapBtn,"Tujuan",firstNonEmpty(deliveryAddress,"Cari tempat / tempel link Maps"));
             });
         }, "transpickup-reverse-geocode").start();
     }
@@ -646,24 +661,23 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         networkScope.execute(() -> {
             try {
                 org.json.JSONArray stops=new org.json.JSONArray(stopsJson);
-                org.json.JSONArray geometry=new org.json.JSONArray();
+                org.json.JSONArray legs=new org.json.JSONArray();
                 org.json.JSONArray selection=new org.json.JSONArray().put(new org.json.JSONArray().put(fromLat).put(fromLng));
-                java.util.List<Integer> legEnds=new java.util.ArrayList<>();
+                java.util.List<Boolean> approximate=new java.util.ArrayList<>();
                 double startLat=fromLat,startLng=fromLng;
                 for (int index=0;index<=stops.length();index++) {
                     JSONObject stop=stops.optJSONObject(index);
                     double endLat=stop==null?toLat:stop.getDouble("latitude");
                     double endLng=stop==null?toLng:stop.getDouble("longitude");
-                    org.json.JSONArray leg=StableRouteEngine.fetch(startLat,startLng,endLat,endLng).latLngPoints;
-                    for (int point=geometry.length()==0?0:1; point<leg.length();point++) geometry.put(leg.get(point));
+                    StableRouteEngine.Result leg=StableRouteEngine.fetchRidePreview(startLat,startLng,endLat,endLng);
+                    legs.put(leg.latLngPoints);approximate.add(leg.approximate);
                     selection.put(new org.json.JSONArray().put(endLat).put(endLng));
-                    if (index<stops.length()) legEnds.add(geometry.length()-1);
                     startLat=endLat;startLng=endLng;
                 }
                 networkScope.post(mainHandler, () -> {
                     if (mapView!=null && isCheckout() && fromLat==pickupLat && fromLng==pickupLng
                             && toLat==deliveryLat && toLng==deliveryLng && sameStopPositions(stops)) {
-                        mapView.drawCheckoutRoute(geometry,legEnds,selection.toString());
+                        mapView.drawRideCheckoutRoute(legs,approximate,selection.toString());
                     }
                 });
             } catch (Exception ignored) { }
@@ -789,7 +803,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         summary.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout fare = new LinearLayout(this);
         fare.setOrientation(LinearLayout.VERTICAL);
-        priceText = text("Ongkir · —", 16, "#0B3A78", true);
+        priceText = text("Ongkir · —", 18, "#0B3A78", true);
         distanceText = text("", 11, "#536B83", false);
         distanceText.setMaxLines(2);
         distanceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -802,6 +816,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         checkoutFooter.addView(summary);
 
         orderBtn = primaryButton("Kirim paket");
+        orderBtn.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44ffffff),
+                roundGradient("#064FD6","#086AF2",dp(11)),null));
         orderBtn.setOnClickListener(v -> {
             String key = currentPickupQuoteKey();
             if (!pickupFareGate.hasQuote(key)) calculateOngkir();
@@ -1087,6 +1104,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     private void renderRecovery(String message, boolean canRetry, boolean canStartNew) {
+        if(deliveryChrome!=null){deliveryChrome.dispose();deliveryChrome=null;}
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER);
@@ -1244,6 +1262,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     @Override protected void onDestroy() {
         if (recoveryReceipt != null) recoveryReceipt.dismiss();
         closePointSearch();
+        if(deliveryChrome!=null)deliveryChrome.dispose();
         pickupScreenClosed=true;pickupFareGate.invalidate();
         if (locationManager != null && locationListener != null) {
             try { locationManager.removeUpdates(locationListener); } catch (RuntimeException ignored) { }

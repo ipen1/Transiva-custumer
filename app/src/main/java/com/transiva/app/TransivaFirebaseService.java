@@ -583,20 +583,21 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             return intent;
         }
 
-        if ("merchant_order_status".equals(type) || "food_order_status".equalsIgnoreCase(screen)
-                || (isOrder(type) && orderId != null && orderId.toUpperCase(java.util.Locale.ROOT).startsWith("FOOD-"))) {
+        String orderSource = data == null ? "" : first(data.get("source"), data.get("order_source"), "");
+        boolean pickupSource = "pickup_orders".equalsIgnoreCase(orderSource);
+        if (!pickupSource && ("merchant_order_status".equals(type) || "food_order_status".equalsIgnoreCase(screen)
+                || (isOrder(type) && orderId != null && orderId.toUpperCase(java.util.Locale.ROOT).startsWith("FOOD-")))) {
             Intent intent = new Intent(this, CustomerFoodOrderStatusActivity.class);
             intent.putExtra("order_id",orderId);intent.putExtra("from_fcm",true);
             if(data!=null)for(String key:new String[]{"status","restaurant_name","merchant_reject_reason"})intent.putExtra(key,first(data.get(key),""));
             return intent;
         }
 
-        if (isOrder(type) || "customer_order".equalsIgnoreCase(screen)) {
+        if (pickupSource || isOrder(type) || "customer_order".equalsIgnoreCase(screen)) {
             Intent intent = new Intent(this, CustomerTripActivity.class);
             intent.putExtra("order_id", orderId);
             intent.putExtra("from_fcm", true);
             if (data!=null) {
-                String orderSource=first(data.get("source"),"");
                 if (!orderSource.isEmpty()) {
                     intent.putExtra("source",orderSource);
                     intent.putExtra("order_source",orderSource);

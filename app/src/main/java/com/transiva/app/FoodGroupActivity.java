@@ -136,6 +136,10 @@ public final class FoodGroupActivity extends Activity {
                 JSONObject response = TransivaHttpRepository.postJson(this, ApiConfig.server(endpoint), request, 15000, owner);
                 String failure = response.optBoolean("success") ? "" : response.optString("message", "Permintaan gagal.");
                 main.post(() -> complete(response, failure, result));
+            } catch (TransivaHttpRepository.ServerResponseException rejectedByServer) {
+                JSONObject details = rejectedByServer.response;
+                main.post(() -> complete(details, details == null ? "Permintaan belum bisa diproses."
+                        : details.optString("message", "Permintaan belum bisa diproses."), result));
             } catch (Exception failure) {
                 main.post(() -> complete(null, "Koneksi gagal. Coba lagi untuk memeriksa status.", result));
             }
@@ -151,6 +155,14 @@ public final class FoodGroupActivity extends Activity {
         polling = false;
         error = failure;
         if (failure.isEmpty()) result.apply(response);
+        else if (response != null && "FOOD_GROUP_QUOTE_CHANGED".equals(response.optString("code"))) {
+            JSONObject revised = response.optJSONObject("quote");
+            if (revised != null) {
+                quote = revised;
+                key = UUID.randomUUID().toString();
+                driverName = quote.optString("driver_name", driverName);
+            }
+        }
         Runnable next = deferredAction;
         deferredAction = null;
         if (!visible) return;

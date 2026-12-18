@@ -597,15 +597,19 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         active.setOnClickListener(view -> {
+            if (TAB_ACTIVE.equals(selectedTab)) return;
             selectedTab = TAB_ACTIVE;
+            cancelHistoryRead();
             rebuildTabs();
-            renderOrders();
+            loadHistory(false);
         });
 
         history.setOnClickListener(view -> {
+            if (TAB_HISTORY.equals(selectedTab)) return;
             selectedTab = TAB_HISTORY;
+            cancelHistoryRead();
             rebuildTabs();
-            renderOrders();
+            loadHistory(false);
         });
 
         tabRow.addView(
@@ -962,8 +966,12 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        List<JSONObject> filtered =
-                filteredOrders();
+        if (TAB_HISTORY.equals(selectedTab)) {
+            Button dates = outlineButton(historyDate.isEmpty() ? "Filter tanggal" : "Tanggal · " + historyDate);
+            dates.setOnClickListener(view -> filterHistoryByDate());
+            listBox.addView(dates, new LinearLayout.LayoutParams(-1, dp(48)));
+        }
+        List<JSONObject> filtered = filteredOrders();
 
         if (filtered.isEmpty()) {
             if (TAB_ACTIVE.equals(selectedTab)) {
@@ -980,7 +988,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 );
             } else {
                 addEmptyState(
-                        "Riwayat belum tersedia",
+                        nextHistoryPage.isEmpty() ? "Riwayat belum tersedia" : "Belum ada hasil di riwayat yang dimuat",
                         "Pesanan yang selesai atau dibatalkan akan tampil di sini.",
                         "Kembali ke Beranda",
                         () -> startActivity(
@@ -992,6 +1000,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 );
             }
 
+            addOlderHistoryAction();
             return;
         }
 
@@ -1021,6 +1030,21 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                     buildOrderCard(order)
             );
         }
+        addOlderHistoryAction();
+    }
+
+    private void filterHistoryByDate() {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        android.app.DatePickerDialog picker = new android.app.DatePickerDialog(this, (view, y, m, d) -> {
+            historyDate = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d);
+            renderOrders();
+        }, now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH));
+        picker.getDatePicker().setMaxDate(now.getTimeInMillis());
+        picker.setButton(android.content.DialogInterface.BUTTON_NEUTRAL, "Semua tanggal", (dialog, which) -> {
+            historyDate = "";
+            renderOrders();
+        });
+        picker.show();
     }
 
     protected List<JSONObject> filteredOrders() {
@@ -1045,9 +1069,9 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 continue;
             }
 
-            if (!queryMatches(order)) {
-                continue;
-            }
+            if (!queryMatches(order)) continue;
+            if (TAB_HISTORY.equals(selectedTab) && !historyDate.isEmpty()
+                    && !order.optString("created_at").startsWith(historyDate)) continue;
 
             result.add(order);
         }
@@ -2357,6 +2381,17 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
     private CustomerCancelableRead historyRead;
     private long historyGeneration;
+    private String nextHistoryPage = "";
+    private String historyDate = "";
+    private boolean olderHistoryLoaded;
+
+    private void addOlderHistoryAction() {
+        if (!TAB_HISTORY.equals(selectedTab) || nextHistoryPage.isEmpty()) return;
+        Button previous = outlineButton("Muat riwayat lebih lama");
+        previous.setEnabled(!loading);
+        previous.setOnClickListener(view -> loadHistoryPage(false, nextHistoryPage));
+        listBox.addView(previous, new LinearLayout.LayoutParams(-1, dp(48)));
+    }
     private void cancelHistoryRead() {++historyGeneration;if(historyRead!=null)historyRead.cancel();historyRead=null;loading=false;if(progressBar!=null)progressBar.setVisibility(View.GONE);}
     private void postHistory(CustomerCancelableRead request,long generation,Runnable result) {
         featureRuntime.post(mainHandler,() -> {
@@ -2365,17 +2400,33 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         });
     }
     protected void loadHistory(boolean silent) {
+        if (silent && olderHistoryLoaded && TAB_HISTORY.equals(selectedTab)) return;
+        loadHistoryPage(silent, "");
+    }
+
+    private void loadHistoryPage(boolean silent, String before) {
         if(loading||userId<=0)return;
         if(!Integer.toString(userId).equals(CustomerSessionGuard.capture(this).account))return;
-        refreshBarberOrders();
+        if (before.isEmpty()) refreshBarberOrders();
         loading=true;if(!silent){progressBar.setVisibility(View.VISIBLE);renderOrders();}
+        final boolean paged = TAB_HISTORY.equals(selectedTab);
         final long generation=++historyGeneration;final CustomerCancelableRead request=new CustomerCancelableRead(this);historyRead=request;
         request.start(() -> {
             try {
-                JSONObject response=request.read(BASE_URL+"server/get_user_orders.php?user_id="+userId+"&username="+Uri.encode(username)+"&_="+System.currentTimeMillis(),null,20000);
+                JSONObject response=request.read(BASE_URL+"server/get_user_orders.php?user_id="+userId+"&username="+Uri.encode(username)+"&_="+System.currentTimeMillis()
+                        +(paged ? "&paged=1&before="+Uri.encode(before) : ""),null,20000);
                 JSONArray array=response.optJSONArray("orders");if(!response.optBoolean("success",false)||array==null)throw new IllegalStateException("Data belum dapat diperbarui");
                 List<JSONObject> fresh=new ArrayList<>();for(int i=0;i<array.length();i++){JSONObject item=array.optJSONObject(i);if(item!=null)fresh.add(item);}
-                postHistory(request,generation,() -> {CustomerBarberHistory.replaceRegular(allOrders,fresh);loading=false;historyRead=null;
+                postHistory(request,generation,() -> {
+                    if (before.isEmpty()) {
+                        CustomerBarberHistory.replaceRegular(allOrders,fresh);
+                        olderHistoryLoaded = false;
+                    } else {
+                        allOrders.addAll(fresh);
+                        olderHistoryLoaded = true;
+                    }
+                    nextHistoryPage = response.isNull("next_before") ? "" : response.optString("next_before");
+                    loading=false;historyRead=null;
                     progressBar.setVisibility(View.GONE);if(pullRefresh!=null)pullRefresh.finish(true);renderOrders();});
             }catch(Exception error){postHistory(request,generation,() -> {loading=false;historyRead=null;progressBar.setVisibility(View.GONE);
                 if(pullRefresh!=null)pullRefresh.finish(false);renderOrders();if(!silent)toast("Gagal memuat aktivitas. Periksa koneksi.");});}

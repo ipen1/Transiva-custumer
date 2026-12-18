@@ -235,7 +235,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             });
         }, () -> {});
     }
-    @Override protected void onSaveInstanceState(Bundle out){readStopDrafts();out.putBoolean("shop_delivery_override",deliveryOverride);out.putDouble("shop_delivery_lat",deliveryLat);out.putDouble("shop_delivery_lng",deliveryLng);out.putString("shop_delivery_address",deliveryAddress);out.putDouble("shop_pickup_lat",pickupLat);out.putDouble("shop_pickup_lng",pickupLng);out.putString("shop_pickup_address",pickupAddress);out.putString("shop_stops",shoppingStops.toString());out.putString("shop_primary_note",noteInput==null?"":noteInput.getText().toString());out.putBoolean("shop_primary_saved",primaryNoteSaved);out.putString("shop_goods_budget",shoppingBudgetInput==null?restoredShoppingBudget:shoppingBudgetInput.getText().toString());out.putString("shop_voucher",voucherInput==null?"":voucherInput.getText().toString());super.onSaveInstanceState(out);}
+    @Override protected void onSaveInstanceState(Bundle out){readStopDrafts();out.putBoolean("shop_delivery_override",deliveryOverride);out.putDouble("shop_delivery_lat",deliveryLat);out.putDouble("shop_delivery_lng",deliveryLng);out.putString("shop_delivery_address",deliveryAddress);out.putDouble("shop_pickup_lat",pickupLat);out.putDouble("shop_pickup_lng",pickupLng);out.putString("shop_pickup_address",pickupAddress);out.putString("shop_stops",shoppingStops.toString());if(displayedCatalogItems!=null)out.putString("shop_catalog_items",displayedCatalogItems.toString());out.putString("shop_primary_note",noteInput==null?"":noteInput.getText().toString());out.putBoolean("shop_primary_saved",primaryNoteSaved);out.putString("shop_goods_budget",shoppingBudgetInput==null?restoredShoppingBudget:shoppingBudgetInput.getText().toString());out.putString("shop_voucher",voucherInput==null?"":voucherInput.getText().toString());super.onSaveInstanceState(out);}
     protected static final String CREATE_ORDER_URL = BASE_URL + "server/createOrder.php";
     protected static final String PROFILE_URL = BASE_URL + "server/get_customer_profile.php";
     protected static final String PAYMENT_QUOTE_URL = BASE_URL + "server/ride_payment_quote.php";
@@ -315,12 +315,20 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             loadDeliveryLocation();
         }
         applyCatalogCheckout();
+        if (savedInstanceState != null && catalogCheckout != null && savedInstanceState.containsKey("shop_catalog_items")) {
+            try {
+                renderCatalogCart(catalogCheckout.getString("store_id"), new JSONArray(savedInstanceState.getString("shop_catalog_items")));
+            } catch (org.json.JSONException invalid) {
+                toastDialog("Rincian keranjang tersimpan belum dapat dibaca.");
+            }
+        }
         renderShoppingPlan();
         finishPointSelection();
         requestPaymentQuote();
     }
 
     private JSONObject catalogCheckout;
+    private JSONArray displayedCatalogItems;
 
     protected void applyCatalogCheckout() {
         String raw = getIntent().getStringExtra("transshop_store_json");
@@ -340,14 +348,22 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 if (mapView != null) {mapView.setPickup(lat,lng,pickupAddress);if(mapReady)mapView.moveTo(lat,lng,17f);}
                 updateModeUI();
             }
-            org.json.JSONArray cart = new org.json.JSONArray(getIntent().getStringExtra("transshop_cart_json"));
+            JSONArray cart = new JSONArray(getIntent().getStringExtra("transshop_cart_json"));
+            renderCatalogCart(shop.getString("id"), cart);
+        } catch (Exception invalid) {
+            toastDialog("Detail katalog tidak dapat dibaca.");
+        }
+    }
+
+    private void renderCatalogCart(String storeId, JSONArray cart) throws org.json.JSONException {
             org.json.JSONArray products = new org.json.JSONArray();
             for (int i = 0; i < cart.length(); i++) {
                 JSONObject line = cart.getJSONObject(i);
                 products.put(new JSONObject().put("id", line.getString("id"))
                         .put("quantity", line.getInt("quantity")).put("price", Math.round(line.getDouble("price"))));
             }
-            catalogCheckout = new JSONObject().put("store_id", shop.getString("id")).put("items", products);
+            catalogCheckout = new JSONObject().put("store_id", storeId).put("items", products);
+            displayedCatalogItems = cart;
             StringBuilder detail = new StringBuilder("Dibelikan oleh driver · " + catalogStoreName);
             double subtotal=0;
             for(int i=0;i<cart.length();i++) {org.json.JSONObject line=cart.optJSONObject(i);if(line==null)continue;
@@ -357,7 +373,56 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             detail.append("\nSubtotal produk: Rp ").append(String.format(java.util.Locale.forLanguageTag("id-ID"),"%,.0f",subtotal)).append(" · harga barang mengikuti struk toko");
             if(cartDetailText!=null){cartDetailText.setText(detail.toString());cartDetailText.setVisibility(View.VISIBLE);}
             updateShoppingDetailsLabel();
-        } catch(Exception ignored) {toastDialog("Detail katalog tidak dapat dibaca.");}
+    }
+
+    private boolean showCatalogReview(JSONObject response) {
+        if (response == null || catalogCheckout == null || !"SHOP_CATALOG_CHANGED".equals(response.optString("code"))) return false;
+        JSONObject review = response.optJSONObject("catalog_review");
+        if (review == null) return false;
+        JSONArray changes = review.optJSONArray("changes");
+        JSONArray revised = review.optJSONArray("items");
+        if (changes == null || revised == null) return false;
+        StringBuilder detail = new StringBuilder();
+        for (int i = 0; i < changes.length(); i++) {
+            JSONObject change = changes.optJSONObject(i);
+            if (change == null) continue;
+            String key = change.optString("id");
+            String name = change.optString("name", catalogName(key));
+            if (detail.length() > 0) detail.append("\n");
+            detail.append(name);
+            if ("unavailable".equals(change.optString("reason"))) {
+                detail.append(" · tidak tersedia");
+            } else {
+                detail.append(" · ").append(change.optInt("quantity")).append("× Rp").append(formatMoney(change.optInt("price")));
+            }
+        }
+        detail.append("\n\nSubtotal terbaru Rp").append(java.text.NumberFormat.getIntegerInstance(new Locale("id", "ID")).format(review.optLong("subtotal")));
+        android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("Periksa perubahan keranjang").setMessage(detail.toString())
+                .setNegativeButton("Kembali", null);
+        if (revised.length() > 0) {
+            dialog.setPositiveButton("Pakai rincian terbaru", (window, button) -> {
+                try {
+                    renderCatalogCart(catalogCheckout.getString("store_id"), revised);
+                    invalidateShopQuote();
+                    requestPaymentQuote();
+                } catch (org.json.JSONException invalid) {
+                    toastDialog("Rincian belum bisa diperbarui. Buka kembali toko.");
+                }
+            });
+        }
+        dialog.show();
+        return true;
+    }
+
+    private String catalogName(String id) {
+        if (displayedCatalogItems != null) {
+            for (int i = 0; i < displayedCatalogItems.length(); i++) {
+                JSONObject item = displayedCatalogItems.optJSONObject(i);
+                if (item != null && id.equals(item.optString("id"))) return item.optString("name", id);
+            }
+        }
+        return id;
     }
 
     protected void readUser() {
@@ -1364,6 +1429,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("userLocation", userLocation);
                 payload.put("note", shoppingList);
                 payload.put("waypoints",submittedStops);payload.put("shopping_plan",submittedPlan);
+                payload.put("shopping_origin", catalogCheckout == null ? "manual" : "catalog");
                 if (catalogCheckout != null) payload.put("catalog_checkout", catalogCheckout);
                 payload.put("payment_method", submittedPayment);
                 payload.put("voucher_code", submittedVoucher);
@@ -1379,6 +1445,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             } catch (Exception e) {
                 featureRuntime.post(mainHandler, () -> {
                     resetOrderButton();
+                    if (e instanceof TransivaHttpRepository.ServerResponseException &&
+                            showCatalogReview(((TransivaHttpRepository.ServerResponseException) e).response)) return;
                     if(CustomerOrderQuotePolicy.refreshRequired(e))requestPaymentQuote();
                     if (!RideOrderRecoveryPrompt.show(this, CREATE_ORDER_URL)) toastDialog(ReliableOrderClient.failureMessage(e));
                 });
@@ -1396,6 +1464,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         resetOrderButton();
 
         if (res == null || !res.optBoolean("success", false)) {
+            if (showCatalogReview(res)) return;
             if(CustomerOrderQuotePolicy.refreshRequired(res))requestPaymentQuote();
             String msg = res != null
                     ? res.optString("message", "Gagal membuat order motor.")

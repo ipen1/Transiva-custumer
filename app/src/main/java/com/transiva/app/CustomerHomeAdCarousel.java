@@ -35,6 +35,12 @@ final class CustomerHomeAdCarousel extends LinearLayout {
     private final LinearLayout pagination;
     private final Runnable advance = this::advance;
     private final Runnable reload = this::reload;
+    private final java.util.Set<Long> counted = new java.util.HashSet<>();
+    private final Runnable measureImpression = this::measureImpression;
+    private final android.view.ViewTreeObserver.OnScrollChangedListener onScroll = this::scheduleImpression;
+    private List<Banner> visibleBanners = java.util.Collections.emptyList();
+    private long lastFetch;
+    private CustomerTransportSession bannerOwner;
     private int count;
     private boolean resumed, loading, touching, dragging;
     private String rendered;
@@ -45,18 +51,21 @@ final class CustomerHomeAdCarousel extends LinearLayout {
         setVisibility(GONE);
         pager = new ViewPager(host) {
             @Override protected void onMeasure(int width, int height) {
-                super.onMeasure(width, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(width) / 3,
-                        MeasureSpec.EXACTLY));
+                int bannerWidth = Math.min(MeasureSpec.getSize(width), dp(600));
+                super.onMeasure(MeasureSpec.makeMeasureSpec(bannerWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(bannerWidth / 3, MeasureSpec.EXACTLY));
             }
         };
         pager.setBackground(shape(0xffe8f2ff, 13));
         pager.setClipToOutline(true);
-        addView(pager, new LayoutParams(-1, -2));
+        LayoutParams bannerPosition = new LayoutParams(-1, -2);
+        bannerPosition.gravity = Gravity.CENTER_HORIZONTAL;
+        addView(pager, bannerPosition);
         pagination = new LinearLayout(host);
         pagination.setGravity(Gravity.CENTER);
         addView(pagination, new LayoutParams(-1, dp(12)));
         pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
-            @Override public void onPageSelected(int position) { paintDots(position); }
+            @Override public void onPageSelected(int position) { paintDots(position); scheduleImpression(); }
             @Override public void onPageScrollStateChanged(int state) {
                 dragging = state != ViewPager.SCROLL_STATE_IDLE;
                 if (!dragging && count > 1) {
@@ -79,13 +88,19 @@ final class CustomerHomeAdCarousel extends LinearLayout {
         resumed = false;
         main.removeCallbacks(reload);
         main.removeCallbacks(advance);
+        main.removeCallbacks(measureImpression);
     }
 
     private void reload() {
         main.removeCallbacks(reload);
         if (!resumed) return;
         main.postDelayed(reload, REFRESH_MS);
-        if (loading) return;
+        if (bannerOwner != null && !bannerOwner.matches(getContext())) {
+            bannerOwner = null;
+            counted.clear();
+            render(new JSONArray());
+        }
+        if (loading || (bannerOwner != null && android.os.SystemClock.elapsedRealtime() - lastFetch < REFRESH_MS)) return;
         CustomerTransportSession owner = CustomerTransportSession.capture(getContext());
         loading = true;
         TransivaNetworkExecutor.execute(() -> {
@@ -101,6 +116,8 @@ final class CustomerHomeAdCarousel extends LinearLayout {
             main.post(() -> {
                 loading = false;
                 if (resumed && isAttachedToWindow() && owner.matches(getContext()) && banners != null) {
+                    bannerOwner = owner;
+                    lastFetch = android.os.SystemClock.elapsedRealtime();
                     render(banners);
                 }
             });
@@ -117,8 +134,9 @@ final class CustomerHomeAdCarousel extends LinearLayout {
             if (item == null) continue;
             String image = item.optString("image_url");
             String action = item.optString("action_url");
-            if (https(image) && https(action)) banners.add(new Banner(item.optString("title"), image, action));
+            if (https(image) && https(action)) banners.add(new Banner(item.optLong("id"), item.optString("title"), image, action));
         }
+        visibleBanners = banners;
         count = banners.size();
         dragging = false;
         pagination.removeAllViews();
@@ -178,7 +196,7 @@ final class CustomerHomeAdCarousel extends LinearLayout {
 
             card.setContentDescription(item.title.isEmpty() ? "Buka iklan" : "Iklan. " + item.title);
             card.setFocusable(true);
-            card.setOnClickListener(v -> open(item.action));
+            card.setOnClickListener(v -> { logEvent(item.id, "click"); open(item.action); });
             card.setForeground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(0x33FFFFFF), null,
                     new android.graphics.drawable.ColorDrawable(0xffffffff)));
@@ -234,6 +252,7 @@ final class CustomerHomeAdCarousel extends LinearLayout {
     private void schedule() {
         main.removeCallbacks(advance);
         if (canAdvance()) main.postDelayed(advance, ROTATE_MS);
+        scheduleImpression();
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -256,7 +275,38 @@ final class CustomerHomeAdCarousel extends LinearLayout {
         schedule();
     }
 
+    private void scheduleImpression() {
+        main.removeCallbacks(measureImpression);
+        if (resumed && isShown() && count > 0) main.postDelayed(measureImpression, 750);
+    }
+
+    private void measureImpression() {
+        android.graphics.Rect area = new android.graphics.Rect();
+        if (!resumed || dragging || count == 0 || !hasWindowFocus() || !pager.getGlobalVisibleRect(area)
+                || area.height() * 2 < pager.getHeight()) return;
+        int position = count == 1 ? 0 : (pager.getCurrentItem() + count - 1) % count;
+        long id = visibleBanners.get(position).id;
+        if (id > 0 && counted.add(id)) logEvent(id, "impression");
+    }
+
+    private void logEvent(long id, String event) {
+        CustomerTransportSession owner = bannerOwner;
+        if (id <= 0 || owner == null || !owner.matches(getContext())) return;
+        TransivaNetworkExecutor.execute(() -> {
+            try {
+                TransivaHttpRepository.postJson(getContext(), ApiConfig.server("customer_home_ads.php"),
+                        new JSONObject().put("ad_id", id).put("event", event), 3500, owner);
+            } catch (Exception unavailable) { /* A failed metric must not interrupt navigation. */ }
+        }, () -> {});
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnScrollChangedListener(onScroll);
+    }
+
     @Override protected void onDetachedFromWindow() {
+        if (getViewTreeObserver().isAlive()) getViewTreeObserver().removeOnScrollChangedListener(onScroll);
         pause();
         super.onDetachedFromWindow();
     }
@@ -271,8 +321,10 @@ final class CustomerHomeAdCarousel extends LinearLayout {
     private int dp(int value) { return CustomerUiPrimitives.dp(getContext(), value); }
 
     private static final class Banner {
+        final long id;
         final String title, image, action;
-        Banner(String title, String image, String action) {
+        Banner(long id, String title, String image, String action) {
+            this.id = id;
             this.title = title;
             this.image = image;
             this.action = action;

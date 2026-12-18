@@ -214,7 +214,7 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
         if (home) options.addView(address, new LinearLayout.LayoutParams(-1,-2));
         long[] appointment = {0};
         Button schedule = action("Pilih jadwal (opsional)", false, () -> {});
-        schedule.setOnClickListener(v -> chooseSchedule(appointment, schedule));
+        schedule.setOnClickListener(v -> chooseSchedule(item.optInt("slot"), appointment, schedule));
         options.addView(schedule, new LinearLayout.LayoutParams(-1,-2));
         dialog.setView(options);
         dialog.setNegativeButton("Batal",null).setPositiveButton("Kirim permintaan",(d,w)->{
@@ -224,22 +224,34 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
         }).show();
     }
 
-    private void chooseSchedule(long[] appointment, Button schedule) {
+    private void chooseSchedule(int packageSlot, long[] appointment, Button schedule) {
         java.util.Calendar now = java.util.Calendar.getInstance();
-        android.app.DatePickerDialog date = new android.app.DatePickerDialog(this, (view,y,m,d) -> {
-            new android.app.TimePickerDialog(this, (clock,h,min) -> {
-                java.util.Calendar picked = java.util.Calendar.getInstance();
-                picked.clear();
-                picked.set(y,m,d,h,min);
-                long epoch = picked.getTimeInMillis()/1000;
-                long current = System.currentTimeMillis()/1000;
-                if (epoch < current+1800 || epoch > current+14*86400L) {
-                    toast("Pilih jadwal 30 menit hingga 14 hari dari sekarang.");
+        android.app.DatePickerDialog date = new android.app.DatePickerDialog(this, (view, year, month, day) -> {
+            String selectedDate = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day);
+            String endpoint = url("customer", outlet) + "&action=slots&day=" + selectedDate + "&slot=" + packageSlot;
+            schedule.setEnabled(false);
+            readEndpoint(endpoint, result -> {
+                schedule.setEnabled(true);
+                if (isFinishing() || isDestroyed() || !schedule.isAttachedToWindow()) return;
+                JSONArray slots = result.optJSONArray("slots");
+                if (slots == null || slots.length() == 0) {
+                    toast(result.optBoolean("success") ? "Tidak ada jadwal yang tersedia pada tanggal ini."
+                            : result.optString("message", "Jadwal belum dapat dimuat."));
                     return;
                 }
-                appointment[0]=epoch;
-                schedule.setText("Usulan " + scheduleLabel(epoch));
-            }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE),true).show();
+                String[] labels = new String[slots.length()];
+                for (int i = 0; i < slots.length(); i++) labels[i] = slots.optJSONObject(i).optString("label");
+                new TransivaAlertDialogBuilder(this)
+                        .setTitle("Mulai layanan · " + result.optInt("duration_minutes") + " menit")
+                        .setItems(labels, (window, index) -> {
+                            JSONObject picked = slots.optJSONObject(index);
+                            appointment[0] = picked.optLong("epoch");
+                            schedule.setText("Usulan " + selectedDate + " · " + labels[index]);
+                        }).setNeutralButton("Tanpa jadwal", (window, index) -> {
+                            appointment[0] = 0;
+                            schedule.setText("Pilih jadwal (opsional)");
+                        }).setNegativeButton("Kembali", null).show();
+            });
         }, now.get(java.util.Calendar.YEAR),now.get(java.util.Calendar.MONTH),now.get(java.util.Calendar.DAY_OF_MONTH));
         date.getDatePicker().setMinDate(now.getTimeInMillis());
         date.getDatePicker().setMaxDate(now.getTimeInMillis()+14*86400000L);
@@ -377,7 +389,10 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
         String target=url(mode,outlet);
         String detail=getIntent().getStringExtra("barber_detail_id");
         if ("customer".equals(mode) && detail!=null && detail.matches("[1-9][0-9]{0,18}")) target += "&order_id="+detail;
-        final String endpoint=target;
+        readEndpoint(target, ui);
+    }
+
+    private void readEndpoint(String endpoint, ProfileResponse ui) {
         network.execute(()->{
             JSONObject result=new JSONObject();
             try{result=TransivaHttpRepository.getJsonOnce(this,endpoint,8500);}catch(Exception ignored){}
@@ -400,8 +415,8 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
         view.setText(title);
         view.setTextSize(13);
         view.setAllCaps(false);
-        view.setMinHeight(dp(44));
-        view.setMinimumHeight(dp(44));
+        view.setMinHeight(dp(48));
+        view.setMinimumHeight(dp(48));
         view.setPadding(dp(9), dp(5), dp(9), dp(5));
         view.setTextColor(primary ? Color.WHITE : ink);
         view.setBackground(fill(primary ? 0xff6429aa : surface, primary ? 0 : border, 11));

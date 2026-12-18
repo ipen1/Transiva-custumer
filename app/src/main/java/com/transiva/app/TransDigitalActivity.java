@@ -90,6 +90,7 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         history.setTextColor(0xff1764cf);
         history.setMinHeight(dp(48));
         history.setOnClickListener(v -> openStoreHistory());
+        history.setOnLongClickListener(v -> { showPaymentReference(); return true; });
         bar.addView(history, new LinearLayout.LayoutParams(-2, -2));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -147,6 +148,12 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         dismiss.setOnClickListener(v -> checkoutHint.setVisibility(View.GONE));
         actions.addView(dismiss);
         checkoutHint.addView(actions);
+        Button reference = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        reference.setText("Simpan atau salin referensi toko");
+        reference.setAllCaps(false);
+        reference.setMinHeight(dp(48));
+        reference.setOnClickListener(v -> showPaymentReference());
+        checkoutHint.addView(reference, new LinearLayout.LayoutParams(-1, -2));
         page.addView(checkoutHint, 1, new LinearLayout.LayoutParams(-1, -2));
         setContentView(page);
     }
@@ -173,6 +180,29 @@ public final class TransDigitalActivity extends CustomerAdaptiveActivity {
         });
         web.setWebViewClient(new StoreClient());
         content.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void showPaymentReference() {
+        String account = new SessionManager(this).getUserId();
+        if (account == null || account.isEmpty() || "0".equals(account)) return;
+        android.content.SharedPreferences store = getSharedPreferences("digital_payment_references", MODE_PRIVATE);
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Nomor referensi di riwayat toko");
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+        input.setText(store.getString(account, ""));
+        new TransivaAlertDialogBuilder(this).setTitle("Referensi transaksi TransDigital").setView(input)
+                .setNegativeButton("Tutup", null)
+                .setPositiveButton("Simpan", (dialog, which) -> {
+                    if (account.equals(new SessionManager(this).getUserId())) {
+                        store.edit().putString(account, input.getText().toString().trim()).apply();
+                    }
+                }).setNeutralButton("Salin", (dialog, which) -> {
+                    String value = input.getText().toString().trim();
+                    if (value.isEmpty() || !account.equals(new SessionManager(this).getUserId())) return;
+                    android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+                    if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Referensi TransDigital", value));
+                }).show();
     }
 
     private void openStoreHistory() {

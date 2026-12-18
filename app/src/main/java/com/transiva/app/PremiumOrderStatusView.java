@@ -35,7 +35,7 @@ public final class PremiumOrderStatusView extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(dp(12), dp(home ? 2 : 10), dp(12), dp(home ? 2 : 10));
         setBackground(surface("#FFFFFF", home ? "#EDF2FA" : "#DCE8F6", home ? 14 : 16));
-        setElevation(dp(home ? 3 : 1));
+        setElevation(dp(1));
         header = new LinearLayout(context); header.setGravity(Gravity.CENTER_VERTICAL);
         emblemFrame = new android.widget.FrameLayout(context);
         emblem = label("T", 18, "#FFFFFF", true); emblem.setGravity(Gravity.CENTER);
@@ -95,7 +95,7 @@ public final class PremiumOrderStatusView extends LinearLayout {
         String resource = iconType.contains("food") ? "ic_service_food_premium" : iconType.contains("shop") ? "ic_service_shop_premium"
                 : iconType.contains("car") ? "ic_service_car_premium" : iconType.contains("send") || iconType.contains("pickup") ? "ic_service_send_premium"
                 : iconType.contains("ride") || iconType.contains("motor") ? "ic_service_ride_premium" : "";
-        int iconId = resource.isEmpty() ? 0 : getResources().getIdentifier(resource, "drawable", getContext().getPackageName());
+        int iconId = empty && home ? R.drawable.home_ic_service_send_premium : resource.isEmpty() ? 0 : getResources().getIdentifier(resource, "drawable", getContext().getPackageName());
         serviceIcon.setVisibility(iconId == 0 ? GONE : VISIBLE); emblem.setVisibility(iconId == 0 ? VISIBLE : GONE);
         if (iconId != 0) {
             serviceIcon.setImageResource(iconId);

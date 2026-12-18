@@ -173,7 +173,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F6F9FE")
+                Color.parseColor("#F4F7FB")
         );
 
         LinearLayout shell =
@@ -217,10 +217,10 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         );
 
         content.setPadding(
-                dp(14),
-                dp(14),
-                dp(14),
-                dp(24)
+                dp(12),
+                dp(10),
+                dp(12),
+                dp(12)
         );
 
         scroll.addView(
@@ -241,7 +241,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 buildBottomNavigation(),
                 new LinearLayout.LayoutParams(
                         -1,
-                        dp(66)
+                        dp(CustomerCompactPremium.navHeight(this))
                 )
         );
 
@@ -287,8 +287,8 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         title.addView(
                 text(
                         "Transaksi",
-                        24,
-                        "#0B3A78",
+                        22,
+                        "#142C48",
                         true
                 )
         );
@@ -297,7 +297,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 text(
                         "Kelola Transiva Pay dengan aman",
                         11,
-                        "#718096",
+                        "#596C83",
                         false
                 )
         );
@@ -327,7 +327,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 roundStroke(
                         "#FFFFFF",
                         "#DCE8F6",
-                        16,
+                        12,
                         1
                 )
         );
@@ -348,12 +348,12 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
     }
 
     protected void buildBalanceCard() {
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(14));card.setBackground(gradient("#0B418C","#0C3570",20));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(14),dp(10),dp(14),dp(10));card.setBackground(gradient("#0C204A","#1453C4",15));
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.addView(text("Transiva Pay",16,"#FFFFFF",true),new LinearLayout.LayoutParams(0,-2,1));
         TextView eye=text("Sembunyikan",10,"#FFFFFF",true);eye.setPadding(dp(8),dp(8),dp(8),dp(8));eye.setContentDescription("Tampilkan atau sembunyikan saldo");eye.setOnClickListener(v->{balanceHidden=!balanceHidden;balanceText.setText(balanceHidden?"Rp ••••••":rupiah(displayedBalance));eye.setText(balanceHidden?"Tampilkan":"Sembunyikan");});top.addView(eye);card.addView(top);
-        card.addView(text("Saldo tersedia",11,"#DDEFFF",false));balanceText=text("Memuat...",27,"#FFFFFF",true);balanceText.setMaxLines(2);card.addView(balanceText);
-        TextView note=text("✓ Riwayat mutasi tercatat",10,"#EAF5FF",false);note.setPadding(0,dp(7),0,0);card.addView(note);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(12),0,dp(12));content.addView(card,lp);
+        card.addView(text("Saldo tersedia",11,"#DDEFFF",false));balanceText=text("Memuat...",25,"#FFFFFF",true);balanceText.setMaxLines(2);card.addView(balanceText);
+        TextView note=text("✓ Riwayat mutasi tercatat",10,"#EAF5FF",false);note.setPadding(0,dp(3),0,0);card.addView(note);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));content.addView(card,lp);
     }
 
     protected void buildActionGrid() {
@@ -361,17 +361,17 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 whiteCard();
 
         card.setPadding(
-                dp(12),
-                dp(14),
-                dp(12),
-                dp(14)
+                dp(8),
+                dp(8),
+                dp(8),
+                dp(8)
         );
 
         card.addView(
                 text(
                         "Aksi Cepat",
-                        15,
-                        "#0B3A78",
+                        14,
+                        "#142C48",
                         true
                 )
         );
@@ -391,7 +391,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
 
         actionsLp.setMargins(
                 0,
-                dp(12),
+                dp(8),
                 0,
                 0
         );
@@ -446,7 +446,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 0,
                 0,
                 0,
-                dp(12)
+                dp(8)
         );
 
         content.addView(
@@ -461,13 +461,13 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         LinearLayout.LayoutParams lp =
                 new LinearLayout.LayoutParams(
                         0,
-                        dp(76),
+                        -2,
                         1
                 );
 
         if (margin) {
             lp.setMargins(
-                    dp(8),
+                    dp(5),
                     0,
                     0,
                     0
@@ -490,6 +490,8 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 LinearLayout.VERTICAL
         );
 
+        item.setMinimumHeight(dp(62));
+        item.setPadding(dp(3),dp(5),dp(3),dp(5));
         item.setGravity(
                 Gravity.CENTER
         );
@@ -497,8 +499,8 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         item.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E1EAF5",
-                        16,
+                        "#DFE7F1",
+                        12,
                         1
                 )
         );
@@ -506,7 +508,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         TextView icon =
                 text(
                         symbol,
-                        23,
+                        19,
                         "#0B7CFF",
                         true
                 );
@@ -525,8 +527,8 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         item.addView(
                 icon,
                 new LinearLayout.LayoutParams(
-                        dp(44),
-                        dp(44)
+                        dp(32),
+                        dp(32)
                 )
         );
 
@@ -534,7 +536,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 text(
                         label,
                         10,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 );
 
@@ -584,9 +586,9 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
 
         rowLp.setMargins(
                 0,
-                dp(12),
+                dp(7),
                 0,
-                dp(14)
+                dp(8)
         );
 
         content.addView(row, rowLp);
@@ -634,16 +636,16 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         );
 
         card.setPadding(
-                dp(10),
-                dp(11),
-                dp(10),
-                dp(11)
+                dp(8),
+                dp(5),
+                dp(8),
+                dp(7)
         );
 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E3ECF7",
+                        "#DFE7F1",
                         15,
                         1
                 )
@@ -653,7 +655,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 text(
                         label,
                         9,
-                        "#718096",
+                        "#596C83",
                         false
                 );
 
@@ -667,10 +669,8 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                         true
                 );
 
-        valueView.setSingleLine(true);
-        valueView.setEllipsize(
-                TextUtils.TruncateAt.END
-        );
+        valueView.setMaxLines(2);
+        valueView.setSingleLine(false);
 
         LinearLayout.LayoutParams valueLp =
                 new LinearLayout.LayoutParams(
@@ -693,13 +693,13 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         LinearLayout.LayoutParams cardLp =
                 new LinearLayout.LayoutParams(
                         0,
-                        dp(72),
+                        -2,
                         1
                 );
 
         if (margin) {
             cardLp.setMargins(
-                    dp(7),
+                    dp(5),
                     0,
                     0,
                     0
@@ -726,7 +726,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 text(
                         "Riwayat Transaksi",
                         16,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 ),
                 new LinearLayout.LayoutParams(
@@ -740,7 +740,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 text(
                         "30 hari ▾",
                         10,
-                        "#718096",
+                        "#596C83",
                         false
                 );
 
@@ -843,9 +843,9 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         );
 
         chip.setPadding(
-                dp(16),
+                dp(12),
                 0,
-                dp(16),
+                dp(12),
                 0
         );
 
@@ -873,7 +873,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         LinearLayout.LayoutParams lp =
                 new LinearLayout.LayoutParams(
                         -2,
-                        dp(38)
+                        dp(36)
                 );
 
         if (filterRow.getChildCount() > 0) {
@@ -1034,7 +1034,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                     text(
                             "Belum ada mutasi pada kategori ini",
                             11,
-                            "#718096",
+                            "#596C83",
                             false
                     );
 
@@ -1088,14 +1088,24 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         boolean cash = "cash".equals(paymentChannel);
         boolean qris = "qris".equals(paymentChannel);
         boolean incoming="in".equals(item.optString("direction"));String status=item.optString("status","success");
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(roundStroke("#FFFFFF","#E1EAF5",14,1));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
+        card.setBackground(roundStroke("#FFFFFF","#DFE7F1",13,1));
+        TextView emblem=text(cash?"Rp":qris?"▦":incoming?"↙":"↗",15,cash||qris?"#1453C4":incoming?"#087C63":"#1453C4",true);
+        emblem.setGravity(Gravity.CENTER);
+        emblem.setBackground(roundStroke(incoming&&!cash&&!qris?"#ECFDF5":"#EAF4FF","#DFE7F1",10,1));
+        emblem.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.addView(emblem,new LinearLayout.LayoutParams(dp(32),dp(32)));
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams bodyLp=new LinearLayout.LayoutParams(0,-2,1);
+        bodyLp.leftMargin=dp(8);card.addView(body,bodyLp);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title=text(cash?cashService(item):item.optString("title",transactionTitle(item.optString("type"))),12,"#0B3A78",true);title.setMaxLines(2);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView amount=text((cash||qris?"":incoming?"+":"−")+rupiah(item.optInt("amount")),12,cash||qris?"#0B3A78":incoming?"#0E9F4B":"#D9485F",true);amount.setPadding(dp(8),0,0,0);top.addView(amount);card.addView(top);
+        TextView title=text(cash?cashService(item):item.optString("title",transactionTitle(item.optString("type"))),12,"#142C48",true);title.setMaxLines(2);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView amount=text((cash||qris?"":incoming?"+":"−")+rupiah(item.optInt("amount")),12,cash||qris?"#142C48":incoming?"#0E9F4B":"#D9485F",true);amount.setPadding(dp(8),0,0,0);top.addView(amount);body.addView(top);
         String channel=qris?"QRIS":cash?"Tunai":"Transiva Pay";
-        TextView meta=text(channel+" • "+transactionStatus(item),10,statusColor(status),false);meta.setPadding(0,dp(4),0,0);card.addView(meta);
-        card.addView(text(formatDate(item.optString("created_at")),10,"#8495A8",false));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,0,0,dp(7));card.setLayoutParams(lp);card.setOnClickListener(v -> {
+        TextView meta=text(channel+" • "+transactionStatus(item),10,statusColor(status),false);meta.setPadding(0,dp(2),0,0);body.addView(meta);
+        body.addView(text(formatDate(item.optString("created_at")),10,"#657A91",false));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,0,0,dp(5));card.setLayoutParams(lp);card.setOnClickListener(v -> {
             JSONObject payment = item.optJSONObject("payment");
             if (qris && payment != null) DuitkuSandboxPaymentActivity.open(this, payment, false);
             else showTransactionDetails(item);
@@ -1674,13 +1684,13 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E1EAF5",
-                        18,
+                        "#DFE7F1",
+                        14,
                         1
                 )
         );
 
-        card.setElevation(dp(1));
+        card.setElevation(0);
 
         return card;
     }

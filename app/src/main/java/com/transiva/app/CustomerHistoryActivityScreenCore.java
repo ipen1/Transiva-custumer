@@ -67,7 +67,9 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected CustomerHistoryRepository historyRepository;
     private final CustomerLifecycleNetworkScope barberOrdersNetwork = new CustomerLifecycleNetworkScope();
-    private TextView barberOrdersEntry;
+    private boolean barberLoading;
+    private boolean barberLoadFailed;
+    private boolean barberLoaded;
 
     protected final Handler mainHandler =
             new Handler(Looper.getMainLooper());
@@ -138,20 +140,37 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void refreshBarberOrders() {
-        if (userId <= 0 || barberOrdersEntry == null) return;
+        if (userId <= 0 || barberLoading) return;
+        final CustomerTransportSession owner = CustomerTransportSession.capture(this);
+        barberLoading = true;
+        Runnable failed = () -> barberOrdersNetwork.post(mainHandler, () -> {
+            barberLoading = false;
+            if (!owner.matches(this) || isFinishing() || isDestroyed()) return;
+            barberLoadFailed = true;
+            renderOrders();
+        });
         barberOrdersNetwork.execute(() -> {
             try {
-                JSONArray list = TransivaHttpRepository.getJsonOnce(this,
-                        TransBarberProfileActivity.url("customer", 0), 8500).optJSONArray("orders");
-                JSONObject latest = list == null ? null : list.optJSONObject(0);
-                if (latest == null) return;
+                JSONObject response = TransivaHttpRepository.getJsonOnce(this,
+                        TransBarberProfileActivity.url("customer", 0), 8500, owner);
+                JSONArray list = response.optJSONArray("orders");
+                if (!response.optBoolean("success") || list == null) { failed.run(); return; }
+                List<JSONObject> fresh = CustomerBarberHistory.fromResponse(list);
                 barberOrdersNetwork.post(mainHandler, () -> {
-                    String name = latest.isNull("name") ? "Barbershop" : latest.optString("name", "Barbershop");
-                    barberOrdersEntry.setText("Pesanan TransBarber  ›\n" + name + " · "
-                            + TransBarberProfileActivity.status(latest.optString("status")));
+                    barberLoading = false;
+                    if (!owner.matches(this) || isFinishing() || isDestroyed()) return;
+                    boolean changed = !barberLoaded || barberLoadFailed;
+                    List<JSONObject> previous = new ArrayList<>();
+                    for (JSONObject item : allOrders) if (CustomerBarberHistory.isBarber(item)) previous.add(item);
+                    if (!previous.toString().equals(fresh.toString())) changed = true;
+                    barberLoaded = true; barberLoadFailed = false;
+                    if (changed) {
+                        CustomerBarberHistory.replaceBarber(allOrders, fresh);
+                        renderOrders();
+                    }
                 });
-            } catch (Exception ignored) {}
-        });
+            } catch (Exception error) { failed.run(); }
+        }, failed);
     }
 
     @Override
@@ -169,7 +188,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         String account = Integer.toString(userId);
         for (JSONObject order : allOrders) {
-            if (CustomerActivityOrderAction.applyConfirmedStatus(this, account, order)) {
+            if (!CustomerBarberHistory.isBarber(order) && CustomerActivityOrderAction.applyConfirmedStatus(this, account, order)) {
                 renderOrders();
                 break;
             }
@@ -233,7 +252,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         page = new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F6F9FE")
+                Color.parseColor("#F4F7FB")
         );
 
         LinearLayout shell = new LinearLayout(this);
@@ -258,10 +277,10 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(
-                dp(14),
-                dp(14),
-                dp(14),
-                dp(24)
+                dp(12),
+                dp(10),
+                dp(12),
+                dp(12)
         );
 
         scroll.addView(
@@ -271,21 +290,6 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         buildHeader();
         buildSummary();
-        barberOrdersEntry = new TextView(this);
-        barberOrdersEntry.setText("Pesanan TransBarber  ›");
-        barberOrdersEntry.setTextSize(14);
-        barberOrdersEntry.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        barberOrdersEntry.setTextColor(0xff572298);
-        barberOrdersEntry.setPadding(dp(12), dp(10), dp(12), dp(10));
-        barberOrdersEntry.setMinHeight(dp(48));
-        GradientDrawable barberSurface = new GradientDrawable();
-        barberSurface.setColor(0xfff2e8ff);
-        barberSurface.setCornerRadius(dp(12));
-        barberOrdersEntry.setBackground(barberSurface);
-        barberOrdersEntry.setOnClickListener(v -> startActivity(new Intent(this, TransBarberProfileActivity.class)));
-        LinearLayout.LayoutParams barberSize = new LinearLayout.LayoutParams(-1, -2);
-        barberSize.topMargin = dp(9);
-        content.addView(barberOrdersEntry, barberSize);
         buildTabs();
         buildSearch();
         buildServiceFilters();
@@ -307,7 +311,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         shell.addView(
                 buildBottomNavigation(),
-                new LinearLayout.LayoutParams(-1, dp(66))
+                new LinearLayout.LayoutParams(-1, dp(CustomerCompactPremium.navHeight(this)))
         );
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -334,8 +338,8 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         TextView title = text(
                 "Aktivitas",
-                24,
-                "#0B3A78",
+                22,
+                "#142C48",
                 true
         );
 
@@ -352,7 +356,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         "Pantau semua pesanan Transiva",
                         11,
-                        "#718096",
+                        "#596C83",
                         false
                 )
         );
@@ -368,17 +372,18 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         TextView refresh = text(
                 "↻",
-                25,
+                22,
                 "#0B7CFF",
                 true
         );
 
         refresh.setGravity(Gravity.CENTER);
+        refresh.setContentDescription("Muat ulang");
         refresh.setBackground(
                 roundStroke(
                         "#FFFFFF",
                         "#DCE8F6",
-                        16,
+                        12,
                         1
                 )
         );
@@ -407,30 +412,30 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         card.setPadding(
-                dp(15),
-                dp(14),
-                dp(15),
-                dp(14)
+                dp(12),
+                dp(10),
+                dp(12),
+                dp(10)
         );
 
         card.setBackground(
                 gradient(
-                        "#0868F5",
-                        "#23A7FF",
-                        20
+                        "#123F91",
+                        "#186BC6",
+                        14
                 )
         );
 
-        card.setElevation(dp(3));
+        card.setElevation(dp(1));
 
         LinearLayout.LayoutParams cardLp =
                 new LinearLayout.LayoutParams(-1, -2);
 
         cardLp.setMargins(
                 0,
-                dp(14),
+                dp(8),
                 0,
-                dp(14)
+                dp(8)
         );
 
         content.addView(card, cardLp);
@@ -554,16 +559,16 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         tabRow.setPadding(
-                dp(4),
-                dp(4),
-                dp(4),
-                dp(4)
+                dp(3),
+                dp(3),
+                dp(3),
+                dp(3)
         );
 
         tabRow.setBackground(
                 round(
                         "#EAF1FA",
-                        15
+                        12
                 )
         );
 
@@ -571,7 +576,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 tabRow,
                 new LinearLayout.LayoutParams(
                         -1,
-                        dp(48)
+                        dp(CustomerCompactPremium.controlHeight(this))
                 )
         );
 
@@ -637,12 +642,13 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextSize(11);
+        button.setMinHeight(0); button.setMinimumHeight(0); button.setPadding(dp(4),0,dp(4),0);
+        button.setTextSize(12);
 
         button.setTextColor(
                 Color.parseColor(
                         active
-                                ? "#0B7CFF"
+                                ? "#FFFFFF"
                                 : "#64748B"
                 )
         );
@@ -656,12 +662,12 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         button.setBackground(
                 active
-                        ? round("#FFFFFF", 12)
-                        : round("#EAF1FA", 12)
+                        ? gradient("#124CB1", "#1477D1", 9)
+                        : round("#EAF1FA", 9)
         );
 
         if (active) {
-            button.setElevation(dp(1));
+            button.setElevation(0);
         }
 
         return button;
@@ -686,9 +692,9 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         searchInput.setPadding(
-                dp(14),
+                dp(8),
                 0,
-                dp(14),
+                dp(8),
                 0
         );
 
@@ -747,12 +753,12 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout.LayoutParams searchLp =
                 new LinearLayout.LayoutParams(
                         -1,
-                        dp(48)
+                        dp(CustomerCompactPremium.controlHeight(this))
                 );
 
         searchLp.setMargins(
                 0,
-                dp(12),
+                dp(8),
                 0,
                 dp(10)
         );
@@ -844,10 +850,10 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         chip.setGravity(Gravity.CENTER);
 
         chip.setPadding(
-                dp(13),
-                dp(7),
-                dp(13),
-                dp(7)
+                dp(10),
+                dp(5),
+                dp(10),
+                dp(5)
         );
 
         chip.setBackground(
@@ -870,13 +876,13 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout.LayoutParams chipLp =
                 new LinearLayout.LayoutParams(
                         -2,
-                        dp(34)
+                        dp(36)
                 );
 
         chipLp.setMargins(
                 0,
                 0,
-                dp(7),
+                dp(5),
                 0
         );
 
@@ -927,18 +933,28 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         }
 
         String account = Integer.toString(userId);
-        for (JSONObject order : allOrders) CustomerActivityOrderAction.applyConfirmedStatus(this, account, order);
+        for (JSONObject order : allOrders) if (!CustomerBarberHistory.isBarber(order)) CustomerActivityOrderAction.applyConfirmedStatus(this, account, order);
         listBox.removeAllViews();
         updateSummary();
         rebuildServiceFilters();
 
-        if (TAB_HISTORY.equals(selectedTab)) {
+        if (barberLoadFailed && ("all".equals(selectedService) || "barber".equals(selectedService))) {
+            TextView retry = text("TransBarber belum diperbarui · Coba lagi ›", 11, "#1453C4", true);
+            retry.setGravity(Gravity.CENTER_VERTICAL);
+            retry.setMinHeight(dp(44));
+            retry.setPadding(dp(10),0,dp(10),0);
+            retry.setBackground(roundStroke("#EDF5FF","#D8E7F8",10,1));
+            retry.setOnClickListener(v -> refreshBarberOrders());
+            listBox.addView(retry);
+        }
+
+        if (TAB_HISTORY.equals(selectedTab) && "all".equals(selectedService)) {
             Button reports = outlineButton("Konfirmasi Perjalanan");
             reports.setOnClickListener(view -> CustomerOfflineOrderReports.open(this));
             listBox.addView(reports, new LinearLayout.LayoutParams(-1, dp(46)));
         }
 
-        if (loading && allOrders.isEmpty()) {
+        if ((loading || (barberLoading && !barberLoaded)) && allOrders.isEmpty()) {
             addInfoState(
                     "Memuat aktivitas...",
                     "Data pesanan sedang diperbarui."
@@ -984,7 +1000,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                         ? "Pesanan berjalan"
                         : "Riwayat pesanan",
                 15,
-                "#0B3A78",
+                "#142C48",
                 true
         );
 
@@ -1067,6 +1083,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                         )
                                 + " "
                                 + serviceName(order)
+                                + " " + order.optString("package_name")
                                 + " "
                                 + order.optString("driver")
                                 + " "
@@ -1112,17 +1129,17 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         card.setPadding(
-                dp(14),
-                dp(13),
-                dp(14),
-                dp(13)
+                dp(11),
+                dp(9),
+                dp(11),
+                dp(9)
         );
 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E3ECF7",
-                        18,
+                        "#DFE7F1",
+                        14,
                         1
                 )
         );
@@ -1139,7 +1156,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 0,
                 0,
                 0,
-                dp(10)
+                dp(6)
         );
 
         card.setLayoutParams(cardLp);
@@ -1185,8 +1202,8 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         top.addView(
                 iconFrame,
                 new LinearLayout.LayoutParams(
-                        dp(48),
-                        dp(48)
+                        dp(44),
+                        dp(44)
                 )
         );
 
@@ -1198,7 +1215,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         titleBox.setPadding(
-                dp(10),
+                dp(6),
                 0,
                 dp(6),
                 0
@@ -1224,7 +1241,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                                 "-"
                         ),
                         9,
-                        "#8495A8",
+                        "#657A91",
                         false
                 )
         );
@@ -1243,16 +1260,17 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                         order.optString("status")
                 );
 
-        String displayStatus=OrderStatusPresentation.displayStatus(order);
+        boolean barber = CustomerBarberHistory.isBarber(order);
+        String displayStatus=barber ? status : OrderStatusPresentation.displayStatus(order);
         TextView badge = text(
-                OrderStatusPresentation.label(displayStatus,serviceType(order)),
+                barber ? TransBarberProfileActivity.status(status) : OrderStatusPresentation.label(displayStatus,serviceType(order)),
                 9,
-                statusTextColor(displayStatus),
+                barber && CustomerHistoryPolicy.isCanceled(status) ? "#B54147" : statusTextColor(displayStatus),
                 true
         );
 
         badge.setGravity(Gravity.CENTER);
-        badge.setTextSize(12);
+        badge.setTextSize(10);
         badge.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
 
         badge.setPadding(
@@ -1264,14 +1282,14 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         badge.setBackground(
                 round(
-                        statusBackground(displayStatus),
+                        barber && CustomerHistoryPolicy.isCanceled(status) ? "#FFF1F2" : statusBackground(displayStatus),
                         13
                 )
         );
 
         card.addView(top);
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(-1, -2);
-        badgeLp.topMargin = dp(10); card.addView(badge, badgeLp);
+        badgeLp.topMargin = dp(6); card.addView(badge, badgeLp);
 
 
 
@@ -1295,7 +1313,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
             routeLp.setMargins(
                     0,
-                    dp(10),
+                    dp(6),
                     0,
                     0
             );
@@ -1303,7 +1321,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
             card.addView(route, routeLp);
         }
 
-        java.util.List<String> richSummary = CustomerOrderRichFormatter.compactLines(order);
+        java.util.List<String> richSummary = barber ? java.util.Collections.emptyList() : CustomerOrderRichFormatter.compactLines(order);
         if (!richSummary.isEmpty()) {
             LinearLayout detailSummary = new LinearLayout(this);
             detailSummary.setOrientation(LinearLayout.VERTICAL);
@@ -1320,8 +1338,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
             card.addView(detailSummary, richLp);
         }
 
-        String progress =
-                progressDescription(order);
+        String progress = barber ? "" : progressDescription(order);
 
         if (!progress.isEmpty()) {
             LinearLayout progressRow =
@@ -1398,7 +1415,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         TextView time = text(
                 CustomerHistoryFormatter.displayDate(order),
                 10,
-                "#8495A8",
+                "#657A91",
                 false
         );
 
@@ -1418,7 +1435,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                         ? CustomerHistoryFormatter.rupiah(price)
                         : "-",
                 13,
-                "#0B3A78",
+                "#142C48",
                 true
         );
 
@@ -1432,14 +1449,14 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         metaLp.setMargins(
                 0,
-                dp(10),
+                dp(6),
                 0,
                 0
         );
 
         card.addView(meta, metaLp);
 
-        if (isCompletedStatus(status) && supportsActivityRating(order)) {
+        if (!barber && isCompletedStatus(status) && supportsActivityRating(order)) {
             card.addView(buildRatingStatus(order), ratingStatusLayoutParams());
         }
 
@@ -1473,16 +1490,34 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 )
         );
 
+        // Barber has its own state machine and API; never call trip/driver mutations.
+        if (barber) {
+            if ("finished".equals(status) && order.optInt("rating") > 0) {
+                card.addView(text("★ " + order.optInt("rating") + "/5 · Sudah dinilai", 11, "#956A16", true));
+            }
+            Button chat = primaryButton("Chat Barber");
+            chat.setOnClickListener(v -> openBarberOrder(order, true));
+            LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(0,dp(44),1);
+            chatLp.leftMargin = dp(6); actions.addView(chat,chatLp);
+            card.addView(actions);
+            if (!isActiveStatus(status) && order.optInt("restaurant_id") > 0) {
+                Button repeat = outlineButton("Pesan Lagi");
+                repeat.setOnClickListener(v -> CustomerMerchantShortcut.openBarber(this, order.optInt("restaurant_id")));
+                LinearLayout.LayoutParams repeatLp = new LinearLayout.LayoutParams(-1,dp(44));
+                repeatLp.topMargin = dp(6); card.addView(repeat,repeatLp);
+            }
+            return card;
+        }
         SmartWaitingTextView waiting=new SmartWaitingTextView(this); waiting.bind(order.optJSONObject("smart_waiting"),order.optString("status")); card.addView(waiting);
         String proposalSummary=CustomerOrderChangeState.summary(order);
         if(!proposalSummary.isEmpty()) {
-            TextView proposal=new TextView(this); proposal.setText(proposalSummary); proposal.setTextSize(14); proposal.setTextColor(Color.parseColor("#0B477D")); proposal.setPadding(dp(10),dp(10),dp(10),dp(10)); card.addView(proposal);
+            TextView proposal=new TextView(this); proposal.setText(proposalSummary); proposal.setTextSize(14); proposal.setTextColor(Color.parseColor("#0B477D")); proposal.setPadding(dp(6),dp(6),dp(6),dp(6)); card.addView(proposal);
             if(CustomerOrderChangeState.pending(order)) {
                 LinearLayout decisions=new LinearLayout(this);
                 Button accept=primaryButton("Terima"); accept.setOnClickListener(v -> sendProposalDecision(order,"approve_price"));
                 Button reject=dangerButton("Tolak"); reject.setOnClickListener(v -> sendProposalDecision(order,"reject_price"));
-                decisions.addView(accept,new LinearLayout.LayoutParams(0,dp(48),1));
-                LinearLayout.LayoutParams rejectLp=new LinearLayout.LayoutParams(0,dp(48),1); rejectLp.setMargins(dp(8),0,0,0);
+                decisions.addView(accept,new LinearLayout.LayoutParams(0,dp(44),1));
+                LinearLayout.LayoutParams rejectLp=new LinearLayout.LayoutParams(0,dp(44),1); rejectLp.setMargins(dp(8),0,0,0);
                 decisions.addView(reject,rejectLp); card.addView(decisions);
 
             }
@@ -1699,7 +1734,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                         ? "Bagaimana makanan dan pelayanan " + first(order.optString("restaurant_name"), order.optString("pickup_address"), "merchant") + "?"
                         : "Bagaimana pelayanan " + first(order.optString("driver_name"), order.optString("driver"), "driver") + "?",
                 14,
-                "#0B3A78",
+                "#142C48",
                 true
         );
         box.addView(prompt);
@@ -1856,7 +1891,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.setMargins(0, 0, 0, dp(10));
         parent.addView(card, cardLp);
-        card.addView(text(title, 13, "#0B3A78", true));
+        card.addView(text(title, 13, "#142C48", true));
 
         LinearLayout starsRow = new LinearLayout(this);
         starsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -2159,17 +2194,17 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         card.setGravity(Gravity.CENTER);
 
         card.setPadding(
-                dp(20),
-                dp(26),
-                dp(20),
-                dp(24)
+                dp(14),
+                dp(15),
+                dp(14),
+                dp(15)
         );
 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E3ECF7",
-                        19,
+                        "#DFE7F1",
+                        14,
                         1
                 )
         );
@@ -2192,15 +2227,15 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         card.addView(
                 image,
                 new LinearLayout.LayoutParams(
-                        dp(100),
-                        dp(82)
+                        dp(72),
+                        dp(60)
                 )
         );
 
         TextView heading = text(
                 title,
                 15,
-                "#0B3A78",
+                "#142C48",
                 true
         );
 
@@ -2211,7 +2246,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         TextView body = text(
                 description,
                 11,
-                "#718096",
+                "#596C83",
                 false
         );
 
@@ -2271,7 +2306,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E3ECF7",
+                        "#DFE7F1",
                         17,
                         1
                 )
@@ -2281,7 +2316,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         title,
                         14,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 )
         );
@@ -2289,7 +2324,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         TextView body = text(
                 description,
                 11,
-                "#718096",
+                "#596C83",
                 false
         );
 
@@ -2327,6 +2362,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     protected void loadHistory(boolean silent) {
         if(loading||userId<=0)return;
         if(!Integer.toString(userId).equals(CustomerSessionGuard.capture(this).account))return;
+        refreshBarberOrders();
         loading=true;if(!silent){progressBar.setVisibility(View.VISIBLE);renderOrders();}
         final long generation=++historyGeneration;final CustomerCancelableRead request=new CustomerCancelableRead(this);historyRead=request;
         request.start(() -> {
@@ -2334,7 +2370,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
                 JSONObject response=request.read(BASE_URL+"server/get_user_orders.php?user_id="+userId+"&username="+Uri.encode(username)+"&_="+System.currentTimeMillis(),null,20000);
                 JSONArray array=response.optJSONArray("orders");if(!response.optBoolean("success",false)||array==null)throw new IllegalStateException("Data belum dapat diperbarui");
                 List<JSONObject> fresh=new ArrayList<>();for(int i=0;i<array.length();i++){JSONObject item=array.optJSONObject(i);if(item!=null)fresh.add(item);}
-                postHistory(request,generation,() -> {allOrders.clear();allOrders.addAll(fresh);loading=false;historyRead=null;
+                postHistory(request,generation,() -> {CustomerBarberHistory.replaceRegular(allOrders,fresh);loading=false;historyRead=null;
                     progressBar.setVisibility(View.GONE);if(pullRefresh!=null)pullRefresh.finish(true);renderOrders();});
             }catch(Exception error){postHistory(request,generation,() -> {loading=false;historyRead=null;progressBar.setVisibility(View.GONE);
                 if(pullRefresh!=null)pullRefresh.finish(false);renderOrders();if(!silent)toast("Gagal memuat aktivitas. Periksa koneksi.");});}
@@ -2362,7 +2398,18 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         return b.toString();
     }
 
+    private void openBarberOrder(JSONObject order, boolean chat) {
+        Intent intent = new Intent(this, TransBarberProfileActivity.class);
+        intent.putExtra("barber_detail_id", Long.toString(order.optLong("id")));
+        if (chat) {
+            intent.putExtra("open_secure_barber_chat", true);
+            intent.putExtra("order_id", Long.toString(order.optLong("id")));
+        }
+        startActivity(intent);
+    }
+
     protected void showOrderDetail(JSONObject order) {
+        if (CustomerBarberHistory.isBarber(order)) { openBarberOrder(order, false); return; }
         if ("floating_queued".equals(OrderStatusPresentation.displayStatus(order))) {
             startActivity(UnifiedLiveOrderCenter.routeIntent(this,new UnifiedLiveOrderCenter.Order(order)));
             return;
@@ -2645,6 +2692,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     ) {
         String type = CustomerHistoryPolicy.serviceKey(order);
 
+        if (type.equals("barber")) return R.drawable.home_ic_service_barber_premium;
         if (type.contains("food")) {
             return drawable("ic_service_food");
         }
@@ -2765,6 +2813,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
     protected String orderMainLine(
             JSONObject order
     ) {
+        if (CustomerBarberHistory.isBarber(order)) return first(order.optString("restaurant_name"), "Barbershop") + " · " + first(order.optString("package_name"), "Paket perawatan");
         String restaurant = first(
                 order.optString(
                         "restaurant_name"

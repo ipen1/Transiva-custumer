@@ -49,12 +49,12 @@ final class CustomerHomeAdCarousel extends LinearLayout {
                         MeasureSpec.EXACTLY));
             }
         };
-        pager.setBackground(shape(0xffe8f2ff, 17));
+        pager.setBackground(shape(0xffe8f2ff, 13));
         pager.setClipToOutline(true);
         addView(pager, new LayoutParams(-1, -2));
         pagination = new LinearLayout(host);
         pagination.setGravity(Gravity.CENTER);
-        addView(pagination, new LayoutParams(-1, dp(15)));
+        addView(pagination, new LayoutParams(-1, dp(12)));
         pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
             @Override public void onPageSelected(int position) { paintDots(position); }
             @Override public void onPageScrollStateChanged(int state) {
@@ -212,7 +212,10 @@ final class CustomerHomeAdCarousel extends LinearLayout {
         if (count < 2) return;
         int selected = (page + count - 1) % count;
         for (int i = 0; i < pagination.getChildCount(); i++) {
-            pagination.getChildAt(i).setBackground(shape(i == selected ? 0xff096de6 : 0xffafc8e8, 5));
+            View dot = pagination.getChildAt(i);
+            LayoutParams lp = (LayoutParams) dot.getLayoutParams();
+            lp.width = dp(i == selected ? 13 : 5); dot.setLayoutParams(lp);
+            dot.setBackground(shape(i == selected ? 0xff1453c4 : 0xffafc8e8, 5));
         }
     }
 

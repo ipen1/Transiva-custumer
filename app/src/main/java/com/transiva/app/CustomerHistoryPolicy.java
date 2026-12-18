@@ -38,6 +38,7 @@ public final class CustomerHistoryPolicy {
             String v = normalized(value).replaceAll("[^a-z0-9]", "");
             if (v.isEmpty() || v.equals("null")) continue;
             hasType = true;
+            if (v.contains("barber")) return "barber";
             if (v.contains("food") || v.equals("makanan")) return "food";
             if (v.contains("shop") || v.contains("mart") || v.equals("belanja")) return "shop";
             if (v.contains("pickup") || v.contains("send") || v.equals("kurir")) return "pickup";
@@ -57,6 +58,7 @@ public final class CustomerHistoryPolicy {
         switch (key) {
             case "ride": return "TransRide";
             case "car": return "TransCar";
+            case "barber": return "TransBarber";
             case "food": return "TransFood";
             case "pickup": return "TransSend";
             case "simpel": return "Trans Simpel";
@@ -99,7 +101,7 @@ public final class CustomerHistoryPolicy {
 
     public static java.util.List<String> orderedServiceKeys(java.util.Map<String, Integer> counts) {
         java.util.List<String> keys = new java.util.ArrayList<>(java.util.Arrays.asList(
-                "ride", "car", "food", "pickup", "simpel", "shop", "tour", "laundry", "other"));
+                "ride", "car", "food", "pickup", "simpel", "shop", "barber", "tour", "laundry", "other"));
         // Stable partition: populated services come immediately after Semua.
         java.util.Collections.sort(keys, (a, b) -> Boolean.compare(count(counts, b) > 0, count(counts, a) > 0));
         return keys;
@@ -107,6 +109,7 @@ public final class CustomerHistoryPolicy {
 
     public static String serviceSoftColor(JSONObject order) {
         switch (serviceKey(order)) {
+            case "barber": return "#F1E9FC";
             case "food": return "#FFF4E8";
             case "tour": return "#F2EDFF";
             case "laundry": return "#ECFDF5";
@@ -123,7 +126,7 @@ public final class CustomerHistoryPolicy {
 
     public static boolean isCanceled(String status) {
         String s = normalized(status);
-        return s.equals("merchant_rejected") || s.equals("rejected") || s.equals("cancel")
+        return s.equals("declined") || s.equals("merchant_rejected") || s.equals("rejected") || s.equals("cancel")
                 || s.equals("customer_cancelled") || s.equals("customer_canceled")
                 || s.equals("driver_cancelled") || s.equals("driver_canceled")
                 || s.equals("canceled") || s.equals("cancelled") || s.contains("batal")

@@ -392,7 +392,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     protected View buildScreen() {
         FrameLayout page = new FrameLayout(this);
         page.setBackgroundColor(
-                Color.parseColor("#F1F7FE")
+                Color.parseColor("#F4F7FB")
         );
 
         LinearLayout shell = new LinearLayout(this);
@@ -479,7 +479,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
         shell.addView(
                 buildBottomNavigation(),
-                new LinearLayout.LayoutParams(-1, dp(getResources().getConfiguration().fontScale > 1.25f ? 68 : 56))
+                new LinearLayout.LayoutParams(-1, dp(CustomerCompactPremium.navHeight(this)))
         );
 
         loading = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -502,7 +502,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     private void buildHeader(LinearLayout hero) {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(16), dp(15), dp(16), dp(43));
+        header.setPadding(dp(14), dp(10), dp(14), dp(33));
         header.setBackground(new CustomerHomeBackdrop(false, dp(20)));
         CustomerAppSettings.preserveArtwork(header);
         hero.addView(header, new LinearLayout.LayoutParams(-1, -2));
@@ -520,7 +520,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         greetingText = text(CustomerDashboardFormatters.timeGreeting(), 12, "#EAF4FF", false);
         identity.addView(greetingText);
 
-        TextView name = text(CustomerDashboardFormatters.displayName(username), 24, "#FFFFFF", true);
+        TextView name = text(CustomerDashboardFormatters.displayName(username), 22, "#FFFFFF", true);
         name.setMaxLines(2);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
@@ -534,7 +534,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 "#FFFFFF",
                 true
         );
-        verificationText.setPadding(dp(9), dp(5), dp(9), dp(5));
+        verificationText.setPadding(dp(8), dp(3), dp(8), dp(3));
         verificationText.setBackground(
                 Shape.roundStroke(
                         verified ? "#1AFFFFFF" : "#26FFF4D6",
@@ -558,13 +558,13 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         actions.addView(headerIconAction(R.drawable.ic_home_bell, "Pemberitahuan", () ->
                 startActivity(new Intent(this, CustomerNotificationActivity.class))));
 
-        LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(dp(40), dp(42));
+        LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(dp(44), dp(44));
         settingsLp.setMargins(dp(4), 0, 0, 0);
         View settings = headerIconAction(R.drawable.ic_home_settings, "Pengaturan", () ->
                 startActivity(new Intent(this, CustomerSettingsActivity.class)));
         actions.addView(settings, settingsLp);
 
-        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(dp(40), dp(42));
+        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(dp(44), dp(44));
         chatLp.setMargins(dp(4), 0, 0, 0);
         View chat = headerIconAction(R.drawable.ic_home_headset, "Customer Service", () ->
                 startActivity(new Intent(this, CustomerSupportActivity.class)));
@@ -575,9 +575,9 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         financeRow.setOrientation(LinearLayout.HORIZONTAL);
         financeRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams financeRowLp = new LinearLayout.LayoutParams(-1, -2);
-        financeRowLp.setMargins(0, dp(10), 0, 0);
+        financeRowLp.setMargins(0, dp(7), 0, 0);
         header.addView(financeRow, financeRowLp);
-        financeRow.setBackground(Shape.roundStroke("#1DFFFFFF","#50FFFFFF",dp(15),1));
+        financeRow.setBackground(Shape.roundStroke("#1DFFFFFF","#50FFFFFF",dp(12),1));
 
         View balanceMini = buildHeaderBalanceCard();
         LinearLayout.LayoutParams balanceMiniLp = new LinearLayout.LayoutParams(0, -2, 1.06f);
@@ -600,8 +600,8 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(15), dp(6), dp(8), dp(6));
-        card.setMinimumHeight(dp(54));
+        card.setPadding(dp(11), dp(4), dp(5), dp(4));
+        card.setMinimumHeight(dp(48));
         card.setClickable(true);
         card.setFocusable(true);
         card.setContentDescription("Saldo Transiva");
@@ -612,7 +612,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         card.addView(body, new LinearLayout.LayoutParams(0, -2, 1f));
 
         body.addView(text("Saldo", 11, "#BBDFFF", false));
-        balanceText = text("Memuat saldo...", 18, "#FFFFFF", true);
+        balanceText = text("Memuat saldo...", 17, "#FFFFFF", true);
         RupiahGoldText.setSurface(balanceText, 0xff17418b);
         balanceText.setMaxLines(2);
         balanceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -620,7 +620,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
         EyeToggleView eye = new EyeToggleView(this);
         eye.setContentDescription("Tampilkan atau sembunyikan saldo");
-        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(40), dp(44));
         eyeLp.setMargins(dp(5), 0, 0, 0);
         card.addView(eye, eyeLp);
 
@@ -698,15 +698,15 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     }
 
     protected View buildHeaderLoyaltyCard() {
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(9),dp(6),dp(9),dp(6));
-        card.setMinimumHeight(dp(54));card.setClickable(true);card.setFocusable(true);
-        loyaltyTierBadge=PoinTransivaUi.icon(this,40);card.addView(loyaltyTierBadge,new LinearLayout.LayoutParams(dp(40),dp(40)));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(6),dp(4),dp(6),dp(4));
+        card.setMinimumHeight(dp(48));card.setClickable(true);card.setFocusable(true);
+        loyaltyTierBadge=PoinTransivaUi.icon(this,34);card.addView(loyaltyTierBadge,new LinearLayout.LayoutParams(dp(34),dp(34)));
         loyaltyTierText=text("…",19,"#FFFFFF",true);loyaltyTierText.setSingleLine(true);loyaltyTierText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if(android.os.Build.VERSION.SDK_INT>=26)loyaltyTierText.setAutoSizeTextTypeUniformWithConfiguration(12,19,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         LinearLayout points=new LinearLayout(this);
         points.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams amount=new LinearLayout.LayoutParams(0,-2,1);
-        amount.leftMargin=dp(9);
+        amount.leftMargin=dp(6);
         card.addView(points,amount);
         points.addView(loyaltyTierText);
         points.addView(text("Poin",10,"#D6EAFF",false));
@@ -730,7 +730,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         button.setPadding(dp(9), dp(9), dp(9), dp(9));
         button.setContentDescription(description);
-        button.setBackground(Shape.roundStroke("#1AFFFFFF", "#55FFFFFF", dp(14), 1));
+        button.setBackground(Shape.roundStroke("#1AFFFFFF", "#55FFFFFF", dp(12), 1));
         button.setOnClickListener(view -> {
             view.animate().scaleX(0.90f).scaleY(0.90f).setDuration(80L)
                     .withEndAction(() -> {
@@ -738,7 +738,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                         action.run();
                     }).start();
         });
-        button.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(42)));
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         return button;
     }
 
@@ -955,7 +955,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 text(
                         "TRANSIVA",
                         16,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 )
         );
@@ -973,7 +973,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 text(
                         "K Online kini menjadi bagian dari Transiva",
                         14,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 );
 
@@ -1221,7 +1221,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
         frame.setBackground(
                 Shape.gradient(
-                        "#075EF4",
+                        "#123F91",
                         "#22A4FF",
                         dp(22)
                 )
@@ -1371,7 +1371,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         TextView title = text(label, 10, "#64748B", true);
-        TextView main = text(value, 13, "#0B3A78", true);
+        TextView main = text(value, 13, "#142C48", true);
         TextView secondary = text(sub, 10, "#7890AA", false);
         body.addView(title);
         body.addView(main);
@@ -1387,7 +1387,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         sectionLp.setMargins(0, 0, 0, dp(16));
         content.addView(section, sectionLp);
 
-        TextView title = text("Fitur Pintar & Aman", 16, "#0B3A78", true);
+        TextView title = text("Fitur Pintar & Aman", 16, "#142C48", true);
         section.addView(title);
         TextView hint = text("Akses cepat untuk keluarga, tempat favorit, dan keamanan perjalanan", 10, "#7B8DA3", false);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
@@ -1421,7 +1421,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         icon.setPadding(dp(7), dp(7), dp(7), dp(7));
         card.addView(icon, new LinearLayout.LayoutParams(dp(50), dp(50)));
 
-        TextView title = text(label, 11, "#0B3A78", true);
+        TextView title = text(label, 11, "#142C48", true);
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
         titleLp.setMargins(0, dp(5), 0, 0);
@@ -1490,7 +1490,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         promoHeader = text(
                 "Promo Hari Ini",
                 16,
-                "#0B3A78",
+                "#142C48",
                 true
         );
 
@@ -1877,9 +1877,9 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
     private void buildTransSimpelHero(LinearLayout hero) {
         View banner = TransSendCourierDirectoryActivity.homeCard(this);
-        banner.setElevation(dp(3));
+        banner.setElevation(dp(1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(12), -dp(29), dp(12), 0);
+        params.setMargins(dp(12), -dp(21), dp(12), 0);
         hero.addView(banner, params);
     }
 
@@ -1910,7 +1910,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         titleRow.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1f));
-        titleBox.addView(text("Layanan Transiva", 17, "#102B57", true));
+        titleBox.addView(text("Layanan Transiva", 16, "#102B57", true));
 
         TextView seeAll = text("Lihat semua  ›", 11, "#075EC9", true);
         seeAll.setGravity(Gravity.CENTER);
@@ -1922,7 +1922,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams gridLp = new LinearLayout.LayoutParams(-1, -2);
-        gridLp.setMargins(0, dp(6), 0, 0);
+        gridLp.setMargins(0, dp(3), 0, 0);
         section.addView(grid, gridLp);
 
         grid.addView(serviceRow(
@@ -1939,7 +1939,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 additionalService(CustomerAdditionalService.DIGITAL)
         );
         LinearLayout.LayoutParams secondaryLp = (LinearLayout.LayoutParams) secondaryRow.getLayoutParams();
-        secondaryLp.topMargin = dp(5);
+        secondaryLp.topMargin = dp(3);
         grid.addView(secondaryRow);
     }
 
@@ -1991,7 +1991,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         card.setPadding(0, dp(1), 0, dp(3));
-        card.setMinimumHeight(dp(64));
+        card.setMinimumHeight(dp(60));
         card.setBackground(Shape.round("#00FFFFFF", dp(16)));
         card.setClickable(true);
         card.setFocusable(true);
@@ -2009,7 +2009,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 iconSize = dp(52);
                 break;
             default:
-                iconSize = dp(62);
+                iconSize = dp(52);
                 break;
         }
 
@@ -2024,7 +2024,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         label.setSingleLine(false);
         label.setEllipsize(null);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(-1, -2);
-        labelLp.setMargins(0, dp(3), 0, 0);
+        labelLp.setMargins(0, dp(2), 0, 0);
         card.addView(label, labelLp);
 
         card.setOnClickListener(view -> {

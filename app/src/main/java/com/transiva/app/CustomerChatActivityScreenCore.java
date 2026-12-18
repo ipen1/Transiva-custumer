@@ -131,7 +131,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F6F9FE")
+                Color.parseColor("#F4F7FB")
         );
 
         LinearLayout shell =
@@ -174,10 +174,10 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         content.setPadding(
-                dp(14),
-                dp(14),
-                dp(14),
-                dp(24)
+                dp(12),
+                dp(10),
+                dp(12),
+                dp(12)
         );
 
         scroll.addView(
@@ -195,7 +195,8 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         pendingCenter.setBackground(roundStroke("#EDF5FF", "#D8E7F8", 12, 1));
         pendingCenter.setOnClickListener(v -> CustomerPendingMessageCenter.open(this));
         LinearLayout.LayoutParams pendingLp = new LinearLayout.LayoutParams(-1, dp(44));
-        pendingLp.bottomMargin = dp(6);
+        pendingLp.topMargin = dp(6);
+        pendingLp.bottomMargin = dp(2);
         content.addView(pendingCenter, pendingLp);
         buildInfoCard();
         buildTabs();
@@ -229,7 +230,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 buildBottomNavigation(),
                 new LinearLayout.LayoutParams(
                         -1,
-                        dp(66)
+                        dp(CustomerCompactPremium.navHeight(this))
                 )
         );
 
@@ -277,8 +278,8 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         titleBox.addView(
                 text(
                         "Pesan",
-                        24,
-                        "#0B3A78",
+                        22,
+                        "#142C48",
                         true
                 )
         );
@@ -287,7 +288,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         "Percakapan terkait pesanan Transiva",
                         11,
-                        "#718096",
+                        "#596C83",
                         false
                 )
         );
@@ -303,7 +304,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         TextView refresh = text(
                 "↻",
-                25,
+                22,
                 "#0B7CFF",
                 true
         );
@@ -316,7 +317,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 roundStroke(
                         "#FFFFFF",
                         "#DCE8F6",
-                        16,
+                        12,
                         1
                 )
         );
@@ -349,21 +350,21 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         card.setPadding(
-                dp(13),
-                dp(12),
-                dp(13),
-                dp(12)
+                dp(10),
+                dp(7),
+                dp(10),
+                dp(7)
         );
 
         card.setBackground(
                 gradient(
-                        "#0868F5",
-                        "#23A7FF",
-                        18
+                        "#123F91",
+                        "#186BC6",
+                        12
                 )
         );
 
-        card.setElevation(dp(2));
+        card.setElevation(0);
 
         ImageView icon =
                 new ImageView(this);
@@ -380,8 +381,8 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         card.addView(
                 icon,
                 new LinearLayout.LayoutParams(
-                        dp(38),
-                        dp(38)
+                        dp(30),
+                        dp(30)
                 )
         );
 
@@ -410,7 +411,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         info.addView(
                 text(
-                        "Tekan lama percakapan di Riwayat untuk menghapus dari daftar Anda.",
+                        "Terhubung langsung dengan mitra pesanan.",
                         10,
                         "#EAF5FF",
                         false
@@ -434,9 +435,9 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         cardLp.setMargins(
                 0,
-                dp(14),
+                dp(6),
                 0,
-                dp(14)
+                dp(6)
         );
 
         content.addView(
@@ -454,21 +455,21 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         tabRow.setPadding(
-                dp(4),
-                dp(4),
-                dp(4),
-                dp(4)
+                dp(3),
+                dp(3),
+                dp(3),
+                dp(3)
         );
 
         tabRow.setBackground(
-                round("#EAF1FA", 15)
+                round("#EAF1FA", 12)
         );
 
         content.addView(
                 tabRow,
                 new LinearLayout.LayoutParams(
                         -1,
-                        dp(48)
+                        dp(CustomerCompactPremium.controlHeight(this))
                 )
         );
 
@@ -546,12 +547,13 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextSize(11);
+        button.setMinHeight(0); button.setMinimumHeight(0); button.setPadding(dp(4),0,dp(4),0);
+        button.setTextSize(12);
 
         button.setTextColor(
                 Color.parseColor(
                         selected
-                                ? "#0B7CFF"
+                                ? "#FFFFFF"
                                 : "#64748B"
                 )
         );
@@ -565,12 +567,12 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         button.setBackground(
                 selected
-                        ? round("#FFFFFF", 12)
-                        : round("#EAF1FA", 12)
+                        ? gradient("#124CB1", "#1477D1", 9)
+                        : round("#EAF1FA", 9)
         );
 
         if (selected) {
-            button.setElevation(dp(1));
+            button.setElevation(0);
         }
 
         return button;
@@ -690,7 +692,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                                 ? "Percakapan aktif"
                                 : "Riwayat percakapan",
                         15,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 );
 
@@ -768,22 +770,22 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         card.setPadding(
-                dp(12),
-                dp(12),
-                dp(12),
-                dp(12)
+                dp(9),
+                dp(9),
+                dp(9),
+                dp(9)
         );
 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E1EAF5",
-                        17,
+                        "#DFE7F1",
+                        13,
                         1
                 )
         );
 
-        card.setElevation(dp(1));
+        card.setElevation(0);
 
         FrameLayout iconFrame =
                 new FrameLayout(this);
@@ -824,8 +826,8 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         FrameLayout.LayoutParams iconLp =
                 new FrameLayout.LayoutParams(
-                        dp(34),
-                        dp(34)
+                        dp(28),
+                        dp(28)
                 );
 
         iconLp.gravity =
@@ -839,8 +841,8 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         card.addView(
                 iconFrame,
                 new LinearLayout.LayoutParams(
-                        dp(50),
-                        dp(50)
+                        dp(40),
+                        dp(40)
                 )
         );
 
@@ -888,7 +890,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         participant,
                         14,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 );
 
@@ -934,7 +936,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                                 ),
                         9,
                         history
-                                ? "#8495A8"
+                                ? "#657A91"
                                 : "#0B7CFF",
                         true
                 );
@@ -1010,14 +1012,14 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         card.addView(
                 end,
                 new LinearLayout.LayoutParams(
-                        dp(70),
+                        dp(53),
                         -2
                 )
         );
 
         if (history) {
             card.setOnLongClickListener(view -> { confirmDeleteHistory(item); return true; });
-            card.setContentDescription("Riwayat percakapan. Tekan lama untuk menghapus dari daftar Anda.");
+            card.setContentDescription(participant + ". " + orderInfo.getText() + ". Riwayat percakapan. Tekan lama untuk menghapus dari daftar Anda.");
         }
         if (canOpen) {
             card.setOnClickListener(
@@ -1045,7 +1047,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 0,
                 0,
                 0,
-                dp(9)
+                dp(5)
         );
 
         card.setLayoutParams(
@@ -1112,10 +1114,10 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         if (imageMessage) {
             row.setPadding(
-                    dp(7),
-                    dp(4),
-                    dp(8),
-                    dp(4)
+                    dp(5),
+                    dp(2),
+                    dp(5),
+                    dp(2)
             );
 
             row.setBackground(
@@ -1428,17 +1430,17 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         );
 
         card.setPadding(
-                dp(18),
-                dp(28),
-                dp(18),
-                dp(28)
+                dp(13),
+                dp(16),
+                dp(13),
+                dp(16)
         );
 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#E1EAF5",
-                        18,
+                        "#DFE7F1",
+                        14,
                         1
                 )
         );
@@ -1460,8 +1462,8 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         card.addView(
                 image,
                 new LinearLayout.LayoutParams(
-                        dp(58),
-                        dp(58)
+                        dp(40),
+                        dp(40)
                 )
         );
 
@@ -1469,7 +1471,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         title,
                         14,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 );
 
@@ -1485,7 +1487,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         headingLp.setMargins(
                 0,
-                dp(10),
+                dp(6),
                 0,
                 dp(5)
         );
@@ -1499,7 +1501,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         description,
                         11,
-                        "#718096",
+                        "#596C83",
                         false
                 );
 

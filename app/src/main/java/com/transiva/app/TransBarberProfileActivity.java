@@ -244,31 +244,38 @@ public final class TransBarberProfileActivity extends CustomerAdaptiveActivity {
             if(!data.optBoolean("success")){toast(data.optString("message","Pesanan belum dapat dimuat."));return;}
             panel.removeAllViews();
             panel.addView(button("Kembali", outlet>0 ? this::load : this::finish));
-            panel.addView(label("Pesanan TransBarber", 24, true));
+            panel.addView(label("Pesanan TransBarber", 20, true));
             panel.addView(button("Muat ulang", this::orders));
             JSONArray orders = data.optJSONArray("orders");
             if (orders == null || orders.length() == 0) {
                 panel.addView(label("Belum ada pesanan.", 14, false));
                 return;
             }
+            String detailId = getIntent().getStringExtra("barber_detail_id");
+            boolean found = false;
             for (int i=0; i<orders.length(); i++) {
                 JSONObject row = orders.optJSONObject(i);
                 if (row == null) continue;
+                if (detailId != null && !detailId.equals(Long.toString(row.optLong("id")))) continue;
+                found = true;
                 String shop = row.isNull("name") ? "Barbershop" : row.optString("name", "Barbershop");
                 String state = row.optString("status");
-                panel.addView(label(shop + " · #" + row.optLong("id"), 17, true));
-                panel.addView(label(row.optString("package_name") + " · " + status(state) + " · "
+                LinearLayout orderCard = card();
+                orderCard.addView(label(shop + " · #" + row.optLong("id"), 16, true));
+                orderCard.addView(label(row.optString("package_name") + " · " + status(state) + " · "
                         + price(row.optInt("base_price") + row.optInt("fee")), 14, false));
-                panel.addView(button("Chat dengan Barber", () -> openChat(row, shop)));
+                orderCard.addView(label(CustomerHistoryFormatter.displayDate(row), 12, false));
+                orderCard.addView(button("Chat dengan Barber", () -> openChat(row, shop)));
                 if (getIntent().getBooleanExtra("open_secure_barber_chat", false)
                         && Long.toString(row.optLong("id")).equals(getIntent().getStringExtra("order_id"))) {
                     getIntent().removeExtra("open_secure_barber_chat");
                     openChat(row, shop);
                 }
                 if ("finished".equals(state) && row.optInt("rating") == 0) {
-                    panel.addView(button("Beri rating", () -> rateOrder(row)));
+                    orderCard.addView(button("Beri rating", () -> rateOrder(row)));
                 }
             }
+            if (!found) panel.addView(label("Pesanan belum ditemukan. Muat ulang untuk mencoba lagi.", 13, false));
             CustomerAppSettings.apply(this);
         });
     }

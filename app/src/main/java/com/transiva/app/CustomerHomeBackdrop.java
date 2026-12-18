@@ -48,9 +48,9 @@ final class CustomerHomeBackdrop extends Drawable {
             wave.close();
         } else {
             base = new LinearGradient(0, 0, w * .9f, h,
-                    new int[]{0xFF0638C5, 0xFF061C72, 0xFF064DDF}, null, Shader.TileMode.CLAMP);
+                    new int[]{0xFF123C91, 0xFF0C204A, 0xFF1453C4}, null, Shader.TileMode.CLAMP);
             accent = new RadialGradient(w * .88f, h * .02f, w * .46f,
-                    new int[]{0xD900CFFC, 0x450089F0, 0x000089F0},
+                    new int[]{0x9200A6DF, 0x350089F0, 0x000089F0},
                     new float[]{0, .44f, 1}, Shader.TileMode.CLAMP);
         }
     }

@@ -252,7 +252,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F5F8FD")
+                Color.parseColor("#F4F7FB")
         );
 
         LinearLayout shell =
@@ -298,7 +298,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 dp(12),
                 dp(8),
                 dp(12),
-                dp(80)
+                dp(12)
         );
 
         scroll.addView(
@@ -325,7 +325,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 buildBottomNavigation(),
                 new LinearLayout.LayoutParams(
                         -1,
-                        dp(66)
+                        dp(CustomerCompactPremium.navHeight(this))
                 )
         );
 
@@ -374,7 +374,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         "Akun",
                         22,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 )
         );
@@ -383,7 +383,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         "Kelola identitas dan keamanan akun",
                         10,
-                        "#718096",
+                        "#596C83",
                         false
                 )
         );
@@ -400,7 +400,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         TextView refresh =
                 text(
                         "↻",
-                        25,
+                        22,
                         "#0B7CFF",
                         true
                 );
@@ -413,11 +413,12 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 roundStroke(
                         "#FFFFFF",
                         "#DCE8F6",
-                        16,
+                        12,
                         1
                 )
         );
 
+        refresh.setContentDescription("Muat ulang akun");
         refresh.setOnClickListener(
                 view -> { if(pullRefresh!=null)pullRefresh.requestRefresh(); else loadProfile(true); }
         );
@@ -425,8 +426,8 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         row.addView(
                 refresh,
                 new LinearLayout.LayoutParams(
-                        dp(42),
-                        dp(42)
+                        dp(44),
+                        dp(44)
                 )
         );
 
@@ -440,9 +441,9 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
     ) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(16), dp(14), dp(16));
-        card.setBackground(gradient("#075EF4", "#25A7FF", 22));
-        card.setElevation(dp(3));
+        card.setPadding(dp(12), dp(11), dp(12), dp(10));
+        card.setBackground(gradient("#123F91", "#176FC5", 15));
+        card.setElevation(dp(1));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.setMargins(0, dp(10), 0, dp(10));
         root.addView(card, cardLp);
@@ -462,12 +463,12 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         mask.setShape(GradientDrawable.OVAL); mask.setColor(Color.parseColor("#EAF4FF"));
         avatarView.setBackground(mask); avatarView.setClipToOutline(true);
         avatarView.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-        FrameLayout.LayoutParams imageLp = new FrameLayout.LayoutParams(dp(94), dp(94), Gravity.CENTER);
+        FrameLayout.LayoutParams imageLp = new FrameLayout.LayoutParams(dp(70), dp(70), Gravity.CENTER);
         avatarFrame.addView(avatarView, imageLp);
-        identityRow.addView(avatarFrame, new LinearLayout.LayoutParams(dp(102), dp(102)));
+        identityRow.addView(avatarFrame, new LinearLayout.LayoutParams(dp(78), dp(78)));
         TextView editPhoto = text("✎", 18, "#FFFFFF", true);
         editPhoto.setGravity(Gravity.CENTER); editPhoto.setBackground(round("#064CCB", 18));
-        FrameLayout.LayoutParams editLp = new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.BOTTOM | Gravity.END);
+        FrameLayout.LayoutParams editLp = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.BOTTOM | Gravity.END);
         avatarFrame.addView(editPhoto, editLp);
         avatarFrame.setContentDescription("Ubah foto profil, geser dan perbesar untuk memotong");
         avatarFrame.setOnClickListener(v -> openGallery());
@@ -475,8 +476,8 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams detailsLp = new LinearLayout.LayoutParams(0, -2, 1f);
-        detailsLp.setMargins(dp(14), 0, 0, 0); identityRow.addView(details, detailsLp);
-        nameView = text(username, 21, "#FFFFFF", true);
+        detailsLp.setMargins(dp(10), 0, 0, 0); identityRow.addView(details, detailsLp);
+        nameView = text(username, 19, "#FFFFFF", true);
         nameView.setMaxLines(2); nameView.setEllipsize(TextUtils.TruncateAt.END);
         details.addView(nameView);
         usernameView = text("@" + username, 12, "#EAF5FF", false);
@@ -486,7 +487,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 emailVerified ? "#E7FFF2" : "#FFF4E5", emailVerified ? "#0A8F4C" : "#C96A05");
         emailBadge.setTextSize(10); emailBadge.setMaxLines(2);
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(-2, -2);
-        badgeLp.setMargins(0, dp(8), 0, 0); details.addView(emailBadge, badgeLp);
+        badgeLp.setMargins(0, dp(4), 0, 0); details.addView(emailBadge, badgeLp);
         emailBadge.setOnClickListener(v -> {
             if (emailVerified) { toast("Email sudah terverifikasi."); return; }
             CustomerEmailVerification.show(this, () -> {
@@ -498,18 +499,18 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         });
         roleView = text("Customer", 10, "#EAF5FF", false);
         LinearLayout.LayoutParams roleLp = new LinearLayout.LayoutParams(-2, -2);
-        roleLp.setMargins(0, dp(6), 0, 0); details.addView(roleView, roleLp);
+        roleLp.setMargins(0, dp(4), 0, 0); details.addView(roleView, roleLp);
         loyaltyBadge = badge("Premium Bronze • 0 Poin", "#FFF4D6", "#8A5A00");
         loyaltyBadge.setTextSize(10); loyaltyBadge.setMaxLines(2);
         LinearLayout.LayoutParams loyaltyLp = new LinearLayout.LayoutParams(-2, -2);
-        loyaltyLp.setMargins(0, dp(6), 0, 0); details.addView(loyaltyBadge, loyaltyLp);
+        loyaltyLp.setMargins(0, dp(4), 0, 0); details.addView(loyaltyBadge, loyaltyLp);
         // Reserve a full-width row so ratings never squeeze the loyalty badge or avatar.
         customerReputationText = text("⭐ Memuat penilaian…", 12, "#FFFFFF", true);
         customerReputationText.setGravity(Gravity.CENTER);
-        customerReputationText.setPadding(dp(12), dp(9), dp(12), dp(9));
-        customerReputationText.setBackground(round("#064CCB", 12));
+        customerReputationText.setPadding(dp(12), dp(5), dp(12), dp(5));
+        customerReputationText.setBackground(round("#103D86", 10));
         LinearLayout.LayoutParams reputationLp = new LinearLayout.LayoutParams(-1, -2);
-        reputationLp.setMargins(0, dp(12), 0, 0);
+        reputationLp.setMargins(0, dp(7), 0, 0);
         card.addView(customerReputationText, reputationLp);
     }
 
@@ -517,27 +518,27 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
             LinearLayout root
     ) {
         LinearLayout card = whiteCard();
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setPadding(dp(11), dp(9), dp(11), dp(9));
 
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout headingText = new LinearLayout(this);
         headingText.setOrientation(LinearLayout.VERTICAL);
-        headingText.addView(text("Informasi Akun", 16, "#0B3A78", true));
-        headingText.addView(text("Data utama akun Transiva", 9, "#718096", false));
+        headingText.addView(text("Informasi Akun", 16, "#142C48", true));
+        headingText.addView(text("Data utama akun Transiva", 9, "#596C83", false));
         heading.addView(headingText, new LinearLayout.LayoutParams(0, -2, 1f));
 
         editProfileButton = compactActionButton("✎  Edit");
         editProfileButton.setOnClickListener(view -> setProfileEditMode(!profileEditMode));
-        heading.addView(editProfileButton, new LinearLayout.LayoutParams(dp(82), dp(38)));
+        heading.addView(editProfileButton, new LinearLayout.LayoutParams(dp(70), dp(44)));
         LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(-1, -2);
         headingLp.setMargins(0, 0, 0, dp(8));
         card.addView(heading, headingLp);
 
         profileViewBox = new LinearLayout(this);
         profileViewBox.setOrientation(LinearLayout.VERTICAL);
-        profileViewBox.setBackground(roundStroke("#F8FBFF", "#E2ECF7", 14, 1));
-        profileViewBox.setPadding(dp(12), dp(4), dp(12), dp(4));
+        profileViewBox.setBackground(roundStroke("#F8FBFF", "#E2ECF7", 11, 1));
+        profileViewBox.setPadding(dp(9), dp(2), dp(9), dp(2));
         viewUsernameValue = addInfoRow(profileViewBox, "Username", first(username, "-"), false);
         viewEmailValue = addInfoRow(profileViewBox, "Email", first(email, "Email belum tersedia"), false);
         viewPhoneValue = addInfoRow(profileViewBox, "Nomor HP", displayIndonesiaPhone(phone), false);
@@ -545,8 +546,8 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         card.addView(profileViewBox, new LinearLayout.LayoutParams(-1, -2));
         addressPrompt = new LinearLayout(this);
         addressPrompt.setOrientation(LinearLayout.VERTICAL);
-        addressPrompt.setPadding(dp(14), dp(12), dp(14), dp(12));
-        addressPrompt.setBackground(roundStroke("#FFF8E8", "#F3B63F", 14, 1));
+        addressPrompt.setPadding(dp(11), dp(9), dp(11), dp(9));
+        addressPrompt.setBackground(roundStroke("#FFF8E8", "#F3B63F", 11, 1));
         addressPrompt.addView(text("📍 Atur alamat delivery Anda", 14, "#7A4B00", true));
         addressPrompt.addView(text("Agar pesanan tiba di tempat yang tepat. Ketuk untuk mengatur →", 11, "#946200", false));
         addressPrompt.setContentDescription("Alamat delivery belum diatur. Ketuk untuk mengatur alamat.");
@@ -679,9 +680,9 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
     protected TextView addInfoRow(LinearLayout parent, String label, String value, boolean multiline) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(multiline ? Gravity.TOP : Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(8));
+        row.setPadding(0, dp(5), 0, dp(5));
         TextView left = text(label, 10, "#52667F", true);
-        row.addView(left, new LinearLayout.LayoutParams(dp(96), -2));
+        row.addView(left, new LinearLayout.LayoutParams(dp(86), -2));
         TextView right = text(value, 12, "#0F172A", false);
         right.setGravity(Gravity.END);
         if (!multiline) { right.setSingleLine(true); right.setEllipsize(TextUtils.TruncateAt.END); }
@@ -732,7 +733,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout identity = new LinearLayout(this);
         identity.setOrientation(LinearLayout.VERTICAL);
 
-        deviceNameView = text("Memeriksa perangkat...", 15, "#0B3A78", true);
+        deviceNameView = text("Memeriksa perangkat...", 15, "#142C48", true);
         deviceDetailView = text("", 11, "#64748B", false);
         deviceDetailView.setPadding(0, dp(2), 0, 0);
 
@@ -773,7 +774,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
             LinearLayout root
     ) {
         LinearLayout card = whiteCard();
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setPadding(dp(11), dp(9), dp(11), dp(9));
         card.addView(sectionTitle("Keamanan", "Password, PIN dan pengaturan aplikasi"));
 
         passwordBox = new LinearLayout(this);
@@ -836,19 +837,19 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
     protected View settingsRow(String iconText, String titleText, String subtitleText, View.OnClickListener listener) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(8), dp(7), dp(6), dp(7));
+        row.setPadding(dp(6), dp(4), dp(5), dp(4));
         row.setClickable(true); row.setFocusable(true);
         row.setBackground(rippleBackground("#FFFFFF", "#EAF4FF", 12));
         TextView icon = text(iconText, 16, "#0B7CFF", true);
         icon.setGravity(Gravity.CENTER);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(38)));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(38)));
         LinearLayout copy = new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL);
-        copy.addView(text(titleText, 12, "#0B3A78", true));
-        copy.addView(text(subtitleText, 9, "#718096", false));
+        copy.addView(text(titleText, 12, "#142C48", true));
+        copy.addView(text(subtitleText, 9, "#596C83", false));
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, -2, 1f); copyLp.setMargins(dp(5),0,dp(5),0);
         row.addView(copy, copyLp);
         TextView arrow = text("›", 20, "#0B7CFF", true); arrow.setGravity(Gravity.CENTER);
-        row.addView(arrow, new LinearLayout.LayoutParams(dp(26), dp(38)));
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(20), dp(38)));
         row.setOnClickListener(listener);
         return row;
     }
@@ -2151,12 +2152,12 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 roundStroke(
                         "#FFFFFF",
                         "#E0EAF5",
-                        20,
+                        14,
                         1
                 )
         );
 
-        card.setElevation(dp(1));
+        card.setElevation(0);
 
         return card;
     }
@@ -2176,7 +2177,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         title,
                         16,
-                        "#0B3A78",
+                        "#142C48",
                         true
                 )
         );
@@ -2185,7 +2186,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         subtitle,
                         10,
-                        "#718096",
+                        "#596C83",
                         false
                 )
         );
@@ -2407,7 +2408,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         button.setTextSize(11);
 
         button.setTextColor(
-                Color.parseColor("#0B3A78")
+                Color.parseColor("#142C48")
         );
 
         button.setBackground(

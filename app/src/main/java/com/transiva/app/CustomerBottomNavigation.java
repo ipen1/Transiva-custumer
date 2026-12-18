@@ -39,9 +39,9 @@ public final class CustomerBottomNavigation {
         LinearLayout nav = new LinearLayout(activity);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(activity, 7), dp(activity, 5), dp(activity, 7), dp(activity, 5));
+        nav.setPadding(dp(activity, 4), dp(activity, 3), dp(activity, 4), dp(activity, 3));
         boolean home = activeIndex == CustomerPageTransition.HOME;
-        nav.setElevation(dp(activity, home ? 4 : 14));
+        nav.setElevation(dp(activity, 2));
         nav.setBackground(navBackground(activity, dark, home));
 
         add(nav, item(activity, "Beranda", "ic_nav2_home", CustomerDashboardActivity.class,
@@ -68,7 +68,7 @@ public final class CustomerBottomNavigation {
         connectionSlot.addView(connectionLabel, new LinearLayout.LayoutParams(-1, -2));
         connectionLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         connectionSlot.setOnClickListener(v -> indicator.performClick());
-        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(dp(activity, 34), -1);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(dp(activity, 36), -1);
         statusLp.setMargins(dp(activity, 2), 0, 0, 0);
         nav.addView(connectionSlot, statusLp);
 
@@ -106,19 +106,18 @@ public final class CustomerBottomNavigation {
         item.setPadding(dp(activity, 2), dp(activity, 2), dp(activity, 2), dp(activity, 1));
         item.setClickable(!active);
         item.setFocusable(!active);
-        item.setContentDescription(label);
+        item.setContentDescription(label + (active ? ", dipilih" : ""));
+        item.setSelected(active);
 
         if (active && !center) {
             GradientDrawable pill = new GradientDrawable();
-            boolean home = activeIndex == CustomerPageTransition.HOME;
-            pill.setColor(Color.parseColor(dark ? "#253B69FF" : home ? "#D9EAFC" : "#EAF4FF"));
-            if (!home) pill.setStroke(dp(activity, 1), Color.parseColor(dark ? "#5A7DCBFF" : "#B7D8FF"));
-            pill.setCornerRadius(dp(activity, 18));
+            pill.setColor(Color.parseColor(dark ? "#263B69FF" : "#DDEEFF"));
+            pill.setCornerRadius(dp(activity, 12));
             item.setBackground(pill);
         }
 
         FrameLayout iconWrap = new FrameLayout(activity);
-        int wrap = center ? dp(activity, 39) : dp(activity, 31);
+        int wrap = center ? dp(activity, 39) : dp(activity, 27);
         LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(wrap, wrap);
         item.addView(iconWrap, wrapLp);
 
@@ -132,18 +131,13 @@ public final class CustomerBottomNavigation {
                     Color.parseColor(active ? "#A9D7FF" : "#65B8FF"));
             iconWrap.setBackground(centerBg);
             iconWrap.setElevation(dp(activity, active ? 8 : 5));
-        } else if (active && activeIndex != CustomerPageTransition.HOME) {
-            GradientDrawable activeCircle = new GradientDrawable();
-            activeCircle.setShape(GradientDrawable.OVAL);
-            activeCircle.setColor(Color.parseColor(dark ? "#1D5DAFFF" : "#D9ECFF"));
-            iconWrap.setBackground(activeCircle);
         }
 
         ImageView icon = new ImageView(activity);
         int drawableId = activity.getResources().getIdentifier(iconName, "drawable", activity.getPackageName());
         if (drawableId != 0) icon.setImageResource(drawableId);
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        int pad = center ? dp(activity, 9) : dp(activity, 6);
+        int pad = center ? dp(activity, 9) : dp(activity, 5);
         icon.setPadding(pad, pad, pad, pad);
         if (center) {
             icon.setColorFilter(Color.WHITE);
@@ -191,13 +185,13 @@ public final class CustomerBottomNavigation {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{
                         Color.parseColor(dark ? "#F2142940" : "#FFFFFFFF"),
-                        Color.parseColor(dark ? "#F208182B" : home ? "#FFFFFFFF" : "#EAF2FD")
+                        Color.parseColor(dark ? "#F208182B" : "#FFFFFFFF")
                 }
         );
-        bg.setStroke(dp(activity, 1), Color.parseColor(dark ? "#355A83A8" : home ? "#ECF2F9" : "#C7D8EC"));
+        bg.setStroke(dp(activity, 1), Color.parseColor(dark ? "#355A83A8" : "#DFE7F1"));
         bg.setCornerRadii(new float[]{
-                dp(activity, 22), dp(activity, 22),
-                dp(activity, 22), dp(activity, 22),
+                dp(activity, 16), dp(activity, 16),
+                dp(activity, 16), dp(activity, 16),
                 0, 0, 0, 0
         });
         return bg;

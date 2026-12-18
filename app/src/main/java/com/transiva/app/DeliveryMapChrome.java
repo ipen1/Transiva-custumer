@@ -11,17 +11,21 @@ import androidx.core.graphics.Insets;
 
 /** Shared full-map layout for delivery booking, without owning order or selection state. */
 final class DeliveryMapChrome {
+    // Local callback instead of java.util.function.BooleanSupplier (introduced in API 24).
+    // Java 8 lambda desugaring supports this interface on the Direct flavor's API 23.
+    interface CheckoutState { boolean isCheckout(); }
+
     private final Activity host;
     private final FrameLayout page;
     private final View header, dock, shade, gps;
     private final TransivaGoogleMapView map;
-    private final java.util.function.BooleanSupplier checkout;
+    private final CheckoutState checkout;
     private boolean searching, disposed;
     private View fitControl;
     private int lastLeft=-1,lastTop=-1,lastBottom=-1;
 
     DeliveryMapChrome(Activity host, FrameLayout page, View mapBox, View header, View dock,
-                      TransivaGoogleMapView map, View gps, java.util.function.BooleanSupplier checkout) {
+                      TransivaGoogleMapView map, View gps, CheckoutState checkout) {
         this.host=host; this.page=page; this.header=header; this.dock=dock;
         this.map=map; this.gps=gps; this.checkout=checkout;
         detach(mapBox); detach(header); detach(dock);
@@ -80,11 +84,11 @@ final class DeliveryMapChrome {
         if(lastLeft!=left||lastTop!=top||lastBottom!=bottom){
             lastLeft=left;lastTop=top;lastBottom=bottom;
             map.setFloatingRideInsets(left,top,bottom);
-            if(checkout.getAsBoolean()&&!searching)map.post(()->{if(!disposed&&checkout.getAsBoolean()&&!searching)map.fitAll();});
+            if(checkout.isCheckout()&&!searching)map.post(()->{if(!disposed&&checkout.isCheckout()&&!searching)map.fitAll();});
         }
         FrameLayout.LayoutParams g=(FrameLayout.LayoutParams)gps.getLayoutParams();
         int gb=Math.max(bars.bottom,bottom)+dp(8);
-        boolean showFit=fitControl!=null&&!hide&&checkout.getAsBoolean();
+        boolean showFit=fitControl!=null&&!hide&&checkout.isCheckout();
         if(fitControl!=null){
             fitControl.setVisibility(showFit?View.VISIBLE:View.GONE);
             FrameLayout.LayoutParams f=(FrameLayout.LayoutParams)fitControl.getLayoutParams();

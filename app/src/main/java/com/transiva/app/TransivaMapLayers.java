@@ -73,7 +73,19 @@ final class TransivaMapLayers {
         if(button==null)return;
         FrameLayout.LayoutParams params=(FrameLayout.LayoutParams)button.getLayoutParams();
         int size=dp(host.getContext(),44);
-        int margin=top+dp(host.getContext(),10);
+        int margin=top+dp(host.getContext(),8);
+        if(params.width!=size || params.height!=size){
+            boolean dark=CustomerAppSettings.isDarkMode(host.getContext());
+            GradientDrawable glass=new GradientDrawable();
+            glass.setColor(dark?0xee142337:0xeeffffff);
+            glass.setCornerRadius(dp(host.getContext(),11));
+            glass.setStroke(dp(host.getContext(),1),dark?0xff46627c:0xffdce6f4);
+            button.setBackground(new android.graphics.drawable.InsetDrawable(
+                    new RippleDrawable(ColorStateList.valueOf(0x306799ea),glass,null),dp(host.getContext(),2)));
+            button.setStateListAnimator(null);
+            button.setElevation(dp(host.getContext(),1));
+            button.setTranslationZ(0);
+        }
         if(params.width!=size || params.height!=size || params.topMargin!=margin){
             params.width=size;params.height=size;params.topMargin=margin;
             button.setLayoutParams(params);

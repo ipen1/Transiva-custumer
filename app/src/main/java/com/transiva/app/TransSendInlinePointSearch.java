@@ -93,10 +93,18 @@ final class TransSendInlinePointSearch {
             input.setCompoundDrawableTintList(ColorStateList.valueOf(dark?0xff9bc9ff:0xff1e62b7));
             input.setCompoundDrawablePadding(dp(7));
             row.setPaddingRelative(0,0,dp(4),0);
-        } else input.setBackground(searchSurface);
+        } else {
+            row.setBackground(searchSurface);
+            input.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            android.graphics.drawable.Drawable icon=host.getDrawable(R.drawable.ic_smart_search);
+            if(icon!=null)icon.setBounds(0,0,dp(15),dp(15));
+            input.setCompoundDrawablesRelative(icon,null,null,null);
+            input.setCompoundDrawablePadding(dp(6));
+            row.setPaddingRelative(0,0,dp(4),0);
+        }
         input.setTextColor(ink);
         input.setHintTextColor(dark?0xffaabbd0:0xff66758a);
-        row.addView(input,new LinearLayout.LayoutParams(0,dp(44),1));
+        row.addView(input,new LinearLayout.LayoutParams(0,dp(persistent?44:40),1));
         Button action=new Button(host);
         action.setAllCaps(false);
         action.setText(persistent?"Tempel":"Peta");
@@ -114,8 +122,17 @@ final class TransSendInlinePointSearch {
             fill.setColor(dark?0xff244260:0xffe7f1ff);
             action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x300876e3),fill,null));
         }
+        if(!persistent){
+            DeliveryMapChrome.compact(action,dp(36),12);
+            action.setTextColor(dark?0xffb9dcff:0xff0954ad);
+            action.setContentDescription("Tutup pencarian dan pilih lokasi pada peta");
+            action.setPadding(dp(12),0,dp(12),0);
+            GradientDrawable pill=new GradientDrawable();
+            pill.setCornerRadius(dp(9));pill.setColor(dark?0xff244260:0xffe7f1ff);
+            action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x300876e3),pill,null));
+        }
         action.setOnClickListener(v->{if(persistent)paste();else closePanel.run();});
-        row.addView(action,new LinearLayout.LayoutParams(-2,dp(persistent?38:44)));
+        row.addView(action,new LinearLayout.LayoutParams(-2,dp(persistent?38:36)));
         panel.addView(row);
         scroll=new ScrollView(host) {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {

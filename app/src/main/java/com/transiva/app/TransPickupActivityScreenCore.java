@@ -195,9 +195,10 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             if (isCheckout() && (r-l != oldR-oldL || b-top != oldB-oldTop)) fitCheckout();
         });
         gpsMapBtn = outlineButton("⌖");
-        gpsMapBtn.setTextSize(20);
+        DeliveryMapChrome.compact(gpsMapBtn,dp(42),19);
+        gpsMapBtn.setPadding(0,0,0,0);
         gpsMapBtn.setElevation(dp(3));
-        FrameLayout.LayoutParams gpsLp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.BOTTOM);
+        FrameLayout.LayoutParams gpsLp = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.END | Gravity.BOTTOM);
         gpsLp.setMargins(0,0,dp(10),dp(10));
         viewport.addView(gpsMapBtn, gpsLp);
         gpsMapBtn.setOnClickListener(v -> { if (isCheckout()) { mapView.cancelCheckoutPreview(); fitCheckout(); } else loadPickupLocation(); });
@@ -212,7 +213,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             boolean wide = r-l>=dp(520) && r-l>b-top;
             android.view.ViewGroup.LayoutParams params = packageScroll.getLayoutParams();
             int height = wide ? Math.max(dp(72), Math.min(dp(330), (b-top) - dp(200)))
-                    : Math.min(dp(220), Math.max(dp(72), (b-top) / 3));
+                    : Math.min(dp(260), Math.max(dp(72), (b-top) * 38 / 100));
             if (params.height != height) {
                 params.height = height;
                 packageScroll.setLayoutParams(params);
@@ -267,14 +268,15 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         header.addView(titleRow);
         Button back=outlineButton("‹");
         back.setTextColor(Color.WHITE);
-        back.setTextSize(27);
+        DeliveryMapChrome.compact(back,dp(40),24);
         back.setPadding(0,0,0,0);
         DeliveryMapChrome.glass(this,back);
         back.setContentDescription("Kembali");
         back.setOnClickListener(v->handleBack());
-        titleRow.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        titleRow.addView(text("TransSend",getResources().getConfiguration().screenHeightDp<700?18:20,
-                "#FFFFFF",true),new LinearLayout.LayoutParams(0,-2,1));
+        titleRow.addView(back,new LinearLayout.LayoutParams(dp(40),dp(40)));
+        TextView title=text("TransSend",18,"#FFFFFF",true);
+        title.setPadding(dp(8),0,0,0);
+        titleRow.addView(title,new LinearLayout.LayoutParams(0,-2,1));
 
         ScrollView editor=new ScrollView(this){
             @Override protected void onMeasure(int width,int height) {
@@ -288,41 +290,48 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         mapEditor=editor;
         DeliveryMapChrome.surface(this,editor);
         LinearLayout.LayoutParams editorLp=new LinearLayout.LayoutParams(-1,-2);
-        editorLp.topMargin=dp(6);
+        editorLp.topMargin=dp(4);
         header.addView(editor,editorLp);
         pointFields=new LinearLayout(this);
         pointFields.setOrientation(LinearLayout.VERTICAL);
-        pointFields.setPadding(dp(7),dp(5),dp(7),dp(4));
-        editor.addView(pointFields,new ScrollView.LayoutParams(-1,-2));
+        LinearLayout routeSurface=row();
+        routeSurface.setGravity(Gravity.CENTER_VERTICAL);
+        routeSurface.setPadding(dp(5),dp(3),dp(5),dp(3));
+        editor.addView(routeSurface,new ScrollView.LayoutParams(-1,-2));
+        routeSurface.addView(pointFields,new LinearLayout.LayoutParams(0,-2,1));
 
-        pickupMapBtn=routeButton("#F1F8F5","#D5E8DF","#116138",R.drawable.ic_booking_pickup,R.drawable.ic_smart_search);
-        deliveryMapBtn=routeButton("#FDF3F3","#F0DADA","#B8201A",R.drawable.ic_booking_destination,R.drawable.ic_smart_search);
+        pickupMapBtn=routeButton("#00FFFFFF","#00FFFFFF","#173153",R.drawable.ic_booking_pickup,R.drawable.ic_smart_search);
+        deliveryMapBtn=routeButton("#00FFFFFF","#00FFFFFF","#173153",R.drawable.ic_booking_destination,R.drawable.ic_smart_search);
         pointFields.addView(pickupMapBtn);
         stopRows=new LinearLayout(this);
         stopRows.setOrientation(LinearLayout.VERTICAL);
         pointFields.addView(stopRows);
         LinearLayout.LayoutParams deliveryParams=new LinearLayout.LayoutParams(-1,-2);
-        deliveryParams.topMargin=dp(4);
+        deliveryParams.topMargin=0;
         pointFields.addView(deliveryMapBtn,deliveryParams);
         pickupMapBtn.setOnClickListener(v->openRoutePoint("pickup",-1));
         deliveryMapBtn.setOnClickListener(v->openRoutePoint("delivery",-1));
         routeUtility=row();
         routeUtility.setGravity(Gravity.CENTER_VERTICAL);
-        gpsStatus=text("GPS sedang mencari…",11,"#875217",false);
+        gpsStatus=text("GPS…",10,"#FFFFFF",true);
         gpsStatus.setGravity(Gravity.CENTER_VERTICAL);
-        gpsStatus.setMinHeight(dp(44));
+        gpsStatus.setMinHeight(dp(34));
+        gpsStatus.setPadding(dp(8),0,dp(8),0);
+        DeliveryMapChrome.glass(this,gpsStatus);
         gpsStatus.setCompoundDrawablePadding(dp(5));
-        gpsStatus.setCompoundDrawablesRelative(glyph(R.drawable.ic_booking_gps,14),null,null,null);
+        gpsStatus.setCompoundDrawablesRelative(glyph(R.drawable.ic_booking_gps,12),null,null,null);
         gpsStatus.setOnClickListener(v->{if(isCheckout()) selectMapMode("pickup");loadPickupLocation();});
-        routeUtility.addView(gpsStatus,new LinearLayout.LayoutParams(0,-2,1));
+        titleRow.addView(gpsStatus,new LinearLayout.LayoutParams(-2,dp(36)));
         stopMapBtn=outlineButton("+ Singgah");
-        stopMapBtn.setTextColor(0xff95510c);
-        stopMapBtn.setBackground(roundStroke("#FFF7E8","#EAC987",dp(18),1));
+        DeliveryMapChrome.compact(stopMapBtn,dp(40),11);
+        stopMapBtn.setTextColor(0xff164676);
+        stopMapBtn.setPadding(dp(8),0,dp(8),0);
+        stopMapBtn.setBackground(roundStroke("#EBF3FE","#D7E5F8",dp(11),1));
         stopMapBtn.setOnClickListener(v->{
             if(waypoints.length()<maxStops) openRoutePoint("stop",waypoints.length());
         });
         routeUtility.addView(stopMapBtn,new LinearLayout.LayoutParams(-2,-2));
-        pointFields.addView(routeUtility);
+        routeSurface.addView(routeUtility,new LinearLayout.LayoutParams(-2,-2));
 
         TransivaNetworkExecutor.execute(() -> {
             try {
@@ -344,11 +353,12 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         Button button=outlineButton("");
         button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         button.setTextColor(Color.parseColor(color));
-        button.setMaxLines(2);
+        DeliveryMapChrome.compact(button,dp(40),12);
+        button.setSingleLine(true);
         button.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        button.setPaddingRelative(dp(10),dp(4),dp(8),dp(4));
-        button.setCompoundDrawablePadding(dp(8));
-        button.setCompoundDrawablesRelative(glyph(startIcon,17),null,glyph(endIcon,18),null);
+        button.setPaddingRelative(dp(5),0,dp(5),0);
+        button.setCompoundDrawablePadding(dp(6));
+        button.setCompoundDrawablesRelative(glyph(startIcon,16),null,glyph(endIcon,14),null);
         button.setBackground(roundStroke(fill,border,dp(12),1));
         button.setElevation(0);
         button.setStateListAnimator(null);
@@ -377,7 +387,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             LinearLayout line=row();
             line.setBackground(roundStroke("#FFF7E8","#EAC987",dp(12),1));
             LinearLayout.LayoutParams lineParams=new LinearLayout.LayoutParams(-1,-2);
-            lineParams.topMargin=dp(4);
+            lineParams.topMargin=dp(2);
             stopRows.addView(line,lineParams);
             Button select=routeButton("#FFF7E8","#FFF7E8","#95510C",0,0);
             select.setElevation(0);
@@ -390,7 +400,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             remove.setTextColor(0xff95510c);
             remove.setBackgroundColor(Color.TRANSPARENT);
             remove.setContentDescription("Hapus Singgah "+(index+1));
-            line.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            DeliveryMapChrome.compact(remove,dp(40),18);
+            line.addView(remove,new LinearLayout.LayoutParams(dp(36),dp(40)));
             remove.setOnClickListener(v->{
                 if (submittingOrder) return;
                 closePointSearch();
@@ -422,10 +433,10 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 });
         searchHost=new LinearLayout(this);
         searchHost.setOrientation(LinearLayout.VERTICAL);
-        searchHost.setPadding(dp(9),dp(8),dp(9),dp(5));
+        searchHost.setPadding(dp(8),dp(5),dp(8),dp(4));
         DeliveryMapChrome.surface(this,searchHost);
         String label="pickup".equals(kind)?"Jemput":"stop".equals(kind)?"Singgah "+(index+1):"Tujuan";
-        searchHost.addView(text(label,13,"#173153",true));
+        searchHost.addView(text(label,12,"#173153",true));
         searchHost.addView(pointSearch.view());
         mapEditor.setVisibility(View.GONE);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);
@@ -455,11 +466,13 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private void buildBottomSheet(LinearLayout parent) {
         bottomSheet = new LinearLayout(this);
         bottomSheet.setOrientation(LinearLayout.VERTICAL);
-        bottomSheet.setPadding(dp(10), dp(5), dp(10), dp(5));
-        bottomSheet.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(16), 1));
+        bottomSheet.setPadding(dp(8), dp(5), dp(8), dp(6));
+        DeliveryMapChrome.surface(this,bottomSheet);
         parent.addView(bottomSheet, new LinearLayout.LayoutParams(-1, -2));
 
         packageScroll = new ScrollView(this);
+        packageScroll.setVerticalScrollBarEnabled(true);
+        packageScroll.setScrollbarFadingEnabled(false);
         int height = Math.min(235, Math.max(114, getResources().getConfiguration().screenHeightDp / 3));
         bottomSheet.addView(packageScroll, new LinearLayout.LayoutParams(-1, dp(height)));
         root = new LinearLayout(this);
@@ -468,6 +481,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         packageScroll.addView(root, new ScrollView.LayoutParams(-1, -2));
 
         confirmPointBtn = primaryButton("Tetapkan titik");
+        DeliveryMapChrome.compact(confirmPointBtn,dp(44),13);
         confirmPointBtn.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x44ffffff),
                 roundGradient("#064FD6","#086AF2",dp(11)),null));
@@ -487,6 +501,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private void renderStage() {
         boolean checkout = isCheckout();
         boolean stop="stop".equals(mapSelectionMode);
+        gpsStatus.setVisibility(checkout?View.GONE:View.VISIBLE);
         setPointLabel(pickupMapBtn,"Jemput",firstNonEmpty(pickupAddress,"Lokasi Anda"));
         setPointLabel(deliveryMapBtn,"Tujuan",firstNonEmpty(deliveryAddress,"Cari tempat / tempel link Maps"));
         renderStopRows();
@@ -500,7 +515,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         confirmPointBtn.setVisibility(checkout ? View.GONE : View.VISIBLE);
         checkoutFooter.setVisibility(checkout ? View.VISIBLE : View.GONE);
         packageScroll.setVisibility(checkout && detailsOpen ? View.VISIBLE : View.GONE);
-        detailsButton.setText(detailsOpen ? "Tutup detail" : "Detail paket");
+        detailsButton.setText(detailsOpen ? "Tutup detail ▴" : "Detail paket ›");
         gpsMapBtn.setContentDescription(checkout ? "Tampilkan seluruh rute" : "Lokasi saya");
         gpsMapBtn.setText(checkout?"⛶":"⌖");
         if (checkout) mapView.showOrderAction(false,null);
@@ -516,10 +531,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
     private void setPointLabel(Button button,String title,String address) {
         String label=address.replace('\n',' ');
-        android.text.SpannableString styled=new android.text.SpannableString(title+"\n"+label);
-        styled.setSpan(new android.text.style.ForegroundColorSpan(0xff173153),
-                title.length()+1,styled.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        button.setText(styled);
+        String shortLabel=DeliveryMapChrome.routeLabel(label);
+        boolean endpoint=button==pickupMapBtn||button==deliveryMapBtn;
+        button.setText(endpoint&&isCheckout()?shortLabel:title+" · "+shortLabel);
         button.setContentDescription(title+", "+label);
     }
 
@@ -716,30 +730,44 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
     protected void buildItemCard() {
         LinearLayout card = card();
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        card.addView(text("Detail paket", 15, "#0B3A78", true));
+        card.setPadding(dp(8), dp(6), dp(8), dp(6));
+        card.addView(text("Detail paket", 13, "#0B3A78", true));
         itemNameInput = edit("Nama barang");
-        addInner(card, itemNameInput, dp(6));
+        
         itemValueInput = edit("Nilai barang (Rp)");
         itemValueInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        addInner(card, itemValueInput, dp(6));
+        addInputPair(card,itemNameInput,itemValueInput);
         receiverNameInput = edit("Nama penerima");
-        addInner(card, receiverNameInput, dp(6));
+        
         receiverPhoneInput = edit("Nomor HP penerima");
         receiverPhoneInput.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
-        addInner(card, receiverPhoneInput, dp(6));
+        addInputPair(card,receiverNameInput,receiverPhoneInput);
         noteInput = edit("Catatan driver (opsional)");
         noteInput.setSingleLine(false); noteInput.setMinLines(2); noteInput.setMaxLines(3); noteInput.setGravity(Gravity.TOP | Gravity.START);
         addInner(card, noteInput, dp(6));
-        noteInput.getLayoutParams().height = dp(62);
+        noteInput.getLayoutParams().height = dp(54);
         addWithMargin(card, 0, 0, 0, dp(8));
     }
 
 
 
+    private void addInputPair(LinearLayout parent,EditText first,EditText second){
+        // On narrow or large-font layouts preserve full-width readable fields.
+        android.content.res.Configuration config=getResources().getConfiguration();
+        if(config.screenWidthDp<340||config.fontScale>1.25f){
+            addInner(parent,first,dp(4));addInner(parent,second,dp(4));return;
+        }
+        LinearLayout pair=row();
+        LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,dp(44),1);
+        a.rightMargin=dp(4);
+        pair.addView(first,a);pair.addView(second,new LinearLayout.LayoutParams(0,dp(44),1));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(5);
+        parent.addView(pair,lp);
+    }
+
     private void buildOptionCard() {
         LinearLayout card = card();
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setPadding(dp(8), dp(6), dp(8), dp(6));
 
         LinearLayout titleRow = row();
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -801,21 +829,31 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private void buildSummaryCard() {
         LinearLayout summary = row();
         summary.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout fare = new LinearLayout(this);
-        fare.setOrientation(LinearLayout.VERTICAL);
-        priceText = text("Ongkir · —", 18, "#0B3A78", true);
-        distanceText = text("", 11, "#536B83", false);
-        distanceText.setMaxLines(2);
-        distanceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        fare.addView(priceText);
-        fare.addView(distanceText);
-        summary.addView(fare, new LinearLayout.LayoutParams(0, -2, 1));
-        detailsButton = outlineButton("Detail paket");
+        LinearLayout trip=new LinearLayout(this);trip.setOrientation(LinearLayout.VERTICAL);
+        distanceText=text("",11,"#536B83",false);
+        distanceText.setMaxLines(2);distanceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        trip.addView(distanceText);
+        detailsButton=outlineButton("Detail paket ›");
+        DeliveryMapChrome.compact(detailsButton,dp(36),11);
+        detailsButton.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        detailsButton.setPadding(dp(8),0,dp(8),0);
+        detailsButton.setBackground(roundStroke("#EBF3FE","#D7E5F8",dp(9),1));
         detailsButton.setOnClickListener(v -> setDetailsOpen(!detailsOpen));
-        summary.addView(detailsButton, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams detailLp=new LinearLayout.LayoutParams(-2,-2);detailLp.topMargin=dp(3);
+        trip.addView(detailsButton,detailLp);
+        summary.addView(trip,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout fare=new LinearLayout(this);fare.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);fare.setOrientation(LinearLayout.VERTICAL);
+        TextView fareLabel=text("Ongkir",10,"#536B83",false);fareLabel.setGravity(Gravity.END);fare.addView(fareLabel);
+        priceText=text("Rp —",19,"#0B3A78",true);
+        priceText.setSingleLine(true);priceText.setEllipsize(android.text.TextUtils.TruncateAt.END);priceText.setGravity(Gravity.END);
+        if(android.os.Build.VERSION.SDK_INT>=26)
+            priceText.setAutoSizeTextTypeUniformWithConfiguration(11,19,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        fare.addView(priceText,new LinearLayout.LayoutParams(-1,dp(30)));
+        summary.addView(fare,new LinearLayout.LayoutParams(0,-2,1));
         checkoutFooter.addView(summary);
 
         orderBtn = primaryButton("Kirim paket");
+        DeliveryMapChrome.compact(orderBtn,dp(44),13);
         orderBtn.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x44ffffff),
                 roundGradient("#064FD6","#086AF2",dp(11)),null));
@@ -950,20 +988,20 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     deliveryFee=quotedFee;distanceKm=quotedDistance;setLoading(false);
                     distanceText.setText(String.format(new Locale("id", "ID"), "%.2f km", distanceKm)
                             + ("balance".equals(paymentMethod) ? " · TransPay" : " · Tunai"));
-                    priceText.setText("Ongkir: "+rupiah(deliveryFee));
+                    priceText.setText(rupiah(deliveryFee));
                     updateCheckoutButton();
                 });
             }catch(Exception e){networkScope.post(mainHandler,()->{
                 if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
                 pickupFareGate.reject(quoteTicket);setLoading(false);
-                priceText.setText("Ongkir belum tersedia");
+                priceText.setText("Belum tersedia");
                 distanceText.setText(firstNonEmpty(e.getMessage(), "Coba hitung ulang."));
                 updateCheckoutButton();
             });}
         },()->networkScope.post(mainHandler,()->{
             if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
             pickupFareGate.reject(quoteTicket);setLoading(false);
-            priceText.setText("Ongkir belum tersedia");
+            priceText.setText("Belum tersedia");
             distanceText.setText("Sistem sedang sibuk. Coba lagi.");
             updateCheckoutButton();
         }));
@@ -1307,7 +1345,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     private int checkSelfPermissionSafe(String p) { try { if (android.os.Build.VERSION.SDK_INT >= 23) return checkSelfPermission(p); return PackageManager.PERMISSION_GRANTED; } catch (Exception e) { return PackageManager.PERMISSION_DENIED; } }
-    private EditText edit(String hint) { EditText e = new EditText(this); e.setHint(hint); e.setTextSize(14); e.setSingleLine(true); e.setTextColor(Color.parseColor("#0F172A")); e.setHintTextColor(Color.parseColor("#94A3B8")); e.setPadding(dp(14),0,dp(14),0); e.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(12), 1)); return e; }
+    private EditText edit(String hint) { EditText e = new EditText(this); e.setHint(hint); e.setTextSize(12); e.setSingleLine(true); e.setTextColor(Color.parseColor("#0F172A")); e.setHintTextColor(Color.parseColor("#94A3B8")); e.setPadding(dp(9),0,dp(8),0); e.setBackground(roundStroke("#FFFFFF", "#D7E6F8", dp(12), 1)); return e; }
     private LinearLayout row() { LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.HORIZONTAL); return r; }
     private void addChoice(LinearLayout row, Button a, Button b) { row.addView(a, new LinearLayout.LayoutParams(0, -2, 1)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.setMargins(dp(10),0,0,0); row.addView(b, lp); }
     private void addInner(LinearLayout parent, View v, int top) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48)); lp.setMargins(0, top, 0, 0); parent.addView(v, lp); }

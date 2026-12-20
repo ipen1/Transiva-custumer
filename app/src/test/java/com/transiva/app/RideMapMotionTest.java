@@ -30,4 +30,21 @@ public class RideMapMotionTest {
         assertTrue(RideMapMotion.needsAccessLine(15));
         assertFalse(RideMapMotion.needsAccessLine(Double.NaN));
     }
+    @Test public void projectionFindsMiddleOfSparseRoadSegment(){
+        double[][] road={{-0.9,119.8},{-0.9,119.82},{-0.92,119.82}};
+        assertEquals(.5,RideMapMotion.routeProjection(road,-0.901,119.81,0),.001);
+    }
+    @Test public void projectionNeverRewindsEarlierStop(){
+        double[][] road={{1,119},{1,120},{1,121}};
+        assertEquals(1.5,RideMapMotion.routeProjection(road,1,119.3,1.5),.001);
+    }
+    @Test public void projectionHandlesDatelineAndRepeatedVertices(){
+        double[][] road={{1,179},{1,179},{1,-179}};
+        assertEquals(1.5,RideMapMotion.routeProjection(road,1,180,0),.001);
+    }
+    @Test public void bearingEasingIsBoundedAndSymmetric(){
+        assertEquals(0,RideMapMotion.smoothHeading(0),0);
+        assertEquals(.5,RideMapMotion.smoothHeading(.5),.001);
+        assertEquals(1,RideMapMotion.smoothHeading(1),0);
+    }
 }

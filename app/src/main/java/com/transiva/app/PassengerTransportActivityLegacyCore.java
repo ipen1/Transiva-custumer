@@ -408,7 +408,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
         TextView title = text(serviceTitle(), compactScreen ? 18 : 19, "#FFFFFF", true);
         title.setIncludeFontPadding(false);
-        title.setShadowLayer(dp(3),0,dp(1),0xCC06162C);
+        DeliveryMapChrome.readableTitle(title);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         editRouteButton = smallButton("Ubah rute", "#FFFFFF", "#075BDD", "#A9CCFF");
         compactBookingButton(editRouteButton);
@@ -450,7 +450,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         routeLabels.addView(routePickup);
         routeLabels.addView(routeDestination);
         collapsedRoute.addView(routeLabels, new LinearLayout.LayoutParams(0, -2, 1));
-        stopChip = smallButton("Singgah", "#ECF4FF", "#164676", "#D7E5F8");
+        stopChip = smallButton("Singgah", "#FFF6E8", "#99520C", "#F0D8AB");
         compactBookingButton(stopChip);
         stopChip.setMinHeight(dp(36));
         stopChip.setMinimumHeight(dp(36));
@@ -525,9 +525,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         pickupGpsBadge.setCompoundDrawablesRelative(pointGlyph(R.drawable.ic_booking_gps,14),null,null,null);
         pickupGpsBadge.setOnClickListener(v -> showGpsPickupDialog());
         pointUtilityRow.addView(pickupGpsBadge, new LinearLayout.LayoutParams(0, dp(35), 1));
-        waypointHeaderAdd = smallButton("＋ Singgah", "#ECF4FF", "#164676", "#D7E5F8");
+        waypointHeaderAdd = smallButton("＋ Singgah", "#FFF6E8", "#99520C", "#F0D8AB");
         compactBookingButton(waypointHeaderAdd);
-        waypointHeaderAdd.setBackground(rideRipple("#EBF3FE","#D7E5F8",11));
+        waypointHeaderAdd.setBackground(rideRipple("#FFF6E8","#F0D8AB",11));
         waypointHeaderAdd.setContentDescription("Tambah persinggahan, opsional, maksimal tiga titik");
         waypointHeaderAdd.setOnClickListener(v -> showWaypointDialog());
         pointUtilityRow.addView(waypointHeaderAdd, new LinearLayout.LayoutParams(dp(88), dp(34)));
@@ -558,13 +558,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         // over both bright satellite imagery and the standard map.
         floatingHeaderShade=new View(this);
         floatingHeaderShade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xB0091B30,0x73091B30,0x00091B30}));
+                DeliveryMapChrome.headerColors(false)));
         floatingHeaderShade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CustomerAppSettings.preserveArtwork(floatingHeaderShade);
         page.addView(floatingHeaderShade,1,new FrameLayout.LayoutParams(-1,dp(104),Gravity.TOP|Gravity.LEFT));
 
         mapView = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.PICKER);
         mapView.enableFloatingRideChrome();
+        mapView.setFloatingHeaderShade(floatingHeaderShade);
         mapView.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{
             if (checkoutRouteVisible && !editingCheckoutPoint && !selectingWaypoint
                     && (r-l!=oldR-oldL || b-t!=oldB-oldT)) mapView.post(()->{
@@ -983,6 +984,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private void bookingControlIcon(Button button, int id) {
         button.setCompoundDrawablePadding(dp(3));
         button.setCompoundDrawablesRelative(pointGlyph(id, 13), null, null, null);
+        DeliveryMapChrome.centerAction(button);
     }
 
     private void updateVoucherAction(boolean selected, int discount) {
@@ -2908,8 +2910,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     int count=frames.size();
                     confirmedAvailabilityGeneration=generation;
                     showDriverAvailability(count==0
-                            ? "Belum ada driver tersedia di sekitar titik jemput"
-                            : "Driver terdeteksi di sekitar titik jemput",count==0?0:1);
+                            ? "Belum ada driver tersedia di sekitar jemput"
+                            : "Driver terdeteksi di sekitar jemput",count==0?0:1);
                 });
             } catch (Exception ignored) { /* Keep the last successful map result. */ }
         }, null);

@@ -38,6 +38,27 @@ final class RideMapMotion {
         long max=Math.min(3600,Math.max(850,elapsedMs*3/4));
         return Math.max(650,Math.min(preferred,max));
     }
+    /** Closest point on the ordered route suffix, not merely a route vertex.
+     * Returns segment index + fraction, monotonically nondecreasing for stops. */
+    static double routeProjection(double[][] route,double lat,double lng,double minimum){
+        double scale=Math.max(1e-6,Math.cos(Math.toRadians(lat)));
+        int first=Math.max(0,Math.min(route.length-2,(int)Math.floor(minimum)));
+        double result=minimum,best=Double.POSITIVE_INFINITY;
+        for(int i=first;i<route.length-1;i++){
+            double ax=shortestTurn(lng,route[i][1])*scale,ay=route[i][0]-lat;
+            double dx=shortestTurn(route[i][1],route[i+1][1])*scale,dy=route[i+1][0]-route[i][0];
+            double len=dx*dx+dy*dy;
+            double lower=i==first?Math.max(0,Math.min(1,minimum-i)):0;
+            double f=len==0?lower:Math.max(lower,Math.min(1,-(ax*dx+ay*dy)/len));
+            double x=ax+dx*f,y=ay+dy*f,d=x*x+y*y;
+            if(d<best){best=d;result=i+f;}
+        }
+        return result;
+    }
+    static double smoothHeading(double fraction){
+        return fraction*fraction*(3-2*fraction);
+    }
+
     static boolean needsAccessLine(double distanceMeters){
         return Double.isFinite(distanceMeters)&&distanceMeters>1.0;
     }

@@ -32,10 +32,11 @@ final class DeliveryMapChrome {
         page.addView(mapBox,0,new FrameLayout.LayoutParams(-1,-1));
         shade=new View(host);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xC8092039,0x66092039,Color.TRANSPARENT}));
+                headerColors(false)));
         shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CustomerAppSettings.preserveArtwork(shade);
         page.addView(shade,1,new FrameLayout.LayoutParams(-1,dp(110),Gravity.TOP));
+        map.setFloatingHeaderShade(shade);
         page.addView(header,position(Gravity.TOP|Gravity.LEFT));
         page.addView(dock,position(Gravity.BOTTOM|Gravity.LEFT));
         dock.setElevation(dp(5)); header.setElevation(dp(6));
@@ -76,7 +77,7 @@ final class DeliveryMapChrome {
         int gravity=Gravity.BOTTOM|(opposite?Gravity.RIGHT:Gravity.LEFT);
         if(d.width!=panel||d.bottomMargin!=bm||d.gravity!=gravity){d.width=panel;d.bottomMargin=bm;d.gravity=gravity;dock.setLayoutParams(d);}
         FrameLayout.LayoutParams s=(FrameLayout.LayoutParams)shade.getLayoutParams();
-        int shadeW=wide?panel+dp(18):-1,shadeH=bars.top+dp(75);
+        int shadeW=wide?panel+dp(18):-1,shadeH=bars.top+dp(96);
         if(s.width!=shadeW||s.height!=shadeH){s.width=shadeW;s.height=shadeH;shade.setLayoutParams(s);}
         int left=wide?panel+dp(18):0;
         int top=wide?bars.top:header.getHeight()+tm+dp(5);
@@ -98,6 +99,52 @@ final class DeliveryMapChrome {
         if(g.bottomMargin!=gb){g.bottomMargin=gb;gps.setLayoutParams(g);}
         gps.setVisibility(hide?View.GONE:View.VISIBLE);
     }
+    // Strong at the wordmark, fading away before the route card, for road and satellite maps.
+    static int[] headerColors(boolean satellite){
+        return satellite?new int[]{0xDD092039,0xAF092039,0x00092039}:
+                new int[]{0xEF092039,0xDC092039,0x00092039};
+    }
+    static void readableTitle(android.widget.TextView title){
+        title.setTextColor(Color.WHITE);title.setIncludeFontPadding(false);
+        title.setShadowLayer(CustomerUiPrimitives.dp(title.getContext(),3),0,
+                CustomerUiPrimitives.dp(title.getContext(),1),0xDD06162C);
+        CustomerAppSettings.preserveArtwork(title);
+    }
+
+    /** WRAP_CONTENT editor with a viewport cap, never an artificial empty panel. */
+    static final class CappedScroll extends android.widget.ScrollView{
+        private int cap;
+        CappedScroll(android.content.Context context,int cap){super(context);this.cap=cap;}
+        void setCap(int value){if(cap!=value){cap=value;requestLayout();}}
+        @Override protected void onMeasure(int w,int h){
+            int limit=cap;
+            if(MeasureSpec.getMode(h)!=MeasureSpec.UNSPECIFIED)limit=Math.min(limit,MeasureSpec.getSize(h));
+            super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.max(0,limit),MeasureSpec.AT_MOST));
+        }
+    }
+
+    /** Center icon and label as a single group without changing button text or click listeners. */
+    static void centerAction(android.widget.Button b){
+        b.setGravity(Gravity.CENTER);
+        Runnable align=()->{
+            android.graphics.drawable.Drawable[] drawables=b.getCompoundDrawablesRelative();
+            if(drawables[0]==null||b.getWidth()==0)return;
+            int min=CustomerUiPrimitives.dp(b.getContext(),4);
+            float group=b.getPaint().measureText(b.getText().toString())+
+                    drawables[0].getBounds().width()+b.getCompoundDrawablePadding();
+            int pad=Math.max(min,(int)((b.getWidth()-group)/2f));
+            if(b.getPaddingStart()!=pad||b.getPaddingEnd()!=pad)
+                b.setPaddingRelative(pad,b.getPaddingTop(),pad,b.getPaddingBottom());
+        };
+        b.addOnLayoutChangeListener((v,l,t,r,bot,ol,ot,or,ob)->align.run());
+        b.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){b.post(align);}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        b.post(align);
+    }
+
     static void surface(Activity host,View v){
         GradientDrawable fill=new GradientDrawable();
         fill.setColor(0xF8FFFFFF);fill.setCornerRadius(CustomerUiPrimitives.dp(host,15));
@@ -128,7 +175,10 @@ final class DeliveryMapChrome {
     }
 
     static void animateIn(View v){
-        if(android.os.Build.VERSION.SDK_INT>=26&&!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        if(android.os.Build.VERSION.SDK_INT>=26?!android.animation.ValueAnimator.areAnimatorsEnabled():
+                android.provider.Settings.Global.getFloat(v.getContext().getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)<=0f)return;
+        v.animate().cancel();
         v.setPivotX(0);v.setPivotY(0);v.setAlpha(.55f);v.setTranslationY(-CustomerUiPrimitives.dp(v.getContext(),6));v.setScaleX(.97f);
         v.animate().alpha(1).translationY(0).scaleX(1).setDuration(210)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();

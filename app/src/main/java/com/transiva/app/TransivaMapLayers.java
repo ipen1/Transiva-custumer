@@ -23,6 +23,10 @@ final class TransivaMapLayers {
     }
 
     static void install(FrameLayout host, GoogleMap map, boolean defaultSatellite) {
+        install(host,map,defaultSatellite,null);
+    }
+
+    static void install(FrameLayout host, GoogleMap map, boolean defaultSatellite, Runnable onLayerChanged) {
         Context context = host.getContext();
         SharedPreferences preferences = context.getSharedPreferences("transiva_map_layers", Context.MODE_PRIVATE);
         boolean dark = CustomerAppSettings.isDarkMode(context);
@@ -58,6 +62,7 @@ final class TransivaMapLayers {
             apply(context, map, CustomerAppSettings.isDarkMode(context), next);
             preferences.edit().putBoolean("satellite", next).apply();
             describe(button, next);
+            if(onLayerChanged!=null)onLayerChanged.run();
         });
     }
 

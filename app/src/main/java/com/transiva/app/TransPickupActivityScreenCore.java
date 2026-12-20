@@ -211,13 +211,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
         page.addOnLayoutChangeListener((v, l, top, r, b, oldL, oldTop, oldR, oldB) -> {
             boolean wide = r-l>=dp(520) && r-l>b-top;
-            android.view.ViewGroup.LayoutParams params = packageScroll.getLayoutParams();
             int height = wide ? Math.max(dp(72), Math.min(dp(330), (b-top) - dp(200)))
                     : Math.min(dp(260), Math.max(dp(72), (b-top) * 38 / 100));
-            if (params.height != height) {
-                params.height = height;
-                packageScroll.setLayoutParams(params);
-            }
+            ((DeliveryMapChrome.CappedScroll)packageScroll).setCap(height);
         });
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         deliveryChrome=new DeliveryMapChrome(this,page,viewport,mapHeader,bottomSheet,mapView,gpsMapBtn,this::isCheckout);
@@ -275,7 +271,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         back.setOnClickListener(v->handleBack());
         titleRow.addView(back,new LinearLayout.LayoutParams(dp(40),dp(40)));
         TextView title=text("TransSend",18,"#FFFFFF",true);
-        title.setPadding(dp(8),0,0,0);
+        title.setPadding(dp(8),0,0,0);DeliveryMapChrome.readableTitle(title);
         titleRow.addView(title,new LinearLayout.LayoutParams(0,-2,1));
 
         ScrollView editor=new ScrollView(this){
@@ -324,9 +320,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         titleRow.addView(gpsStatus,new LinearLayout.LayoutParams(-2,dp(36)));
         stopMapBtn=outlineButton("+ Singgah");
         DeliveryMapChrome.compact(stopMapBtn,dp(40),11);
-        stopMapBtn.setTextColor(0xff164676);
+        stopMapBtn.setTextColor(0xff99520c);
         stopMapBtn.setPadding(dp(8),0,dp(8),0);
-        stopMapBtn.setBackground(roundStroke("#EBF3FE","#D7E5F8",dp(11),1));
+        stopMapBtn.setBackground(roundStroke("#FFF6E8","#F0D8AB",dp(11),1));
         stopMapBtn.setOnClickListener(v->{
             if(waypoints.length()<maxStops) openRoutePoint("stop",waypoints.length());
         });
@@ -470,11 +466,12 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         DeliveryMapChrome.surface(this,bottomSheet);
         parent.addView(bottomSheet, new LinearLayout.LayoutParams(-1, -2));
 
-        packageScroll = new ScrollView(this);
+        packageScroll = new DeliveryMapChrome.CappedScroll(this,dp(235));
         packageScroll.setVerticalScrollBarEnabled(true);
         packageScroll.setScrollbarFadingEnabled(false);
         int height = Math.min(235, Math.max(114, getResources().getConfiguration().screenHeightDp / 3));
-        bottomSheet.addView(packageScroll, new LinearLayout.LayoutParams(-1, dp(height)));
+        ((DeliveryMapChrome.CappedScroll)packageScroll).setCap(dp(height));
+        bottomSheet.addView(packageScroll, new LinearLayout.LayoutParams(-1, -2));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, dp(5));
@@ -818,6 +815,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         balanceBtn = choiceButton("TransPay", false);
         PaymentMethodRows.decorate(cashBtn, 0);
         PaymentMethodRows.decorate(balanceBtn, 1);
+        DeliveryMapChrome.centerAction(cashBtn);DeliveryMapChrome.centerAction(balanceBtn);
         addChoice(row, cashBtn, balanceBtn);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(10), 0, 0);
         card.addView(row, lp);
@@ -879,6 +877,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             }
         }
         renderStage();
+        if(open)DeliveryMapChrome.animateIn(packageScroll);
         fitCheckout();
     }
 

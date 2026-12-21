@@ -727,6 +727,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         String merchantStatus = firstNonEmpty(order.optString("merchant_status", ""), res.optString("merchant_status", "")).trim().toLowerCase(Locale.US);
         boolean transport=orderSource.contains("pickup")||java.util.Arrays.asList("transride","transbike","transcar","ride","bike","motor","car","transshop","transtitip","shop","titip","transsend","pickup").contains(orderType);
         activeRouteProfile=transport?("car".equals(activeDriverType)?"car":"motor"):"legacy";
+        if(mapView!=null)mapView.setLocalRoadProfile(transport?activeRouteProfile:"");
         if (mapView != null) mapView.setMerchantPickupService(orderType);
         driverChatIntent = !trackingOnly && !orderId.isEmpty() && CustomerOrderState.hasDriver(status)
                 ? new Intent(this, CustomerChatRoomActivity.class)

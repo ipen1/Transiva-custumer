@@ -660,6 +660,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         root.addView(mapBox, mapLp);
 
         mapView = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.PICKER);
+        mapView.setLocalRoadProfile("motor");
         FrameLayout.LayoutParams webLp = new FrameLayout.LayoutParams(-1, -1);
         if(!premium)webLp.setMargins(dp(1), dp(1), dp(1), dp(1));
         mapBox.addView(mapView, webLp);

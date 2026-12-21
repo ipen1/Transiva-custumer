@@ -192,6 +192,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         FrameLayout viewport = new FrameLayout(this);
         content.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         mapView = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.PICKER);
+        mapView.setLocalRoadProfile("motor");
         mapView.useNumberedRideStops();
         mapView.enableFloatingRideChrome();
         mapView.useExternalPickerAction();

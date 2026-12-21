@@ -89,6 +89,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private final TransivaNetworkMonitor.Listener networkListener;
 
     private GoogleMap googleMap;
+    private LocalRoadOverlayV2 localRoadOverlay;private String localRoadProfile="";
+    public void setLocalRoadProfile(String profile){String next=profile==null?"":profile;if(next.equals(localRoadProfile))return;localRoadProfile=next;if(localRoadOverlay!=null)localRoadOverlay.refresh();}
     private LatLng startupCenter;
     private float startupZoom = 17f;
     private Listener listener;
@@ -338,6 +340,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     @Override
     public void onMapReady(GoogleMap map) {
         googleMap = map;
+        if(localRoadOverlay!=null)localRoadOverlay.close();
+        localRoadOverlay=LocalRoadOverlayV2.google(getContext(),map,()->localRoadProfile);localRoadOverlay.active(pickerResumed);
         map.setOnCameraMoveListener(merchantPopup::position);
         map.setOnMapClickListener(point -> merchantPopup.dismiss());
         TransivaMapLayers.install(this, map, floatingRideChrome, this::syncFloatingHeaderShade);
@@ -1654,10 +1658,11 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     public void onStartMap() { try { nativeMapView.onStart(); } catch (Exception ignored) {} }
-    public void onResumeMap() { pickerResumed = true; refreshPinHover(); try { nativeMapView.onResume(); } catch (Exception ignored) {} }
-    public void onPauseMap() { pickerResumed = false; cancelCheckoutAnimation(true); cancelPinMotion(); settleRideDriverMarkers(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
+    public void onResumeMap() { pickerResumed = true; if(localRoadOverlay!=null)localRoadOverlay.active(true); refreshPinHover(); try { nativeMapView.onResume(); } catch (Exception ignored) {} }
+    public void onPauseMap() { pickerResumed = false; if(localRoadOverlay!=null)localRoadOverlay.active(false); cancelCheckoutAnimation(true); cancelPinMotion(); settleRideDriverMarkers(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
     public void onStopMap() { try { nativeMapView.onStop(); } catch (Exception ignored) {} }
     public void onDestroyMap() {
+        if(localRoadOverlay!=null){localRoadOverlay.close();localRoadOverlay=null;}
         pickerResumed = false;
         cancelCheckoutAnimation(true);
         cancelPinMotion();

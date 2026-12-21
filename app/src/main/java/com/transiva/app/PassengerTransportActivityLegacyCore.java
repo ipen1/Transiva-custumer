@@ -577,6 +577,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         page.addView(floatingHeaderShade,1,new FrameLayout.LayoutParams(-1,dp(104),Gravity.TOP|Gravity.LEFT));
 
         mapView = new TransivaGoogleMapView(this, TransivaGoogleMapView.Mode.PICKER);
+        mapView.setLocalRoadProfile(isCarService()?"car":"motor");
         mapView.enableFloatingRideChrome();
         mapView.setFloatingHeaderShade(floatingHeaderShade);
         mapView.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{

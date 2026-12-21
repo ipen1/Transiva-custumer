@@ -725,7 +725,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         String orderType = firstNonEmpty(order.optString("order_type", ""), res.optString("order_type", "")).trim().toLowerCase(Locale.US);
         String merchantStatus = firstNonEmpty(order.optString("merchant_status", ""), res.optString("merchant_status", "")).trim().toLowerCase(Locale.US);
-        boolean transport=orderSource.contains("pickup")||java.util.Arrays.asList("transride","transbike","transcar","ride","bike","motor","car","transshop","transtitip","shop","transsend","pickup").contains(orderType);
+        boolean transport=orderSource.contains("pickup")||java.util.Arrays.asList("transride","transbike","transcar","ride","bike","motor","car","transshop","transtitip","shop","titip","transsend","pickup").contains(orderType);
         activeRouteProfile=transport?("car".equals(activeDriverType)?"car":"motor"):"legacy";
         if (mapView != null) mapView.setMerchantPickupService(orderType);
         driverChatIntent = !trackingOnly && !orderId.isEmpty() && CustomerOrderState.hasDriver(status)
@@ -758,6 +758,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         tripDeliveryLabel = firstNonEmpty(order.optString("delivery_name"), order.optString("delivery_address"),
                 order.optString("destination_address"), res.optString("delivery_address"), "Tujuan");
         agreedServerRoute=order.optJSONObject("server_route");
+        liveServerRoute=order.optJSONObject("live_server_route");liveRouteReceivedAt=android.os.SystemClock.elapsedRealtime();
         updatePaymentControls(order, status);
         String assignedDriver = firstNonEmpty(order.optString("driver"), order.optString("driver_username"), driver.optString("username"));
         boolean canReport = !trackingOnly && !assignedDriver.isEmpty() && res.optBoolean("offline_report_available");
@@ -869,6 +870,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     protected JSONObject agreedServerRoute;
+    private JSONObject liveServerRoute;
+    private long liveRouteReceivedAt;
     protected String additionalDestinationLabel="",proposalMapKey="";
     protected JSONObject pendingDestinationProposal;
     protected org.json.JSONArray destinationRouteStops=new org.json.JSONArray();
@@ -968,8 +971,33 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         }
         return true;
     }
+    private boolean drawSharedDriverRoute(double toLat,double toLng){
+        if(mapView==null||!mapReady||liveServerRoute==null||"legacy".equals(activeRouteProfile)
+                ||android.os.SystemClock.elapsedRealtime()-liveRouteReceivedAt>30000
+                ||!activeRouteProfile.equals(liveServerRoute.optString("profile"))||liveServerRoute.optInt("age_seconds",999)>600)return false;
+        JSONObject target=liveServerRoute.optJSONObject("target");if(target==null)return false;
+        double x=toLat,y=toLng;String mode=liveServerRoute.optString("mode");
+        if(CustomerOrderState.targetsDelivery(lastStatus)){
+            for(int i=0;i<destinationRouteStops.length();i++){
+                JSONObject stop=destinationRouteStops.optJSONObject(i);
+                if(stop==null||java.util.Arrays.asList("arrived","cancelled","canceled","skipped").contains(stop.optString("status")))continue;
+                double a=stop.optDouble("latitude"),b=stop.optDouble("longitude");if(validCoord(a,b)){x=a;y=b;break;}
+            }
+            if("pickup".equals(mode))return false;
+        }else if(!"pickup".equals(mode))return false;
+        double targetLat=target.optDouble("latitude"),targetLng=target.optDouble("longitude");
+        if(!validCoord(targetLat,targetLng)||distanceMeters(x,y,targetLat,targetLng)>15)return false;
+        SharedDriverRouteV42.Remaining remaining=SharedDriverRouteV42.remaining(liveServerRoute.optJSONObject("route"),lastDriverLat,lastDriverLng);
+        if(remaining==null)return false;
+        if(routeRequestInFlight)routeGeneration.incrementAndGet();
+        mapView.drawOsrmRoute(remaining.points,lastStatus);
+        if(tripInfoText!=null)tripInfoText.setText("Rute driver tersinkron · "+formatTripDistance(remaining.meters)
+                +" · ±"+Math.max(1,(int)Math.ceil(remaining.seconds/60))+" menit");
+        return true;
+    }
     protected void requestStableRoute(double toLat,double toLng,boolean force){
-        if(CustomerOrderState.targetsDelivery(lastStatus) && drawAgreedServerRoute())return;
+        if(drawSharedDriverRoute(toLat,toLng))return;
+        if("legacy".equals(activeRouteProfile)&&CustomerOrderState.targetsDelivery(lastStatus)&&drawAgreedServerRoute())return;
         if(mapView==null || !mapReady || !validCoord(lastDriverLat,lastDriverLng) || !validCoord(toLat,toLng)) return;
         if(routeRequestInFlight) return;
         long now=System.currentTimeMillis();
@@ -1008,7 +1036,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                     if (tripInfoText != null) {
                         String eta = duration > 0 ? " · " + Math.max(1, (int)Math.ceil(duration / 60)) + " menit" : "";
                         tripInfoText.setText(CustomerOrderState.ARRIVED_PICKUP.equals(status) ? "Driver di titik jemput"
-                                : "Estimasi driver · " + formatTripDistance(distance) + eta);
+                                : "Estimasi server · " + formatTripDistance(distance) + eta);
                     }
                 });
             }catch(Exception error){ TransivaCrashReporter.record(error,"customer_route","stable_route"); } finally{ routeRequestInFlight=false; }

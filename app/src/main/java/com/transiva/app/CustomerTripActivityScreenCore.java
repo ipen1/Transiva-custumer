@@ -117,6 +117,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected String orderId = "";
     protected String activeDriverType = "motor";
+    private String activeRouteProfile = "legacy";
     protected String orderSource = "orders";
     protected boolean trackingOnly = false;
     private SmartWaitingTextView waitingView;
@@ -724,6 +725,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         String orderType = firstNonEmpty(order.optString("order_type", ""), res.optString("order_type", "")).trim().toLowerCase(Locale.US);
         String merchantStatus = firstNonEmpty(order.optString("merchant_status", ""), res.optString("merchant_status", "")).trim().toLowerCase(Locale.US);
+        boolean transport=orderSource.contains("pickup")||java.util.Arrays.asList("transride","transbike","transcar","ride","bike","motor","car","transshop","transtitip","shop","transsend","pickup").contains(orderType);
+        activeRouteProfile=transport?("car".equals(activeDriverType)?"car":"motor"):"legacy";
         if (mapView != null) mapView.setMerchantPickupService(orderType);
         driverChatIntent = !trackingOnly && !orderId.isEmpty() && CustomerOrderState.hasDriver(status)
                 ? new Intent(this, CustomerChatRoomActivity.class)
@@ -981,6 +984,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         final String status=lastStatus;
         final long generation = routeGeneration.get();
         final String targetKey = requestKey;
+        final String routeProfile=activeRouteProfile;
         final boolean extensionRoute=CustomerOrderState.targetsDelivery(lastStatus) && (destinationRouteActive || destinationRouteStops.length()>0);
         final org.json.JSONArray stops=destinationRouteStops;final double finalLat=deliveryLat,finalLng=deliveryLng;
         featureRuntime.execute(() -> {
@@ -989,11 +993,11 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                 if(extensionRoute){for(int i=0;i<stops.length();i++){
                     JSONObject stop=stops.optJSONObject(i);if(stop==null||"arrived".equals(stop.optString("status")))continue;
                     double x=stop.optDouble("latitude"),y=stop.optDouble("longitude");if(!validCoord(x,y))continue;
-                    StableRouteEngine.Result leg=StableRouteEngine.fetch(a,b,x,y);
+                    StableRouteEngine.Result leg=StableRouteEngine.fetchVehicle(a,b,x,y,routeProfile);
                     for(int n=0;n<leg.latLngPoints.length();n++)points.put(leg.latLngPoints.opt(n));
                     meters+=leg.distanceMeters;seconds+=leg.durationSeconds;a=x;b=y;
                 }}
-                StableRouteEngine.Result r=StableRouteEngine.fetch(a,b,extensionRoute?finalLat:toLat,extensionRoute?finalLng:toLng);
+                StableRouteEngine.Result r=StableRouteEngine.fetchVehicle(a,b,extensionRoute?finalLat:toLat,extensionRoute?finalLng:toLng,routeProfile);
                 for(int n=0;n<r.latLngPoints.length();n++)points.put(r.latLngPoints.opt(n));meters+=r.distanceMeters;seconds+=r.durationSeconds;
                 final double distance = meters, duration = seconds;
                 featureRuntime.post(mainHandler, () -> {

@@ -302,6 +302,16 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     protected boolean destroyed = false;
     private final CustomerFareQuoteGate shopFareGate = new CustomerFareQuoteGate();
     private SmartRoutingQuote quotedRoute;
+    private final SmartRoutingQuote.Choice routeChoice=new SmartRoutingQuote.Choice();
+    private String routeChoiceKey(){return SmartRoutingQuote.key(pickupLat,pickupLng,deliveryLat,deliveryLng,shopWaypoints());}
+    private void chooseRoad(){
+        SmartRoutingQuote road=quotedRoute;
+        if(road==null||ordering||!shopFareGate.hasQuote(currentShopQuoteKey()))return;
+        String key=routeChoiceKey();road.choose(this,hash->{
+            if(road!=quotedRoute||ordering||!key.equals(routeChoiceKey()))return;
+            routeChoice.set(key,hash);requestPaymentQuote();
+        });
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -760,6 +770,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         distanceInfoText = text("Rute · -", 11, "#334155", false);
         durationInfoText = text("± -", 11, "#334155", false);
         tripInfo.addView(distanceInfoText, new LinearLayout.LayoutParams(-1,-2));
+        distanceInfoText.setOnClickListener(v->chooseRoad());
+        distanceInfoText.setContentDescription("Jarak dan pilihan rute");
         durationInfoText.setPadding(0,dp(3),0,0);
         tripInfo.addView(durationInfoText, new LinearLayout.LayoutParams(-1,-2));
 
@@ -1595,6 +1607,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         final String submittedPickupAddress=pickupAddress,submittedDeliveryAddress=deliveryAddress,submittedPayment=paymentMethod;
         final String submittedVoucher=voucherInput==null?"":voucherInput.getText().toString().trim().toUpperCase(Locale.US);
         final int submittedUserId=userId;final String submittedUsername=username;
+        final String submittedRouteHash=quotedRoute==null?"":quotedRoute.hash;
         final String submittedQuoteToken=acceptedShopQuoteToken;
         if(submittedQuoteToken.isEmpty()){requestPaymentQuote();toastDialog("Hitung ulang dan periksa tarif sebelum memesan.");return;}
         ordering = true;
@@ -1628,6 +1641,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("customer", submittedUsername);
                 payload.put("order_type", "TransShop");
                 payload.put("quote_token",submittedQuoteToken);
+                if(!submittedRouteHash.isEmpty())payload.put("route_hash",submittedRouteHash);
                 payload.put("driver_type", "bike");
                 payload.put("service_type", "TransShop");
                 payload.put("service_name", "TransShop");
@@ -1740,6 +1754,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         final double quotePickupLat=pickupLat, quotePickupLng=pickupLng;
         final double quoteDeliveryLat=deliveryLat, quoteDeliveryLng=deliveryLng;
         final JSONArray quoteStops=shopWaypoints();
+        final String requestedRouteKey=routeChoiceKey();
+        final String requestedRouteChoice=routeChoice.get(requestedRouteKey);
         final String quotePaymentMethod=paymentMethod;
         final String quoteVoucher=voucherInput==null?"":voucherInput.getText().toString().trim().toUpperCase(Locale.US);
         if (orderBtn != null) {
@@ -1795,6 +1811,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("payment_method", quotePaymentMethod);
                 payload.put("voucher_code", quoteVoucher);
                 payload.put("include_route_geometry", true);
+                if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);
 
                 JSONObject res = postJson(PAYMENT_QUOTE_URL, payload);
                 SmartRoutingQuote route = SmartRoutingQuote.parse(res,"motor",quoteStops.length());
@@ -1831,11 +1848,13 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                         return;
                     }
                     Locale id = new Locale("id", "ID");
-                    distanceInfoText.setText(String.format(id, "Rute · %.1f km", distanceKm)+(route.detour?" · Periksa rute":""));
+                    distanceInfoText.setText(String.format(id, "Rute · %.1f km", distanceKm)+route.suffix());
                     durationInfoText.setText(String.format(id, "± %.0f menit", Math.max(1.0, durationMinutes)));
 
                     if (!shopFareGate.accept(quoteTicket, quoteKey)) return;
                     acceptedShopQuoteToken = quoteToken;
+                    if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(route.hash))toastDialog("Rute diperbarui. Periksa ongkir terbaru.");
+                    routeChoice.set(requestedRouteKey,route.hash);
                     quotedRoute = route;
                     royaltyOriginalFare=original;
                     int voucherDiscount=jsonInt(res,"voucher_discount",Math.max(0,discount-jsonInt(res,"hemat_discount",0)));
@@ -1898,6 +1917,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void showShopQuoteRetry(long ticket, String message) {
         shopFareGate.reject(ticket);
+        routeChoice.clear();
         paymentSummaryText.setText(firstNonEmpty(message, "Ongkir belum tersedia. Coba hitung ulang."));
         paymentSummaryText.setVisibility(View.VISIBLE);
         finalPriceText.setText("Rp —");

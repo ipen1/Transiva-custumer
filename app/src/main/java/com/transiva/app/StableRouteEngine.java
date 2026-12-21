@@ -70,19 +70,23 @@ public final class StableRouteEngine {
     }
 
     public static Result fetch(double fromLat, double fromLng, double toLat, double toLng) throws Exception {
-        return fetchInternal(fromLat,fromLng,toLat,toLng,false);
+        return fetchInternal(fromLat,fromLng,toLat,toLng,false,"legacy");
     }
 
     static Result fetchRidePreview(double fromLat,double fromLng,double toLat,double toLng)throws Exception{
-        return fetchInternal(fromLat,fromLng,toLat,toLng,true);
+        return fetchInternal(fromLat,fromLng,toLat,toLng,true,"legacy");
     }
 
-    private static Result fetchInternal(double fromLat,double fromLng,double toLat,double toLng,boolean ridePreview)throws Exception{
+    static Result fetchVehicle(double fromLat,double fromLng,double toLat,double toLng,String profile)throws Exception{
+        if("legacy".equals(profile))return fetch(fromLat,fromLng,toLat,toLng);
+        return fetchInternal(fromLat,fromLng,toLat,toLng,true,"car".equals(profile)?"car":"motor");
+    }
+    private static Result fetchInternal(double fromLat,double fromLng,double toLat,double toLng,boolean ridePreview,String profile)throws Exception{
         if (!valid(fromLat, fromLng) || !valid(toLat, toLng)) {
             throw new IllegalArgumentException("Invalid route coordinates");
         }
 
-        String previewKey=ridePreview?previewKey(fromLat,fromLng,toLat,toLng):null;
+        String previewKey=ridePreview?profile+"|"+previewKey(fromLat,fromLng,toLat,toLng):null;
         Result cached=ridePreview?previewCached(previewKey):getCached(fromLat,fromLng,toLat,toLng);
         if (cached != null) return cached;
 
@@ -95,7 +99,8 @@ public final class StableRouteEngine {
                 String endpoint = base + "?from_lat=" + String.format(Locale.US, "%.7f", fromLat)
                         + "&from_lng=" + String.format(Locale.US, "%.7f", fromLng)
                         + "&to_lat=" + String.format(Locale.US, "%.7f", toLat)
-                        + "&to_lng=" + String.format(Locale.US, "%.7f", toLng);
+                        + "&to_lng=" + String.format(Locale.US, "%.7f", toLng)
+                        + "&profile=" + profile;
                 connection = CustomerApiClient.open(app, endpoint);
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -113,6 +118,8 @@ public final class StableRouteEngine {
                 }
 
                 JSONObject root = new JSONObject(raw);
+                if(!"legacy".equals(profile)){JSONObject meta=root.optJSONObject("transiva");
+                    if(meta==null||!profile.equals(meta.optString("used_profile")))throw new IllegalStateException("Profile route mismatch");}
                 JSONArray routes = root.optJSONArray("routes");
                 if (routes == null || routes.length() == 0) {
                     throw new IllegalStateException("No route returned");
@@ -163,6 +170,7 @@ public final class StableRouteEngine {
                 if (connection != null) connection.disconnect();
             }
         }
+        if(!"legacy".equals(profile))throw last==null?new IllegalStateException("Rute belum tersedia"):last;
         TransivaCrashReporter.record(last == null ? new IllegalStateException("Route failed") : last,
                 "route_fallback", "straight_line");
         return straightLineFallback(fromLat, fromLng, toLat, toLng);

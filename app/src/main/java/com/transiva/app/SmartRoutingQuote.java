@@ -4,15 +4,64 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import android.content.Context;
 
 /** Only server-priced route geometry is eligible for a checkout road line. */
 final class SmartRoutingQuote {
     final JSONArray points;
     final List<Integer> legEnds;
     final String hash;
-    final boolean detour;
-    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour) {
+    final boolean detour, etaUncertain;
+    final JSONArray options;
+    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour,boolean etaUncertain,JSONArray options) {
         this.points=points;this.legEnds=ends;this.hash=hash;this.detour=detour;
+        this.etaUncertain=etaUncertain;this.options=options==null?new JSONArray():options;
+    }
+    static String key(double a,double b,double x,double y,JSONArray stops) {
+        StringBuilder out=new StringBuilder(String.format(Locale.US,"%.7f,%.7f>%.7f,%.7f",a,b,x,y));
+        for(int i=0;stops!=null&&i<stops.length();i++){
+            JSONObject w=stops.optJSONObject(i);
+            if(w!=null)out.append(String.format(Locale.US,"|%.7f,%.7f",w.optDouble("latitude"),w.optDouble("longitude")));
+        }
+        return out.toString();
+    }
+    static final class Choice {
+        private String key="",hash="";
+        String get(String current){return key.equals(current)?hash:"";}
+        void set(String current,String value){key=current;hash=value;}
+        void clear(){key="";hash="";}
+    }
+    interface Selection {void selected(String hash);}
+    String suffix() {
+        if(detour)return " · Periksa rute";
+        if(etaUncertain)return " · ETA perkiraan";
+        return options.length()>1?" · Rute ▾":"";
+    }
+    void choose(Context context,Selection onSelected) {
+        ArrayList<String> labels=new ArrayList<>(),hashes=new ArrayList<>();
+        Locale id=new Locale("id","ID");
+        for(int i=0;i<Math.min(3,options.length());i++){
+            JSONObject option=options.optJSONObject(i);
+            if(option==null)continue;
+            String h=option.optString("route_hash");
+            double km=option.optDouble("distance_km",Double.NaN);int minutes=option.optInt("duration_minutes",0);
+            if(!h.matches("[a-f0-9]{64}")||!Double.isFinite(km)||km<0||minutes<=0||hashes.contains(h))continue;
+            String label=option.optString("label","Alternatif");
+            if(!label.equals("Rute terpendek")&&!label.equals("Rute tercepat"))label="Alternatif";
+            labels.add((hash.equals(h)?"✓ ":"")+label+" · "+String.format(id,"%.1f km · ±%d menit",km,minutes)
+                    +(option.optBoolean("eta_low_confidence")?" (ETA perkiraan)":""));
+            hashes.add(h);
+        }
+        TransivaAlertDialogBuilder builder=new TransivaAlertDialogBuilder(context);
+        builder.setTitle("Pilihan rute");
+        if(labels.size()<2){
+            builder.setMessage((detour?"Rute memutar; periksa pin dan akses jalan. ":etaUncertain?"Estimasi waktu masih berdasarkan model jalan. ":"")
+                    +"Belum ada alternatif jalan yang terverifikasi.");
+        }else builder.setItems(labels.toArray(new String[0]),(d,i)->{
+            String chosen=hashes.get(i);if(!hash.equals(chosen))onSelected.selected(chosen);
+        });
+        builder.setNegativeButton("Tutup",null).show();
     }
     static SmartRoutingQuote parse(JSONObject json,String expectedProfile,int stops) {
         if(json==null||!expectedProfile.equals(json.optString("route_profile")))return null;
@@ -37,7 +86,7 @@ final class SmartRoutingQuote {
                 if(end==previous||end==points.length()-1)distinct=false;
                 indices.add(end);previous=end;
             }
-            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"));
+            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"),json.optBoolean("route_eta_low_confidence"),json.optJSONArray("route_options"));
         } catch (Exception invalid) {return null;}
     }
 

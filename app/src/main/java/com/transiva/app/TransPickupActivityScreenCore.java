@@ -95,6 +95,16 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     protected double deliveryFee = 0, distanceKm = 0;
     private final CustomerFareQuoteGate pickupFareGate=new CustomerFareQuoteGate();
     private SmartRoutingQuote pricedRoad;
+    private final SmartRoutingQuote.Choice routeChoice=new SmartRoutingQuote.Choice();
+    private String routeKey(){return SmartRoutingQuote.key(pickupLat,pickupLng,deliveryLat,deliveryLng,waypoints);}
+    private void chooseRoad(){
+        SmartRoutingQuote road=pricedRoad;
+        if(road==null||submittingOrder||!pickupFareGate.hasQuote(currentPickupQuoteKey()))return;
+        String key=routeKey();road.choose(this,hash->{
+            if(road!=pricedRoad||submittingOrder||!key.equals(routeKey()))return;
+            routeChoice.set(key,hash);calculateOngkir();
+        });
+    }
     private boolean pickupScreenClosed;
     private boolean submittingOrder = false;
     private boolean recoveryScreen;
@@ -799,6 +809,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         distanceText=text("",11,"#536B83",false);
         distanceText.setMaxLines(2);distanceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         trip.addView(distanceText);
+        distanceText.setOnClickListener(v->chooseRoad());
+        distanceText.setContentDescription("Jarak, estimasi waktu dan pilihan rute");
         detailsButton=outlineButton("Detail paket ›");
         DeliveryMapChrome.compact(detailsButton,dp(36),11);
         detailsButton.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
@@ -929,6 +941,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         final String quoteKey = currentPickupQuoteKey();
         if (pickupFareGate.isPending(quoteKey)) return;
         final long quoteTicket=pickupFareGate.begin(quoteKey);
+        final String requestedRouteKey=routeKey();
+        final String requestedRouteChoice=routeChoice.get(requestedRouteKey);
         pricedRoad=null;
         deliveryFee=0;distanceKm=0;
         distanceText.setText("");
@@ -945,7 +959,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                         "?pickup_lat="+Uri.encode(String.valueOf(pLat))+"&pickup_lng="+Uri.encode(String.valueOf(pLng))+
                         "&delivery_lat="+Uri.encode(String.valueOf(dLat))+"&delivery_lng="+Uri.encode(String.valueOf(dLng))+
                         "&vehicle_type="+Uri.encode(vehicle)+"&package_size="+Uri.encode(size)+
-                        "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&include_route_geometry=1&_="+System.currentTimeMillis();
+                        "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&include_route_geometry=1&route_choice="+Uri.encode(requestedRouteChoice)+"&_="+System.currentTimeMillis();
                 JSONObject res=getJson(url);
                 if(!res.optBoolean("success",false))throw new Exception(firstNonEmpty(res.optString("message"),"Gagal menghitung ongkir"));
                 final SmartRoutingQuote road=SmartRoutingQuote.parse(res,"motor",new JSONArray(stops).length());
@@ -955,25 +969,27 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     throw new Exception("Tarif server belum valid. Hitung ongkir kembali.");
                 networkScope.post(mainHandler,()->{
                     if(!isPickupQuoteCurrent(quoteTicket,quoteKey)||!pickupFareGate.accept(quoteTicket,quoteKey))return;
+                    if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(road.hash))Toast.makeText(this,"Rute diperbarui. Periksa ongkir terbaru.",Toast.LENGTH_SHORT).show();
+                    routeChoice.set(requestedRouteKey,road.hash);
                     pricedRoad=road;
                     deliveryFee=quotedFee;distanceKm=quotedDistance;setLoading(false);
                     drawPickupRoute();
                     distanceText.setText(String.format(new Locale("id", "ID"), "%.2f km", distanceKm)
                             + ("balance".equals(paymentMethod) ? " · TransPay" : " · Tunai")
-                            +(road.detour?" · Periksa rute":""));
+                            +" · ±"+Math.max(1,res.optInt("duration_minutes",1))+" menit"+road.suffix());
                     priceText.setText(rupiah(deliveryFee));
                     updateCheckoutButton();
                 });
             }catch(Exception e){networkScope.post(mainHandler,()->{
                 if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
-                pickupFareGate.reject(quoteTicket);pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
+                pickupFareGate.reject(quoteTicket);routeChoice.clear();pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
                 priceText.setText("Belum tersedia");
                 distanceText.setText(firstNonEmpty(e.getMessage(), "Coba hitung ulang."));
                 updateCheckoutButton();
             });}
         },()->networkScope.post(mainHandler,()->{
             if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
-            pickupFareGate.reject(quoteTicket);pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
+            pickupFareGate.reject(quoteTicket);routeChoice.clear();pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
             priceText.setText("Belum tersedia");
             distanceText.setText("Sistem sedang sibuk. Coba lagi.");
             updateCheckoutButton();

@@ -1463,7 +1463,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         markers.addAll(waypointMarkers);
         markers.add(deliveryMarker);
         if (legEnds == null || !validLegEnds(legEnds, points.size())) legEnds = nearestLegEnds(points);
-        if(floatingRideChrome&&shopDeliveryClick!=null){
+        if(floatingRideChrome){
             for(Polyline line:rideAccessLines)line.remove();
             rideAccessLines.clear();
             addRideAccess(pickupMarker.getPosition(),points.get(0));

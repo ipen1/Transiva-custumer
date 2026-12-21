@@ -33,6 +33,7 @@ import android.widget.Toast;
 
 
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 import java.text.NumberFormat;
 import java.util.List;
@@ -93,6 +94,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     protected String paymentMethod = "cash";
     protected double deliveryFee = 0, distanceKm = 0;
     private final CustomerFareQuoteGate pickupFareGate=new CustomerFareQuoteGate();
+    private SmartRoutingQuote pricedRoad;
     private boolean pickupScreenClosed;
     private boolean submittingOrder = false;
     private boolean recoveryScreen;
@@ -666,43 +668,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     protected void drawPickupRoute() {
-        if (!mapReady || !hasRoutePoints()) return;
-        final double fromLat=pickupLat,fromLng=pickupLng,toLat=deliveryLat,toLng=deliveryLng;
-        final String stopsJson=waypoints.toString();
-        networkScope.execute(() -> {
-            try {
-                org.json.JSONArray stops=new org.json.JSONArray(stopsJson);
-                org.json.JSONArray legs=new org.json.JSONArray();
-                org.json.JSONArray selection=new org.json.JSONArray().put(new org.json.JSONArray().put(fromLat).put(fromLng));
-                java.util.List<Boolean> approximate=new java.util.ArrayList<>();
-                double startLat=fromLat,startLng=fromLng;
-                for (int index=0;index<=stops.length();index++) {
-                    JSONObject stop=stops.optJSONObject(index);
-                    double endLat=stop==null?toLat:stop.getDouble("latitude");
-                    double endLng=stop==null?toLng:stop.getDouble("longitude");
-                    StableRouteEngine.Result leg=StableRouteEngine.fetchRidePreview(startLat,startLng,endLat,endLng);
-                    legs.put(leg.latLngPoints);approximate.add(leg.approximate);
-                    selection.put(new org.json.JSONArray().put(endLat).put(endLng));
-                    startLat=endLat;startLng=endLng;
-                }
-                networkScope.post(mainHandler, () -> {
-                    if (mapView!=null && isCheckout() && fromLat==pickupLat && fromLng==pickupLng
-                            && toLat==deliveryLat && toLng==deliveryLng && sameStopPositions(stops)) {
-                        mapView.drawRideCheckoutRoute(legs,approximate,selection.toString());
-                    }
-                });
-            } catch (Exception ignored) { }
-        });
-    }
-
-    private boolean sameStopPositions(org.json.JSONArray requested) {
-        if (requested.length()!=waypoints.length()) return false;
-        for (int i=0;i<requested.length();i++) {
-            JSONObject old=requested.optJSONObject(i), current=waypoints.optJSONObject(i);
-            if (old==null || current==null || old.optDouble("latitude")!=current.optDouble("latitude")
-                    || old.optDouble("longitude")!=current.optDouble("longitude")) return false;
-        }
-        return true;
+        if (pickupScreenClosed || !mapReady || !isCheckout() || pricedRoad==null
+                || !pickupFareGate.hasQuote(currentPickupQuoteKey())) return;
+        pricedRoad.draw(mapView,waypoints);
     }
 
     protected String formatCoordinate(double lat, double lng) {
@@ -961,6 +929,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         final String quoteKey = currentPickupQuoteKey();
         if (pickupFareGate.isPending(quoteKey)) return;
         final long quoteTicket=pickupFareGate.begin(quoteKey);
+        pricedRoad=null;
         deliveryFee=0;distanceKm=0;
         distanceText.setText("");
         updateCheckoutButton();
@@ -976,30 +945,35 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                         "?pickup_lat="+Uri.encode(String.valueOf(pLat))+"&pickup_lng="+Uri.encode(String.valueOf(pLng))+
                         "&delivery_lat="+Uri.encode(String.valueOf(dLat))+"&delivery_lng="+Uri.encode(String.valueOf(dLng))+
                         "&vehicle_type="+Uri.encode(vehicle)+"&package_size="+Uri.encode(size)+
-                        "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&_="+System.currentTimeMillis();
+                        "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&include_route_geometry=1&_="+System.currentTimeMillis();
                 JSONObject res=getJson(url);
                 if(!res.optBoolean("success",false))throw new Exception(firstNonEmpty(res.optString("message"),"Gagal menghitung ongkir"));
+                final SmartRoutingQuote road=SmartRoutingQuote.parse(res,"motor",new JSONArray(stops).length());
+                if(road==null)throw new Exception("Rute jalan belum dapat diverifikasi. Hitung ulang.");
                 final double quotedFee=res.optDouble("price",0),quotedDistance=res.optDouble("distance_km",0);
                 if(Double.isNaN(quotedFee)||Double.isInfinite(quotedFee)||quotedFee<=0||Double.isNaN(quotedDistance)||Double.isInfinite(quotedDistance)||quotedDistance<0)
                     throw new Exception("Tarif server belum valid. Hitung ongkir kembali.");
                 networkScope.post(mainHandler,()->{
                     if(!isPickupQuoteCurrent(quoteTicket,quoteKey)||!pickupFareGate.accept(quoteTicket,quoteKey))return;
+                    pricedRoad=road;
                     deliveryFee=quotedFee;distanceKm=quotedDistance;setLoading(false);
+                    drawPickupRoute();
                     distanceText.setText(String.format(new Locale("id", "ID"), "%.2f km", distanceKm)
-                            + ("balance".equals(paymentMethod) ? " · TransPay" : " · Tunai"));
+                            + ("balance".equals(paymentMethod) ? " · TransPay" : " · Tunai")
+                            +(road.detour?" · Periksa rute":""));
                     priceText.setText(rupiah(deliveryFee));
                     updateCheckoutButton();
                 });
             }catch(Exception e){networkScope.post(mainHandler,()->{
                 if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
-                pickupFareGate.reject(quoteTicket);setLoading(false);
+                pickupFareGate.reject(quoteTicket);pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
                 priceText.setText("Belum tersedia");
                 distanceText.setText(firstNonEmpty(e.getMessage(), "Coba hitung ulang."));
                 updateCheckoutButton();
             });}
         },()->networkScope.post(mainHandler,()->{
             if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
-            pickupFareGate.reject(quoteTicket);setLoading(false);
+            pickupFareGate.reject(quoteTicket);pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
             priceText.setText("Belum tersedia");
             distanceText.setText("Sistem sedang sibuk. Coba lagi.");
             updateCheckoutButton();
@@ -1040,6 +1014,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         final String submittedSize=packageSize,submittedVehicle=vehicleType,submittedPayment=paymentMethod,submittedCategory=itemCategory;
         final boolean submittedFragile=fragile;
         final long approvedPrice = Math.round(deliveryFee);
+        final String submittedRouteHash=pricedRoad==null?"":pricedRoad.hash;
         final double submittedValue=parseMoney(itemValueInput.getText().toString());
         final String submittedNote=noteInput.getText().toString().trim();
         submittingOrder = true;
@@ -1059,6 +1034,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 p.put("payment_method", submittedPayment);
                 p.put("waypoints", new org.json.JSONArray(submittedStops));
                 p.put("approved_price", approvedPrice);
+                if(!submittedRouteHash.isEmpty())p.put("route_hash",submittedRouteHash);
                 if (!courierContactId.isEmpty()) p.put("courier_contact_id", courierContactId);
                 JSONObject res = ReliableOrderClient.create(this, BASE_URL + "server/create_pickup_order.php", p, TIMEOUT_MS);
                 networkScope.post(mainHandler, () -> {

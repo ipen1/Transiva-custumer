@@ -301,7 +301,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     protected String deliveryAddress = "Lokasi Pengantaran";
     protected boolean destroyed = false;
     private final CustomerFareQuoteGate shopFareGate = new CustomerFareQuoteGate();
-    private JSONArray quotedRoute;
+    private SmartRoutingQuote quotedRoute;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -1797,7 +1797,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("include_route_geometry", true);
 
                 JSONObject res = postJson(PAYMENT_QUOTE_URL, payload);
-                JSONArray route = decodeQuotedRoute(res.optJSONArray("route_geometry"));
+                SmartRoutingQuote route = SmartRoutingQuote.parse(res,"motor",quoteStops.length());
 
                 featureRuntime.post(mainHandler, () -> {
                     if (!isShopQuoteCurrent(quoteTicket, quoteKey)) return;
@@ -1824,14 +1824,14 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                     double distanceKm = res.optDouble("distance_km", Double.NaN);
                     double durationMinutes = res.optDouble("duration_minutes", Double.NaN);
                     String quoteToken = res.optString("quote_token", "");
-                    if (!CustomerFinancialRules.validRideQuote(original, total) || quoteToken.isEmpty()
+                    if (route==null || !CustomerFinancialRules.validRideQuote(original, total) || quoteToken.isEmpty()
                             || !Double.isFinite(distanceKm) || distanceKm < 0
                             || !Double.isFinite(durationMinutes) || durationMinutes < 0) {
                         showShopQuoteRetry(quoteTicket, "Ongkir belum dapat diverifikasi. Coba hitung ulang.");
                         return;
                     }
                     Locale id = new Locale("id", "ID");
-                    distanceInfoText.setText(String.format(id, "Rute · %.1f km", distanceKm));
+                    distanceInfoText.setText(String.format(id, "Rute · %.1f km", distanceKm)+(route.detour?" · Periksa rute":""));
                     durationInfoText.setText(String.format(id, "± %.0f menit", Math.max(1.0, durationMinutes)));
 
                     if (!shopFareGate.accept(quoteTicket, quoteKey)) return;
@@ -1980,33 +1980,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private void drawQuotedRoute() {
         if (!mapReady || mapView == null || quotedRoute == null
                 || !shopFareGate.hasQuote(currentShopQuoteKey())) return;
-        JSONArray stops = shopWaypoints();
-        mapView.setWaypoints(stops);
-        StringBuilder selection = new StringBuilder().append(pickupLat).append(',').append(pickupLng)
-                .append('|').append(deliveryLat).append(',').append(deliveryLng);
-        for (int i = 0; i < stops.length(); i++) {
-            JSONObject stop = stops.optJSONObject(i);
-            if (stop != null) selection.append('|').append(stop.optDouble("latitude"))
-                    .append(',').append(stop.optDouble("longitude"));
-        }
-        mapView.drawCheckoutRoute(quotedRoute, null, selection.toString());
-    }
-
-    private JSONArray decodeQuotedRoute(JSONArray coordinates) {
-        if (coordinates == null || coordinates.length() < 2 || coordinates.length() > 50000) return null;
-        JSONArray points = new JSONArray();
-        try {
-            for (int i = 0; i < coordinates.length(); i++) {
-                JSONArray point = coordinates.getJSONArray(i);
-                double lng = point.getDouble(0);
-                double lat = point.getDouble(1);
-                if (!Double.isFinite(lat) || !Double.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-                points.put(new JSONArray().put(lat).put(lng));
-            }
-        } catch (org.json.JSONException invalid) {
-            return null;
-        }
-        return points;
+        quotedRoute.draw(mapView,shopWaypoints());
     }
 
     protected boolean validCoord(double lat, double lng) {

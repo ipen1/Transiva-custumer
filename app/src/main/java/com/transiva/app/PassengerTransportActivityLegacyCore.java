@@ -84,6 +84,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         updateWaypointButton();
     }
     private JSONObject finalFareQuote;
+    private SmartRoutingQuote pricedRoad;
     private String freeStopTime() {
         return CustomerStopPricing.freeTime(stopPricing);
     }
@@ -593,6 +594,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 startLiveGps();
                 queueNearbyPickup(true);
                 refreshSmartAvailability();
+                requestVisibleOsrmRoute();
             }
             @Override public void onCenterChanged(double lat, double lng) {
                 centerLat = lat; centerLng = lng; pickLat = lat; pickLng = lng;
@@ -3175,7 +3177,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         locationQuoteReady=false;
         quoteLoading=false;
         updateWizardState();
-        if (checkoutRouteVisible) requestVisibleOsrmRoute();
+        pricedRoad=null;
         if(!locationReady()) return;
         quoteLoading=true;
         if (originalPriceText != null) originalPriceText.setVisibility(View.GONE);
@@ -3192,27 +3194,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        double fallbackDistance = 0;
-        double previousLat = pickupLat, previousLng = pickupLng;
-        for (int i = 0; i < ecosystemFeatures.waypoints.length(); i++) {
-            JSONObject stop = ecosystemFeatures.waypoints.optJSONObject(i);
-            if (stop == null) continue;
-            double lat = stop.optDouble("latitude", Double.NaN);
-            double lng = stop.optDouble("longitude", Double.NaN);
-            if (!validCoord(lat, lng)) continue;
-            fallbackDistance += distanceMeter(previousLat, previousLng, lat, lng);
-            previousLat = lat; previousLng = lng;
-        }
-        fallbackDistance += distanceMeter(previousLat, previousLng, deliveryLat, deliveryLng);
-        final double fallbackKm = Math.max(0.1, fallbackDistance * 1.25 / 1000.0);
-
-        // Tampilkan estimasi jarak/waktu segera, lalu harga diisi dari database.
-        final double fallbackMinutes = Math.max(
-                1.0,
-                (fallbackKm / 25.0) * 60.0
-        );
-
-        showTripEstimate(fallbackKm, fallbackMinutes);
+        if (distanceInfoText != null) distanceInfoText.setText(serviceTitle() + " · Menghitung rute");
         finalPriceText.setTextSize(19);
         finalPriceText.setContentDescription("Sedang menghitung tarif");
         finalPriceText.setText("Menghitung...");
@@ -3241,6 +3223,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             payload.put("delivery_lat", deliveryLat);
             payload.put("delivery_lng", deliveryLng);
             payload.put("service_type", isCarService() ? "Transcar" : "Transbike");
+            payload.put("include_route_geometry", true);
             payload.put("payment_method", paymentMethod);
             payload.put("price_mode", priceMode);
             JSONObject ecosystem = new JSONObject(ecosystemFeatures.toJson().toString());
@@ -3263,6 +3246,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         featureRuntime.execute(() -> {
             try {
                 JSONObject res = postJson(PAYMENT_QUOTE_URL, payload);
+                SmartRoutingQuote road=SmartRoutingQuote.parse(res,payload.optString("service_type").equals("Transcar")?"car":"motor",
+                        payload.optJSONArray("waypoints")==null?0:payload.optJSONArray("waypoints").length());
 
                 featureRuntime.post(mainHandler, () -> {
                     if (destroyed || quoteRequest != quoteVersion) return;
@@ -3301,21 +3286,18 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     int hematLimit = jsonInt(res, "hemat_limit", -1);
                     String hematTier = res.optString("hemat_tier", "");
 
-                    double distanceKm = jsonDouble(
-                            res,
-                            "distance_km",
-                            fallbackKm
-                    );
-                    double durationMinutes = jsonDouble(
-                            res,
-                            "duration_minutes",
-                            jsonDouble(res, "estimated_minutes", fallbackMinutes)
-                    );
+                    double distanceKm = res.optDouble("distance_km", Double.NaN);
+                    double durationMinutes = res.optDouble("duration_minutes", Double.NaN);
+                    if (road==null || !Double.isFinite(distanceKm) || distanceKm<0
+                            || !Double.isFinite(durationMinutes) || durationMinutes<0) {
+                        finalFareQuote=null;
+                        if(mapView!=null)mapView.clearRoute();
+                        paymentSummaryText.setText("Rute jalan belum dapat diverifikasi. Hitung ulang.");
+                        showQuoteRetry();
+                        return;
+                    }
 
-                    distanceKm = Math.max(0.1, distanceKm);
-                    durationMinutes = Math.max(1.0, durationMinutes);
-
-                    showTripEstimate(distanceKm, durationMinutes);
+                    showTripEstimate(distanceKm,Math.max(1.0,durationMinutes));
 
                     if (!CustomerFinancialRules.validRideQuote(original, total)) {
                         paymentSummaryText.setText("Biaya belum tersedia");
@@ -3324,7 +3306,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                         return;
                     }
 
+                    pricedRoad=road;
                     locationQuoteReady=true;
+                    requestVisibleOsrmRoute();
                     lastQuotedFare = total;
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));
                     finalPriceText.setText("Rp" + formatMoney(total));
@@ -3367,6 +3351,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
                     if(res.optInt("stop_fee")>0)info+="\nTermasuk biaya singgah Rp"+formatMoney(res.optInt("stop_fee"))+" • waktu tunggu dihitung terpisah";
                     fareText.setText("Biaya perjalanan: Rp" + formatMoney(total));
+                    if(road.detour)info+="\nRute memutar; periksa titik jemput dan tujuan.";
                     paymentSummaryText.setText(info);
                 });
             } catch (Exception e) {
@@ -3392,6 +3377,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     private void showQuoteRetry() {
+        pricedRoad=null;
+        if(mapView!=null)mapView.clearRoute();
+        if(distanceInfoText!=null)distanceInfoText.setText(serviceTitle()+" · Rute belum tersedia");
         finalPriceText.setTextSize(13);
         finalPriceText.setText("Hitung ulang ↻");
         finalPriceText.setContentDescription("Tarif belum tersedia. Ketuk untuk hitung ulang ongkir.");
@@ -3460,47 +3448,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     private void requestVisibleOsrmRoute() {
-        if (editingCheckoutPoint || !mapReady || mapView == null || !validCoord(pickupLat, pickupLng)) return;
-        final int previewRequest = ++routePreviewVersion;
-        final JSONArray routeStops = new JSONArray();
-        try {
-            routeStops.put(new JSONArray().put(pickupLat).put(pickupLng));
-            for (int i = 0; i < ecosystemFeatures.waypoints.length(); i++) {
-                JSONObject wp = ecosystemFeatures.waypoints.optJSONObject(i);
-                if (wp == null) continue;
-                double lat = wp.optDouble("latitude", Double.NaN);
-                double lng = wp.optDouble("longitude", Double.NaN);
-                if (validCoord(lat, lng)) routeStops.put(new JSONArray().put(lat).put(lng));
-            }
-            if (validCoord(deliveryLat, deliveryLng)) routeStops.put(new JSONArray().put(deliveryLat).put(deliveryLng));
-        } catch (Exception ignored) {}
-
-        if (routeStops.length() < 2) return;
-        featureRuntime.execute(() -> {
-            try {
-                // Keep each OSRM leg intact. The renderer draws exact road geometry
-                // plus separate access connectors to the original booking points.
-                JSONArray legs = new JSONArray();
-                java.util.List<Boolean> approximateLegs=new java.util.ArrayList<>();
-                for (int i = 0; i < routeStops.length() - 1; i++) {
-                    JSONArray a = routeStops.optJSONArray(i);
-                    JSONArray b = routeStops.optJSONArray(i + 1);
-                    if (a == null || b == null) continue;
-                    StableRouteEngine.Result segment = StableRouteEngine.fetchRidePreview(
-                            a.optDouble(0), a.optDouble(1), b.optDouble(0), b.optDouble(1));
-                    JSONArray pts = segment.latLngPoints;
-                    if (pts == null || pts.length() < 2) return;
-                    legs.put(pts);
-                    approximateLegs.add(segment.approximate);
-                }
-                featureRuntime.post(mainHandler, () -> {
-                    if (!destroyed && checkoutRouteVisible && previewRequest == routePreviewVersion && mapView != null) {
-                        mapView.setWaypoints(ecosystemFeatures.waypoints);
-                        mapView.drawRideCheckoutRoute(legs, approximateLegs, routeStops.toString());
-                    }
-                });
-            } catch (Exception ignored) {}
-        }, () -> { Exception ignored = new java.util.concurrent.RejectedExecutionException("Antrean penuh atau waktu tunggu habis");  });
+        if (destroyed || editingCheckoutPoint || !checkoutRouteVisible || !mapReady || mapView == null
+                || !locationQuoteReady || pricedRoad == null) return;
+        pricedRoad.draw(mapView,ecosystemFeatures.waypoints);
     }
     private boolean validCoord(double lat, double lng) {
         return CustomerGeoMath.valid(lat, lng);

@@ -3330,7 +3330,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     }
 
                     if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(road.hash))toastDialog("Pilihan lama sudah diperbarui. Periksa rute dan tarif terbaru.");
-                    routeChoice.set(requestedRouteKey,road.hash);
+                    routeChoice.remember(requestedRouteKey,road);
                     pricedRoad=road;
                     locationQuoteReady=true;
                     requestVisibleOsrmRoute();

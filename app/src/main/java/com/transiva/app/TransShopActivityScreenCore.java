@@ -1855,7 +1855,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                     if (!shopFareGate.accept(quoteTicket, quoteKey)) return;
                     acceptedShopQuoteToken = quoteToken;
                     if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(route.hash))toastDialog("Rute diperbarui. Periksa ongkir terbaru.");
-                    routeChoice.set(requestedRouteKey,route.hash);
+                    routeChoice.remember(requestedRouteKey,route);
                     quotedRoute = route;
                     royaltyOriginalFare=original;
                     int voucherDiscount=jsonInt(res,"voucher_discount",Math.max(0,discount-jsonInt(res,"hemat_discount",0)));

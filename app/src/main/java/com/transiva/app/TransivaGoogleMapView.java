@@ -136,6 +136,14 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         floatingHeaderShade=shade;
         syncFloatingHeaderShade();
     }
+    private void onVisualMapLayerChanged(){
+        // Preserve the exact quoted geometry and complete any entrance
+        // animation. Never invoke pricing, route search, or fit camera here.
+        cancelCheckoutAnimation(false);
+        syncFloatingHeaderShade();
+        applyCheckoutRouteColors();
+        if(localRoadOverlay!=null)localRoadOverlay.redrawForLayer();
+    }
     private void syncFloatingHeaderShade(){
         if(!floatingRideChrome||floatingHeaderShade==null||googleMap==null)return;
         boolean satellite=googleMap.getMapType()==GoogleMap.MAP_TYPE_HYBRID;
@@ -344,7 +352,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         localRoadOverlay=LocalRoadOverlayV2.google(getContext(),map,()->localRoadProfile);localRoadOverlay.active(pickerResumed);
         map.setOnCameraMoveListener(merchantPopup::position);
         map.setOnMapClickListener(point -> merchantPopup.dismiss());
-        TransivaMapLayers.install(this, map, floatingRideChrome, this::syncFloatingHeaderShade);
+        TransivaMapLayers.install(this, map, floatingRideChrome, this::onVisualMapLayerChanged);
         syncFloatingHeaderShade();
         if(floatingRideChrome) applyFloatingRideInsets();
         ready = true;
@@ -1341,7 +1349,9 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     private void applyCheckoutRouteColors() {
         boolean night = CustomerAppSettings.isDarkMode(getContext());
-        int road=night?0xFF66C7FF:0xFF1260D4, casing=night?0xFF11263D:0xFFF1FAFF;
+        boolean satellite=googleMap!=null && googleMap.getMapType()==GoogleMap.MAP_TYPE_HYBRID;
+        int road=satellite?0xFF2388FF:night?0xFF66C7FF:0xFF1260D4;
+        int casing=satellite?0xFFF1FAFF:night?0xFF11263D:0xFFF1FAFF;
         if(checkoutCasing!=null&&routePolyline!=null){routePolyline.setColor(road);checkoutCasing.setColor(casing);}
         for(Polyline line:rideExtraRoads)line.setColor(road);
         for(Polyline line:rideExtraCasings)line.setColor(casing);

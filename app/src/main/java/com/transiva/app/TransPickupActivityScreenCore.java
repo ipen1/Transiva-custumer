@@ -971,7 +971,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 networkScope.post(mainHandler,()->{
                     if(!isPickupQuoteCurrent(quoteTicket,quoteKey)||!pickupFareGate.accept(quoteTicket,quoteKey))return;
                     if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(road.hash))Toast.makeText(this,"Rute diperbarui. Periksa ongkir terbaru.",Toast.LENGTH_SHORT).show();
-                    routeChoice.set(requestedRouteKey,road.hash);
+                    routeChoice.remember(requestedRouteKey,road);
                     pricedRoad=road;
                     deliveryFee=quotedFee;distanceKm=quotedDistance;setLoading(false);
                     drawPickupRoute();

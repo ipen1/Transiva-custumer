@@ -67,7 +67,9 @@ final class TransivaMapLayers {
     }
 
     static void apply(Context context, GoogleMap map, boolean dark, boolean satellite) {
-        map.setMapType(satellite ? GoogleMap.MAP_TYPE_HYBRID : GoogleMap.MAP_TYPE_NORMAL);
+        int target=satellite?GoogleMap.MAP_TYPE_HYBRID:GoogleMap.MAP_TYPE_NORMAL;
+        // Tile style only. Do not reset camera or remove polylines.
+        if(map.getMapType()!=target)map.setMapType(target);
         if (!satellite) {
             map.setMapStyle(dark ? MapStyleOptions.loadRawResourceStyle(context, R.raw.google_map_dark) : null);
         }

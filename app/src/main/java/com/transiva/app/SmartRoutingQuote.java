@@ -12,11 +12,11 @@ final class SmartRoutingQuote {
     final JSONArray points;
     final List<Integer> legEnds;
     final String hash;
-    final boolean detour, etaUncertain, localVerified;
+    final boolean detour, etaUncertain, localVerified, localRetryPending;
     final JSONArray options;
-    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour,boolean etaUncertain,boolean localVerified,JSONArray options) {
+    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour,boolean etaUncertain,boolean localVerified,boolean localRetryPending,JSONArray options) {
         this.points=points;this.legEnds=ends;this.hash=hash;this.detour=detour;
-        this.etaUncertain=etaUncertain;this.localVerified=localVerified;this.options=options==null?new JSONArray():options;
+        this.etaUncertain=etaUncertain;this.localVerified=localVerified;this.localRetryPending=localRetryPending;this.options=options==null?new JSONArray():options;
     }
     static String key(double a,double b,double x,double y,JSONArray stops) {
         StringBuilder out=new StringBuilder(String.format(Locale.US,"%.7f,%.7f>%.7f,%.7f",a,b,x,y));
@@ -26,15 +26,37 @@ final class SmartRoutingQuote {
         }
         return out.toString();
     }
+    /** A choice is keyed by the exact ordered pins; map layer is never part of it.
+     * Explicit user selection is distinct from a provisional server default. */
     static final class Choice {
         private String key="",hash="";
-        String get(String current){return key.equals(current)?hash:"";}
-        void set(String current,String value){key=current;hash=value;}
-        void clear(){key="";hash="";}
+        private boolean explicit;
+        private long validUntil;
+        String get(String current){
+            if(!key.equals(current)||android.os.SystemClock.elapsedRealtime()>=validUntil)return "";
+            return hash;
+        }
+        void set(String current,String value){
+            if(value==null||value.isEmpty()){clear();return;}
+            key=current;hash=value;explicit=true;
+            validUntil=android.os.SystemClock.elapsedRealtime()+300000L;
+        }
+        void remember(String current,SmartRoutingQuote road){
+            boolean preserve=current.equals(key)&&road.hash.equals(hash)
+                    &&android.os.SystemClock.elapsedRealtime()<validUntil;
+            if(preserve)return;
+            key=current;hash=road.hash;explicit=false;
+            // A detour without a connector or an unresolved local probe is
+            // not silently pinned for the same duration as a good route.
+            long ttl=!road.localVerified&&(road.detour||road.localRetryPending)?20000L:180000L;
+            validUntil=android.os.SystemClock.elapsedRealtime()+ttl;
+        }
+        void clear(){key="";hash="";explicit=false;validUntil=0;}
     }
     interface Selection {void selected(String hash);}
     String suffix() {
-        if(localVerified&&!detour&&!etaUncertain)return " · Jalur lokal";
+        if(localVerified)return " · Jalur lokal"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
+        if(localRetryPending)return " · Jalur lokal belum terhubung";
         if(detour)return " · Periksa rute";
         if(etaUncertain)return " · ETA perkiraan";
         return options.length()>1?" · Rute ▾":"";
@@ -61,8 +83,10 @@ final class SmartRoutingQuote {
             builder.setMessage((detour?"Rute memutar; periksa pin dan akses jalan. ":etaUncertain?"Estimasi waktu masih berdasarkan model jalan. ":"")
                     +"Belum ada alternatif jalan yang terverifikasi.");
         }else builder.setItems(labels.toArray(new String[0]),(d,i)->{
-            String chosen=hashes.get(i);if(!hash.equals(chosen))onSelected.selected(chosen);
+            String chosen=hashes.get(i);onSelected.selected(chosen);
         });
+        if(localRetryPending||(detour&&!localVerified))
+            builder.setPositiveButton("Hitung ulang",(d,w)->onSelected.selected(""));
         builder.setNegativeButton("Tutup",null).show();
     }
     static SmartRoutingQuote parse(JSONObject json,String expectedProfile,int stops) {
@@ -88,7 +112,7 @@ final class SmartRoutingQuote {
                 if(end==previous||end==points.length()-1)distinct=false;
                 indices.add(end);previous=end;
             }
-            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"),json.optBoolean("route_eta_low_confidence"),json.optBoolean("route_local_verified"),json.optJSONArray("route_options"));
+            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"),json.optBoolean("route_eta_low_confidence"),json.optBoolean("route_local_verified"),json.optBoolean("route_local_retry_pending"),json.optJSONArray("route_options"));
         } catch (Exception invalid) {return null;}
     }
 

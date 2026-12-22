@@ -29,27 +29,31 @@ final class SmartRoutingQuote {
     /** A choice is keyed by the exact ordered pins; map layer is never part of it.
      * Explicit user selection is distinct from a provisional server default. */
     static final class Choice {
+        interface Clock { long now(); }
+        private final Clock clock;
+        Choice(){this(android.os.SystemClock::elapsedRealtime);}
+        Choice(Clock clock){this.clock=clock;}
         private String key="",hash="";
         private boolean explicit;
         private long validUntil;
         String get(String current){
-            if(!key.equals(current)||android.os.SystemClock.elapsedRealtime()>=validUntil)return "";
+            if(!key.equals(current)||clock.now()>=validUntil)return "";
             return hash;
         }
         void set(String current,String value){
             if(value==null||value.isEmpty()){clear();return;}
             key=current;hash=value;explicit=true;
-            validUntil=android.os.SystemClock.elapsedRealtime()+300000L;
+            validUntil=clock.now()+300000L;
         }
         void remember(String current,SmartRoutingQuote road){
             boolean preserve=current.equals(key)&&road.hash.equals(hash)
-                    &&android.os.SystemClock.elapsedRealtime()<validUntil;
+                    &&clock.now()<validUntil;
             if(preserve)return;
             key=current;hash=road.hash;explicit=false;
             // A detour without a connector or an unresolved local probe is
             // not silently pinned for the same duration as a good route.
             long ttl=!road.localVerified&&(road.detour||road.localRetryPending)?20000L:180000L;
-            validUntil=android.os.SystemClock.elapsedRealtime()+ttl;
+            validUntil=clock.now()+ttl;
         }
         void clear(){key="";hash="";explicit=false;validUntil=0;}
     }

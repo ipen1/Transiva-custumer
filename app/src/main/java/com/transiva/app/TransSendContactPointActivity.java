@@ -170,7 +170,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         }
 
         FrameLayout viewport=new FrameLayout(this);
-        mapView=new MapView(this);
+        mapView=new MapView(this, PremiumMapStyle.options(this));
         viewport.addView(mapView,new FrameLayout.LayoutParams(-1,-1));
         selectionRing=new View(this);
         GradientDrawable outline=new GradientDrawable();

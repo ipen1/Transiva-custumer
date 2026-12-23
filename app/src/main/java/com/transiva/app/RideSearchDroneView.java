@@ -25,7 +25,6 @@ import com.google.android.gms.maps.model.BitmapDescriptor;
 import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 import com.google.android.gms.maps.model.CameraPosition;
 import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.MapStyleOptions;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 
@@ -54,7 +53,7 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
         setBackgroundColor(0xff091b32);
         CustomerAppSettings.preserveArtwork(this);
 
-        mapView = new MapView(context);
+        mapView = new MapView(context, PremiumMapStyle.options(context));
         addView(mapView, new LayoutParams(-1, -1));
         mapFallback = new View(context);
         mapFallback.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -264,7 +263,8 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
     }
 
     private void applyStyle(boolean dark) {
-        map.setMapStyle(dark?MapStyleOptions.loadRawResourceStyle(getContext(),R.raw.google_map_dark):null);
+        PremiumMapStyle.apply(getContext(), map, dark);
+        PremiumBuildingTiles.forget(map);
         lastDark=dark;
     }
 

@@ -224,7 +224,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
         try { MapsInitializer.initialize(context.getApplicationContext()); } catch (Exception ignored) {}
 
-        nativeMapView = new MapView(context);
+        nativeMapView = new MapView(context, PremiumMapStyle.options(context));
         addView(nativeMapView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         merchantPopup = new CustomerMerchantPopup(this, () -> googleMap);
 
@@ -363,7 +363,6 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             map.getUiSettings().setRotateGesturesEnabled(false);
             map.getUiSettings().setTiltGesturesEnabled(false);
             map.getUiSettings().setZoomControlsEnabled(false);
-            map.setBuildingsEnabled(true);
             map.setIndoorEnabled(false);
             map.setTrafficEnabled(false);
         } catch (Exception ignored) {}

@@ -1918,6 +1918,10 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
 
     private final android.content.BroadcastReceiver chatPushRefresh = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+            if (TransivaFirebaseService.ACTION_WAITING_UPDATE.equals(intent.getAction())) {
+                if (simpelPanel!=null) simpelPanel.recheckOrder(intent.getStringExtra("order_id"));
+                return;
+            }
             if (FreshChatPush.sameRoom(roomId, intent.getStringExtra("room_id"))) loadMessages(false);
         }
     };
@@ -1926,8 +1930,10 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
     protected void onResume() {
         super.onResume();
         if (simpelPanel != null) simpelPanel.resume();
+        android.content.IntentFilter refreshFilter=new android.content.IntentFilter(FreshChatPush.ACTION_ROOM_CHANGED);
+        refreshFilter.addAction(TransivaFirebaseService.ACTION_WAITING_UPDATE);
         androidx.core.content.ContextCompat.registerReceiver(this, chatPushRefresh,
-                new android.content.IntentFilter(FreshChatPush.ACTION_ROOM_CHANGED),
+                refreshFilter,
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         if (chatStability != null) chatStability.onResume();
         featureRuntime.onResume();

@@ -49,6 +49,7 @@ final class TransSimpelRoutePanel {
     private boolean mapExpanded = true;
     private boolean checkoutBlocked;
     private final Button confirmDelivery, approveStop, rejectStop, cancelDraft, cancelFood;
+    private final TextView fareProposal;
     private final TextView foodProgress;
     private boolean cancellingFood;
     private TransivaGoogleMapView routeMap;
@@ -71,6 +72,7 @@ final class TransSimpelRoutePanel {
     private int foodQuoteRevision=-1;
     private int pickerRevision = -1;
     private int quotedRevision = -1;
+    private int retriedQuoteRevision=-1;
     private boolean active;
     private boolean busy;
     private boolean readingRoute;
@@ -128,6 +130,12 @@ final class TransSimpelRoutePanel {
         view.addView(foodProgress,new LinearLayout.LayoutParams(-1,-2));
         view.addView(cancelFood,new LinearLayout.LayoutParams(-1,-2));
         cancelFood.setVisibility(View.GONE);
+        fareProposal=new TextView(activity);
+        fareProposal.setTextSize(12);
+        fareProposal.setTextColor(CustomerAppSettings.isDarkMode(activity)?0xFFFFDC9E:0xFF79520A);
+        fareProposal.setPadding(dp(8),dp(6),dp(8),dp(6));
+        fareProposal.setVisibility(View.GONE);
+        view.addView(fareProposal,new LinearLayout.LayoutParams(-1,-2));
         for (Button action:new Button[]{confirmDelivery,approveStop,rejectStop,cancelDraft}) {
             action.setVisibility(View.GONE);
             view.addView(action,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -266,7 +274,7 @@ final class TransSimpelRoutePanel {
         JSONObject from=update.optJSONObject("pickup"),to=update.optJSONObject("delivery");
         String key=update.optString("order_id",update.optString("state"))+":"+from.optString("lat")
                 +":"+from.optString("lng")+":"+to.optString("lat")+":"+to.optString("lng")
-                +":"+String.valueOf(update.optJSONObject("ecosystem"));
+                +":"+String.valueOf(update.optJSONObject("ecosystem"))+":"+update.optString("route_hash")+":"+update.optLong("route_version");
         if (!key.equals(mapOrder)) {
             mapOrder=key;
             mapPoints=null;
@@ -499,11 +507,14 @@ final class TransSimpelRoutePanel {
         order.setLayoutParams(new LinearLayout.LayoutParams(stacked?-1:-2,-2));
     }
 
+    void recheckOrder(String orderId) { if (route!=null && orderId!=null && orderId.equals(route.optString("order_id"))) refresh(); }
+
     private void refresh() {
         if (!active || busy || !available) return;
         JSONObject request=null;
         if (route==null || "waiting_driver".equals(route.optString("state")) || "ordered".equals(route.optString("state"))) {
-            try { request=new JSONObject().put("map_live",mapExpanded).put("map",mapExpanded && (mapPoints==null || mapPoints.length()<2)); }
+            try { request=new JSONObject().put("map_live",mapExpanded).put("map",mapExpanded && (mapPoints==null || mapPoints.length()<2))
+                    .put("known_route_hash",route==null?"":route.optString("route_hash")).put("known_route_version",route==null?0:route.optLong("route_version")); }
             catch (org.json.JSONException ignored) { }
         }
         send("get",request);
@@ -535,11 +546,15 @@ final class TransSimpelRoutePanel {
         trackOrder.setVisibility(View.GONE);
         renderFoodProgress(ordered,phase);
         confirmDelivery.setVisibility(ordered && "arrived_delivery".equals(phase)
-                && route.optInt("customer_received")==0?View.VISIBLE:View.GONE);
+                && route.optInt("customer_received")==0 && route.isNull("location_proposal")?View.VISIBLE:View.GONE);
         JSONObject proposal=route.optJSONObject("location_proposal");
         approveStop.setVisibility(proposal==null?View.GONE:View.VISIBLE);
         rejectStop.setVisibility(proposal==null?View.GONE:View.VISIBLE);
-        approveStop.setText("Setujui total Rp "+NumberFormat.getIntegerInstance(new Locale("id","ID")).format(route.optLong("requested_price")));
+        approveStop.setText("Setujui "+SimpelFarePresentation.rupiah(route.optLong("requested_price")));
+        rejectStop.setText("Tolak perubahan");
+        approveStop.setEnabled(!busy); rejectStop.setEnabled(!busy);
+        fareProposal.setVisibility(proposal==null?View.GONE:View.VISIBLE);
+        if (proposal!=null) fareProposal.setText(SimpelFarePresentation.proposal(proposal,route.optLong("total"),route.optLong("requested_price")));
         cancelDraft.setVisibility(checkoutBlocked && "accepted".equals(state)?View.VISIBLE:View.GONE);
         boolean canShowMap=(waiting || ordered) && route.optJSONObject("pickup")!=null
                 && route.optJSONObject("delivery")!=null;
@@ -565,23 +580,12 @@ final class TransSimpelRoutePanel {
         showAddress(stopAddress,"stop");
         stopAddress.setVisibility(hasStop && !directCheckout()?View.VISIBLE:View.GONE);
         showAddress(deliveryAddress,"delivery");
-        summary.setText(amount>0?(food?"Total makanan + ongkir":ordered?"Total":"Estimasi")+"  Rp "
-                +NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+" · Tunai":"");
-        boolean assistedPurchase=tivaBrief!=null
-                && "shop".equals(kind());
+        boolean assistedPurchase=tivaBrief!=null && "shop".equals(kind());
         purchaseHint.setVisibility(assistedPurchase?View.VISIBLE:View.GONE);
-        if (food && amount>0 && foodQuote!=null && foodQuoteRevision==revision
-                && foodQuote.optLong("total")==amount) {
-            NumberFormat money=NumberFormat.getIntegerInstance(new Locale("id","ID"));
-            summary.setText("Subtotal Rp "+money.format(foodQuote.optLong("food_total"))
-                    +"  ·  Ongkir Rp "+money.format(foodQuote.optLong("delivery_fee"))
-                    +"\nTotal Rp "+money.format(amount)+" · Tunai");
-            summary.setMaxLines(3);
-            summary.setEllipsize(TextUtils.TruncateAt.END);
-        } else summary.setMaxLines(2);
-        if (amount>0 && assistedPurchase) {
-            summary.setText("Ongkir  Rp "+NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount)+" · Tunai");
-        }
+        JSONObject matchedQuote=foodQuoteRevision==revision && foodQuote!=null && foodQuote.optLong("total")==amount?foodQuote:null;
+        summary.setText(SimpelFarePresentation.summary(route,kind(),ordered,matchedQuote));
+        summary.setMaxLines(food?4:2);
+        summary.setEllipsize(TextUtils.TruncateAt.END);
         if (waiting) summary.setText("Menunggu driver selesai"+(amount>0?" · Rp "+
                 NumberFormat.getIntegerInstance(new Locale("id","ID")).format(amount):""));
         if (directCheckout() && "accepted".equals(state)) summary.setText(checkoutBlocked
@@ -835,6 +839,9 @@ final class TransSimpelRoutePanel {
             return;
         }
         if (failure!=null && !"get".equals(action)) notice(failure);
+        if ("quote".equals(action) && failure!=null && active && route!=null && retriedQuoteRevision!=route.optInt("revision")) {
+            retriedQuoteRevision=route.optInt("revision"); quotedRevision=-1; main.postDelayed(poll,1800L); return;
+        }
         if (reply!=null && "order".equals(action) && "food".equals(kind())) {
             order.setVisibility(View.GONE);
             activity.startActivity(new Intent(activity, CustomerFoodOrderStatusActivity.class)
@@ -875,7 +882,7 @@ final class TransSimpelRoutePanel {
                     || "waiting_driver".equals(route.optString("state"))
                     || "ordered".equals(route.optString("state"))
                         && !CustomerOrderState.isEnded(route.optString("order_status")))) {
-                main.postDelayed(poll,route!=null && "ordered".equals(route.optString("state")) ? 5000 : 3000);
+                main.postDelayed(poll,route!=null && "ordered".equals(route.optString("state")) ? (route.optJSONObject("location_proposal")!=null?2000:5000) : 3000);
             }
         }
     }

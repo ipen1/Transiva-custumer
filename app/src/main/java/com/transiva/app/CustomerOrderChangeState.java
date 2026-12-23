@@ -45,7 +45,9 @@ final class CustomerOrderChangeState {
         long location=locationRequest(o);
         if (location>0) {
             String point=LOCATION.matcher(o.optString("price_change_reason")).replaceFirst("");
-            return (point.startsWith("Singgah:")?"Driver mengusulkan titik singgah.":"Lokasi belum tepat. Driver membantumu menyesuaikan. Apakah sudah benar?")
+            JSONObject loc=o.optJSONObject("location_proposal");
+            if (loc!=null && loc.has("new_km")) return SimpelFarePresentation.proposal(loc,o.optLong("price"),Math.round(total));
+            return (point.startsWith("Singgah:")?"Driver mengusulkan titik singgah.":"Driver mengusulkan perubahan lokasi.")
                     +"\n"+point+"\nSebelumnya "+money(o.optDouble("price"))+" · Total baru "+money(total);
         }
         String s="Pengajuan driver • menunggu keputusan Anda";

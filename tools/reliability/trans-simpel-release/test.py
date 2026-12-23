@@ -119,6 +119,39 @@ assert items=='Keju',items
 assert db("SELECT JSON_UNQUOTE(JSON_EXTRACT(note,'$.items[1].selected_options[1].name')) FROM orders WHERE id="+str(o['order_db_id']))=='Lemon'
 assert db("SELECT stock FROM merchant_menu_meta WHERE menu_id=5")=='2'
 print('PASS selected driver, real TransFood menu and topping, combined total and merchant publication')
+
+# V5: use the actual linked Trans Simpel food order, not an independent regular order.
+fare_key=o['order_id']
+fare_id=int(o['order_db_id'])
+old_total=int(db(f"SELECT price FROM orders WHERE id={fare_id}"))
+old_fee=int(db(f"SELECT JSON_EXTRACT(note,'$.delivery_fee') FROM orders WHERE id={fare_id}"))
+old_food=int(db(f"SELECT JSON_EXTRACT(note,'$.food_total') FROM orders WHERE id={fare_id}"))
+far=dict(source='orders',order_id=fare_key,point='delivery',latitude=-.94,longitude=119.94,address='Tujuan 8 km')
+http,change=request('driver_propose_location.php',far,actor='driver')
+assert http==200 and change['success'] and not change['applied'],(http,change)
+assert change['requested_price']>old_total
+assert int(db(f"SELECT price FROM orders WHERE id={fare_id}"))==old_total
+code,state=route(gid,'get')
+assert code==200 and state['route']['location_proposal']['new_km']==8,(code,state)
+decision=dict(source='orders',order_id=fare_key,location_request_id=change['location_request_id'],expected_price=change['requested_price'])
+assert request('customer_order_action.php',{**decision,'action':'reject_price'},actor='other-customer')[0]==404
+assert request('customer_order_action.php',{**decision,'action':'reject_price'})[0]==200
+assert int(db(f"SELECT price FROM orders WHERE id={fare_id}"))==old_total
+http,change=request('driver_propose_location.php',far,actor='driver')
+assert http==200 and not change['applied'],(http,change)
+decision.update(location_request_id=change['location_request_id'],expected_price=change['requested_price'])
+http,approved=request('customer_order_action.php',{**decision,'action':'approve_price'})
+assert http==200 and approved['success'],(http,approved)
+assert int(db(f"SELECT price FROM orders WHERE id={fare_id}"))==change['requested_price']
+assert int(db(f"SELECT JSON_EXTRACT(note,'$.delivery_fee') FROM orders WHERE id={fare_id}"))==old_fee+change['requested_price']-old_total
+assert int(db(f"SELECT JSON_EXTRACT(note,'$.food_total') FROM orders WHERE id={fare_id}"))==old_food
+assert db(f"SELECT status FROM orders WHERE id={fare_id}")=='driver_accepted'
+for actor in ('customer','driver'):
+    http,state=route(gid,'get',actor=actor)
+    assert http==200 and state['route']['total']==change['requested_price'] and state['route']['distance_km']==8,(actor,state)
+assert request('customer_order_action.php',{**decision,'action':'approve_price'})[0]==409
+print('PASS V5 linked food fare reprices only on consent; merchant subtotal and trip phase preserved')
+
 code,plan=request('tiva_simpel_food_plan.php',{'origin':{**origin,'address':'Sekitar'},
     'delivery':b,'restaurant_ids':[112,111]})
 assert code==200 and [stop['id'] for stop in plan['stops']]==[111],(code,plan)

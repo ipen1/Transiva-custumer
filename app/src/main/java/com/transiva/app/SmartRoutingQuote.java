@@ -59,7 +59,7 @@ final class SmartRoutingQuote {
     }
     interface Selection {void selected(String hash);}
     String suffix() {
-        if(localVerified)return " · Jalur lokal"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
+        if(localVerified)return " · Jalan pintas"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
         if(localRetryPending)return " · Jalur lokal belum terhubung";
         if(detour)return " · Periksa rute";
         if(etaUncertain)return " · ETA perkiraan";
@@ -75,9 +75,9 @@ final class SmartRoutingQuote {
             double km=option.optDouble("distance_km",Double.NaN);int minutes=option.optInt("duration_minutes",0);
             if(!h.matches("[a-f0-9]{64}")||!Double.isFinite(km)||km<0||minutes<=0||hashes.contains(h))continue;
             String label=option.optString("label","Alternatif");
-            if(!label.equals("Rute terpendek")&&!label.equals("Rute tercepat"))label="Alternatif";
+            if(!label.equals("Rute terbaik")&&!label.equals("Rute terpendek")&&!label.equals("Rute tercepat"))label="Alternatif";
             labels.add((hash.equals(h)?"✓ ":"")+label+" · "+String.format(id,"%.1f km · ±%d menit",km,minutes)
-                    +(option.optBoolean("local_verified")?" · Jalur lokal":"")
+                    +(option.optBoolean("local_verified")?" · Jalan pintas terverifikasi":option.optBoolean("paved_preference")?" · Prioritas aspal":"")
                     +(option.optBoolean("eta_low_confidence")?" (ETA perkiraan)":""));
             hashes.add(h);
         }

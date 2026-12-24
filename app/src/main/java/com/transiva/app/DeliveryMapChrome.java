@@ -102,7 +102,7 @@ final class DeliveryMapChrome {
     // Strong at the wordmark, fading away before the route card, for road and satellite maps.
     static int[] headerColors(boolean satellite){
         return satellite?new int[]{0xDD092039,0xAF092039,0x00092039}:
-                new int[]{0xEF092039,0xDC092039,0x00092039};
+                new int[]{0xFF07346F,0xEF095AB7,0x00095AB7};
     }
     static void readableTitle(android.widget.TextView title){
         title.setTextColor(Color.WHITE);title.setIncludeFontPadding(false);

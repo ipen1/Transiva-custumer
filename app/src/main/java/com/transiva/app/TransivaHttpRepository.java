@@ -77,13 +77,25 @@ public final class TransivaHttpRepository {
     }
     /** Quote-only recovery. These endpoints never create or charge an order.
      * The snapshot, account and total deadline stay fixed across both attempts. */
+    static boolean fullRouteSearchQuery(String url) {
+        try {
+            String query = new java.net.URI(url).getRawQuery();
+            if (query != null) for (String part : query.split("&")) {
+                int eq = part.indexOf('=');
+                String key = eq < 0 ? part : part.substring(0, eq);
+                if ("full_route_search".equals(java.net.URLDecoder.decode(key, "UTF-8")))
+                    return eq >= 0 && "1".equals(java.net.URLDecoder.decode(part.substring(eq + 1), "UTF-8"));
+            }
+        } catch (Exception ignored) { /* Invalid URL is handled by the existing request path. */ }
+        return false;
+    }
     static final int CHECKOUT_ORDER_TIMEOUT_MS=40000;
     static JSONObject checkoutQuote(Context context,String url,JSONObject body)throws Exception {
         return checkoutQuote(context,url,body,CustomerTransportSession.capture(context));
     }
     static JSONObject checkoutQuote(Context context,String url,JSONObject body,CustomerTransportSession owner)throws Exception {
         if(!isQuoteEndpoint(url,body))throw new IllegalArgumentException("Quote endpoint required");
-        final boolean full=body!=null?body.optBoolean("full_route_search",false):"1".equals(android.net.Uri.parse(url).getQueryParameter("full_route_search"));
+        final boolean full=body!=null?body.optBoolean("full_route_search",false):fullRouteSearchQuery(url);
         final int timeout=full?39000:19000;
         try(CustomerReadDeadline limit=new CustomerReadDeadline(full?42000:23000)){
             for(int attempt=0;;attempt++){

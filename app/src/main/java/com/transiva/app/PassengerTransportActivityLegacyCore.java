@@ -242,6 +242,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private ScrollView routeEditor;
     private FrameLayout floatingPage;
     private View floatingHeaderShade;
+    private TextView premiumFareStatus;
     private int confirmedAvailabilityGeneration = -1;
     private LinearLayout floatingTop, floatingDock;
     private FrameLayout floatingMap;
@@ -419,10 +420,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         backSpace.rightMargin=dp(6);
         titleRow.addView(backBtn, backSpace);
 
-        TextView title = text(serviceTitle(), compactScreen ? 18 : 19, "#FFFFFF", true);
-        title.setIncludeFontPadding(false);
-        DeliveryMapChrome.readableTitle(title);
-        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        titleRow.addView(SmartRidePremiumUi.brand(this,serviceTitle()), new LinearLayout.LayoutParams(0,-2,1));
         editRouteButton = smallButton("Ubah rute", "#FFFFFF", "#075BDD", "#A9CCFF");
         compactBookingButton(editRouteButton);
         editRouteButton.setMinHeight(dp(36));
@@ -437,7 +435,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         collapsedRoute = new LinearLayout(this);
         collapsedRoute.setGravity(Gravity.CENTER_VERTICAL);
         collapsedRoute.setPadding(dp(10), dp(4), dp(6), dp(4));
-        collapsedRoute.setBackground(roundStroke("#F8FFFFFF", "#DCE7F3", dp(14), 1));
+        SmartRidePremiumUi.card(collapsedRoute);
         collapsedRoute.setElevation(dp(2));
         LinearLayout routeLabels = new LinearLayout(this) {
             private final Paint connector = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -467,7 +465,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         compactBookingButton(stopChip);
         stopChip.setMinHeight(dp(36));
         stopChip.setMinimumHeight(dp(36));
-        stopChip.setBackground(rideRipple("#EBF3FE","#D7E5F8",11));
+        SmartRidePremiumUi.stop(stopChip);
         stopChip.setOnClickListener(v -> {
             if (ecosystemFeatures.waypoints.length() == 0 && maxStopCount() > 0) showWaypointDialog();
             else toggleCheckoutRoute();
@@ -738,7 +736,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         bookingDetailsCard = bottomCard;
         bottomCard.setOrientation(LinearLayout.VERTICAL);
         bottomCard.setPadding(dp(8), dp(5), dp(8), dp(6));
-        bottomCard.setBackground(roundStroke("#FAFFFFFF", "#DCE7F3", dp(16), 1));
+        SmartRidePremiumUi.card(bottomCard);
         bottomCard.setElevation(dp(2));
         LinearLayout.LayoutParams bottomLp = new LinearLayout.LayoutParams(-1, -2);
 
@@ -748,7 +746,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         driverAvailabilityText = text("Tidak ada driver " + serviceName() + " yang online", 10, "#B91C1C", true);
         driverAvailabilityText.setGravity(Gravity.CENTER);
         driverAvailabilityText.setIncludeFontPadding(false);
-        driverAvailabilityText.setMinHeight(dp(23));
+        driverAvailabilityText.setTextSize(11);
+        driverAvailabilityText.setMinHeight(dp(27));
         driverAvailabilityText.setPadding(dp(6), dp(3), dp(6), dp(3));
         driverAvailabilityText.setBackground(roundStroke("#FEF2F2", "#FECACA", dp(8), 1));
         driverAvailabilityText.setVisibility(View.GONE);
@@ -787,7 +786,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         bookingControlIcon(voucherChoiceBtn, R.drawable.ic_booking_voucher);
         bookingControlIcon(fareDetails, R.drawable.ic_booking_receipt);
         bookingControlIcon(noteChoiceBtn, R.drawable.ic_booking_note);
-        Button[] checkoutActions={paymentChoiceBtn,voucherChoiceBtn,fareDetails,noteChoiceBtn};
+        Button[] checkoutActions={voucherChoiceBtn,fareDetails,noteChoiceBtn};
+        for(Button action:checkoutActions)SmartRidePremiumUi.action(action);
         placeCheckoutActions(quickTop,quickBottom,checkoutActions,
                 getResources().getConfiguration().screenWidthDp<320 || getResources().getConfiguration().fontScale>1.25f);
         quickRow.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -812,7 +812,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         checkoutOptions = () -> showCheckoutOptions(advancedBox);
 
 
-        advancedBox.addView(hematBtn, new LinearLayout.LayoutParams(-1, -2));
+        // Existing points action is now beside the fare, not duplicated.
         advancedBox.addView(familyBtn, new LinearLayout.LayoutParams(-1, -2));
 
         ecosystemRow = new LinearLayout(this);
@@ -847,7 +847,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         tripInfo.setGravity(Gravity.CENTER_VERTICAL);
         estimateRow.addView(tripInfo, new LinearLayout.LayoutParams(0, -2, 1));
 
-        distanceInfoText = text(serviceTitle() + " · Jarak —", 11, "#11264D", true);
+        distanceInfoText = text("Jarak —", 13, "#11264D", true);
         distanceInfoText.setIncludeFontPadding(false);
         tripInfo.addView(distanceInfoText, new LinearLayout.LayoutParams(-1, -2));
         distanceInfoText.setOnClickListener(v->chooseRoad());
@@ -856,11 +856,15 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         LinearLayout priceBox = new LinearLayout(this);
         priceBox.setOrientation(LinearLayout.VERTICAL);
         priceBox.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        estimateRow.addView(priceBox, new LinearLayout.LayoutParams(-2, -2));
-        priceBox.setPadding(dp(6),0,0,0);
+        premiumFareStatus=SmartRidePremiumUi.status(this);
+        tripInfo.addView(premiumFareStatus);
+        tripInfo.addView(priceBox,new LinearLayout.LayoutParams(-1,-2));
+        priceBox.setGravity(Gravity.START);
+        priceBox.setPadding(0,0,0,0);
+        SmartRidePremiumUi.split(estimateRow,tripInfo,SmartRidePremiumUi.payStack(this,paymentChoiceBtn,hematBtn));
 
         originalPriceText = text("", 10, "#94A3B8", false);
-        originalPriceText.setGravity(Gravity.END);
+        originalPriceText.setGravity(Gravity.START);
         originalPriceText.setVisibility(View.GONE);
         priceBox.addView(originalPriceText, new LinearLayout.LayoutParams(-1, -2));
 
@@ -870,11 +874,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             if (!ordering && !activeFareValid() && !quoteLoading && quoteCoordinatesReady()) {forceFullRoute=true;requestPaymentQuote();}
         });
         finalPriceText.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        finalPriceText.setMaxWidth(dp(132));
+        SmartRidePremiumUi.price(finalPriceText);
         priceBox.addView(finalPriceText, new LinearLayout.LayoutParams(-1, -2));
 
         discountInfoText = text("", 9, "#16A34A", true);
-        discountInfoText.setGravity(Gravity.END);
+        discountInfoText.setGravity(Gravity.START);
         discountInfoText.setVisibility(View.GONE);
         priceBox.addView(discountInfoText, new LinearLayout.LayoutParams(-1, -2));
 
@@ -891,7 +895,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         orderBtn.setVisibility(View.GONE);
         orderBtn.setEnabled(false);
         configureBookingPrimary(orderBtn);
-        orderBtn.setMinimumHeight(dp(44));
+        SmartRidePremiumUi.primary(orderBtn);
         LinearLayout.LayoutParams orderLp = new LinearLayout.LayoutParams(-1, -2);
         orderLp.setMargins(0, dp(5), 0, 0);
         bottomCard.addView(orderBtn, orderLp);
@@ -1056,7 +1060,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     private void showTripEstimate(double km, double minutes) {
         distanceInfoText.setText(String.format(new Locale("id", "ID"),
-                "%s · %.1f km · ±%.0f menit", serviceTitle(), km, minutes));
+                "%.1f km · ±%.0f menit", km, minutes));
     }
 
     private TextView checkoutEndpoint(String label, String color, String point) {
@@ -1069,7 +1073,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 ? R.drawable.ic_booking_pickup : R.drawable.ic_booking_destination, 15),null,null,null);
         view.setMinHeight(dp(24));
         view.setTextColor(0xff173153);
-        view.setMaxLines(1);
+        view.setMaxLines(3);
         view.setEllipsize(android.text.TextUtils.TruncateAt.END);
         view.setFocusable(true);
         view.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -1086,7 +1090,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         bottom.setBaselineAligned(false);
         for (int i=0;i<buttons.length;i++) {
             LinearLayout row=wrap && i>=2?bottom:top;
-            LinearLayout.LayoutParams space=new LinearLayout.LayoutParams(0,-1,1);
+            LinearLayout.LayoutParams space=new LinearLayout.LayoutParams(0,-2,1);
             space.setMargins(dp(2),dp(1),dp(2),0);
             row.addView(buttons[i],space);
         }
@@ -1126,12 +1130,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         editRouteButton.setText(checkoutRouteExpanded ? "Tutup rute" : "Ubah rute");
         fitRouteButton.setVisibility(checkoutRouteVisible ? View.VISIBLE : View.GONE);
         positionFloatingMapControls();
-        routePickup.setText( compactDisplayName(firstNonEmpty(pickupAddress, "Lokasi jemput")));
-        routeDestination.setText( compactDisplayName(firstNonEmpty(deliveryAddress, "Tujuan")));
+        SmartRidePremiumUi.endpoint(routePickup,"Jemput",compactDisplayName(firstNonEmpty(pickupAddress, "Lokasi jemput")));
+        SmartRidePremiumUi.endpoint(routeDestination,"Tujuan",compactDisplayName(firstNonEmpty(deliveryAddress, "Tujuan")));
         routePickup.setContentDescription("Ubah jemput. " + pickupAddress);
         routeDestination.setContentDescription("Ubah tujuan. " + deliveryAddress);
         int count = ecosystemFeatures.waypoints.length();
-        stopChip.setText(count == 0 ? "Singgah  ›" : count + " singgah  ›");
+        stopChip.setText(count == 0 ? "+ Singgah" : count + " singgah ›");
         stopChip.setContentDescription("Kelola persinggahan. " + count + " singgah.");
     }
 
@@ -3300,7 +3304,6 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         if(!roadEstimate)km=InstantRideEstimate.directKm(pickupLat,pickupLng,deliveryLat,deliveryLng,ecosystemFeatures.waypoints);
         long price=InstantRideEstimate.estimate(instantPricing,km,ecosystemFeatures.waypoints.length());
         if(price<0)return false;
-        finalPriceText.setTextSize(16);
         finalPriceText.setText("Est. Rp"+formatMoney((int)price));
         finalPriceText.setContentDescription("Estimasi awal sebelum diskon, tarif final sedang dihitung");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
@@ -3329,6 +3332,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         if(paymentSummaryText!=null)paymentSummaryText.setVisibility(View.GONE);
         if(!quoteCoordinatesReady()) return;
         quoteLoading=true;
+        SmartRidePremiumUi.status(premiumFareStatus,false,true);
         if (originalPriceText != null) originalPriceText.setVisibility(View.GONE);
         if (discountInfoText != null) discountInfoText.setVisibility(View.GONE);
         if (!validCoordinate(pickupLat, pickupLng)
@@ -3344,7 +3348,6 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         }
 
         if (distanceInfoText != null) distanceInfoText.setText(serviceTitle() + " · Menghitung rute");
-        finalPriceText.setTextSize(19);
         finalPriceText.setContentDescription("Sedang menghitung tarif");
         finalPriceText.setText("Menghitung...");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
@@ -3483,8 +3486,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     final long refreshDelay=Math.max(1000L,quoteValidUntil-android.os.SystemClock.elapsedRealtime()-15000L);
                     featureRuntime.postDelayed(mainHandler,()->{if(!destroyed&&screenLocationActive&&!ordering&&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&quoteCoordinatesReady()){fareInputKey="";requestPaymentQuote();}},refreshDelay);
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));
-                    finalPriceText.setTextSize(19);
-                    finalPriceText.setText("Rp" + formatMoney(total));
+                                finalPriceText.setText("Rp" + formatMoney(total));
                     updateWizardState();
 
                     if (discount > 0 && original > total) {
@@ -3559,7 +3561,6 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         pricedRoad=null;
         if(mapView!=null)mapView.clearRoute();
         if(distanceInfoText!=null)distanceInfoText.setText(serviceTitle()+" · Rute belum tersedia");
-        finalPriceText.setTextSize(13);
         finalPriceText.setText("Hitung ulang ↻");
         finalPriceText.setContentDescription("Tarif belum tersedia. Ketuk untuk hitung ulang ongkir.");
         updateWizardState();
@@ -3693,6 +3694,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
         boolean ready = locationReady() && activeFareValid() && lastQuotedFare >= 0;
+        SmartRidePremiumUi.status(premiumFareStatus,ready,quoteLoading);
         orderBtn.setVisibility(ready ? View.VISIBLE : View.GONE);
         orderBtn.setEnabled(ready);
         orderBtn.setAlpha(1f);

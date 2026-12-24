@@ -51,6 +51,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private DeliveryMapChrome deliveryChrome;
     private LinearLayout titipTop, titipPoints, titipSearchHost;
     private View titipLinkRow, titipEstimate;
+    private TextView premiumFareStatus;
     private Button titipConfirm;
     private TransSendInlinePointSearch titipSearch;
     private final CustomerLifecycleNetworkScope titipSearchNetwork=new CustomerLifecycleNetworkScope();
@@ -534,17 +535,17 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        topCard.addView(titleRow, new LinearLayout.LayoutParams(-1, dp(40)));
+        topCard.addView(titleRow, new LinearLayout.LayoutParams(-1, premium?-2:dp(40)));
 
         LinearLayout wordmark=new LinearLayout(this);wordmark.setOrientation(LinearLayout.VERTICAL);wordmark.setGravity(Gravity.CENTER_VERTICAL);
         String category = TransShopCategoriesActivity.label(
                 getIntent().getStringExtra(TransShopCategoriesActivity.CATEGORY));
         TextView title = text(category.isEmpty() ? shoppingName() : category, 17, "#0B3A78", true);wordmark.addView(title);
         TextView signature=text("KARYA DIGITAL INDONESIA",7,"#A17A2B",true);wordmark.addView(signature);
-        titleRow.addView(wordmark,new LinearLayout.LayoutParams(0,-1,1));
+        titleRow.addView(wordmark,new LinearLayout.LayoutParams(0,premium?-2:-1,1));
         if(premium){
-            title.setText(shoppingName());title.setTextSize(18);DeliveryMapChrome.readableTitle(title);
-            signature.setVisibility(View.GONE);
+            wordmark.removeAllViews();
+            wordmark.addView(SmartRidePremiumUi.brand(this,shoppingName()),new LinearLayout.LayoutParams(-1,-2));
             CustomerAppSettings.preserveArtwork(titleRow);
         }
 
@@ -604,7 +605,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             titipPoints=new LinearLayout(this);titipPoints.setOrientation(LinearLayout.HORIZONTAL);
             titipPoints.setGravity(Gravity.CENTER_VERTICAL);
             titipPoints.setPadding(dp(5),dp(3),dp(5),dp(3));
-            DeliveryMapChrome.surface(this,titipPoints);
+            SmartRidePremiumUi.card(titipPoints);
             topCard.removeView(pointRow);topCard.removeView(addStopButton);
             LinearLayout.LayoutParams floatingPoints=new LinearLayout.LayoutParams(-1,-2);floatingPoints.topMargin=dp(4);
             topCard.addView(titipPoints,floatingPoints);
@@ -617,8 +618,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             setShopPoint(pickupBtn,"Belanja","Belum dipilih");
             setShopPoint(deliveryBtn,"Antar","Belum dipilih");
             DeliveryMapChrome.compact(addStopButton,dp(40),11);
-            addStopButton.setBackground(roundStroke("#FFF6E8","#F0D8AB",dp(11),1));
-            addStopButton.setTextColor(0xFF99520C);
+            SmartRidePremiumUi.stop(addStopButton);
             titipPoints.addView(addStopButton,new LinearLayout.LayoutParams(-2,dp(40)));
         }
 
@@ -745,8 +745,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         paymentChoiceBtn.setTextSize(10);
         compactShopButton(voucherChoiceBtn);compactShopButton(noteChoiceBtn);compactShopButton(paymentChoiceBtn);
 
-        quickRow.addView(voucherChoiceBtn, new LinearLayout.LayoutParams(0, -1, premium?1f:0.95f));
-        LinearLayout.LayoutParams noteQuickLp = new LinearLayout.LayoutParams(0, -1, 1f);
+        quickRow.addView(voucherChoiceBtn, new LinearLayout.LayoutParams(0, premium?-2:-1, premium?1f:0.95f));
+        LinearLayout.LayoutParams noteQuickLp = new LinearLayout.LayoutParams(0, premium?-2:-1, 1f);
         noteQuickLp.setMargins(dp(6), 0, dp(6), 0);
         quickRow.addView(noteChoiceBtn, noteQuickLp);
         quickRow.addView(paymentChoiceBtn, new LinearLayout.LayoutParams(0, -1, premium?1f:1.18f));
@@ -807,26 +807,35 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout.LayoutParams ctaLp=new LinearLayout.LayoutParams(-1,-2);orderBtn.setMinHeight(dp(48));ctaLp.setMargins(0,dp(3),0,0);bottomCard.addView(orderBtn,ctaLp);
 
         if(premium){
-            DeliveryMapChrome.surface(this,bottomCard);
-            bottomCard.setPadding(dp(8),dp(5),dp(8),dp(6));
+            SmartRidePremiumUi.card(bottomCard);
             quickRow.getLayoutParams().height=dp(40);
             // Price first, then quick actions as on the ride checkout.
             bottomCard.removeView(estimateRow);
             bottomCard.addView(estimateRow,bottomCard.indexOfChild(quickRow),estimateLp);
             estimateLp.height=-2;
-            tripInfo.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-            priceBox.setMinimumHeight(dp(43));
-            priceBox.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1.25f));
-            finalPriceText.setSingleLine(true);
-            finalPriceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            finalPriceText.setTextSize(18);
-            if(android.os.Build.VERSION.SDK_INT>=26)
-                finalPriceText.setAutoSizeTextTypeUniformWithConfiguration(11,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            DeliveryMapChrome.compact(orderBtn,dp(44),13);
+            estimateRow.removeView(priceBox);
+            premiumFareStatus=SmartRidePremiumUi.status(this);tripInfo.addView(premiumFareStatus);
+            tripInfo.addView(priceBox,new LinearLayout.LayoutParams(-1,-2));
+            priceBox.setGravity(Gravity.START);originalPriceText.setGravity(Gravity.START);
+            discountInfoText.setGravity(Gravity.START);distanceInfoText.setTextSize(13);
+            SmartRidePremiumUi.price(finalPriceText);
+            SmartRidePremiumUi.split(estimateRow,tripInfo,SmartRidePremiumUi.payStack(this,paymentChoiceBtn));
+            Button details=smallButton("Rincian","#EAF4FF","#173153","#D5E4F7");
+            SmartRidePremiumUi.action(details);
+            details.setOnClickListener(v->new TransivaAlertDialogBuilder(this)
+                    .setTitle("Rincian perjalanan")
+                    .setMessage(distanceInfoText.getText()+" · "+durationInfoText.getText()+"\n"+premiumFareStatus.getText()+"\n"+finalPriceText.getText()
+                            +(discountInfoText.getVisibility()==View.VISIBLE?"\n"+discountInfoText.getText():""))
+                    .setPositiveButton("Selesai",null).show());
+            LinearLayout.LayoutParams detailsLp=new LinearLayout.LayoutParams(0,-2,1f);
+            detailsLp.leftMargin=dp(3);detailsLp.rightMargin=dp(3);
+            quickRow.addView(details,1,detailsLp);
+            quickRow.getLayoutParams().height=-2;
             for(Button action:new Button[]{voucherChoiceBtn,noteChoiceBtn,paymentChoiceBtn}){
-                action.setBackground(roundStroke("#EDF4FE","#D7E5F8",dp(10),1));
-                action.setPadding(dp(4),0,dp(4),0);
+                SmartRidePremiumUi.action(action);
+                action.setPadding(dp(4),dp(3),dp(4),dp(3));
             }
+            titipActionIcon(details,R.drawable.ic_booking_receipt,0);
             titipActionIcon(voucherChoiceBtn,R.drawable.ic_booking_voucher,0);
             titipActionIcon(noteChoiceBtn,R.drawable.ic_booking_note,0);
             titipActionIcon(paymentChoiceBtn,R.drawable.ic_nav2_wallet,0xFF167347);
@@ -839,6 +848,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             blue.setCornerRadius(dp(13));titipConfirm.setBackground(blue);
             GradientDrawable orderBlue=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xFF064FD6,0xFF0878F5});
             orderBlue.setCornerRadius(dp(13));orderBtn.setBackground(orderBlue);
+            SmartRidePremiumUi.primary(orderBtn);
             LinearLayout dock=new LinearLayout(this);dock.setOrientation(LinearLayout.VERTICAL);
             root.removeView(shoppingScroll);root.removeView(bottomCard);
             shoppingScroll.setVerticalScrollBarEnabled(true);
@@ -956,7 +966,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private void setShopPoint(Button button,String title,String address){
         if(isCatalogOrder()){button.setText(title+"\n"+shortAddress(address));return;}
         String label=button==pickupBtn?"Belanja":"Antar";
-        button.setText(label+" · "+DeliveryMapChrome.routeLabel(address));
+        SmartRidePremiumUi.endpoint(button,label,DeliveryMapChrome.routeLabel(address));
         button.setContentDescription(title+", "+address);
     }
 
@@ -1753,6 +1763,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         final String quoteKey = currentShopQuoteKey();
         if (shopFareGate.isPending(quoteKey)) return;
         final long quoteTicket = shopFareGate.begin(quoteKey);
+        SmartRidePremiumUi.status(premiumFareStatus,false,true);
         final boolean fullSearch=nextShopFullSearch;nextShopFullSearch=false;
         final double quotePickupLat=pickupLat, quotePickupLng=pickupLng;
         final double quoteDeliveryLat=deliveryLat, quoteDeliveryLng=deliveryLng;
@@ -1777,6 +1788,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             }
             if (distanceInfoText != null) distanceInfoText.setText("Rute · -");
             if (durationInfoText != null) durationInfoText.setText("± -");
+            SmartRidePremiumUi.status(premiumFareStatus,false,false);
             if (finalPriceText != null) finalPriceText.setText("Rp -");
             if (originalPriceText != null) originalPriceText.setVisibility(View.GONE);
             if (discountInfoText != null) discountInfoText.setVisibility(View.GONE);
@@ -1867,6 +1879,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
                     if (!shopFareGate.accept(quoteTicket, quoteKey)) return;
                     acceptedShopQuoteToken = quoteToken;
+                    SmartRidePremiumUi.status(premiumFareStatus,true,false);
                     if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(route.hash))toastDialog("Rute diperbarui. Periksa ongkir terbaru.");
                     routeChoice.remember(requestedRouteKey,route);
                     quotedRoute = route;
@@ -1931,6 +1944,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void showShopQuoteRetry(long ticket, String message) {
         nextShopFullSearch=true;shopFareGate.reject(ticket);
+        SmartRidePremiumUi.status(premiumFareStatus,false,false);
         routeChoice.clear();
         paymentSummaryText.setText(firstNonEmpty(message, "Ongkir belum tersedia. Coba hitung ulang."));
         paymentSummaryText.setVisibility(View.VISIBLE);
@@ -1949,6 +1963,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
     private void invalidateShopQuote() {
         shopFareGate.invalidate();
+        SmartRidePremiumUi.status(premiumFareStatus,false,false);
         acceptedShopQuoteToken = "";
         quotedRoute = null;
         if (mapView != null) mapView.clearRoute();
@@ -2037,6 +2052,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         ordering = false;
         setLoading(false);
         orderBtn.setEnabled(true);
+        SmartRidePremiumUi.status(premiumFareStatus,shopFareGate.hasQuote(currentShopQuoteKey()),shopFareGate.isPending(currentShopQuoteKey()));
         orderBtn.setText(shopFareGate.hasQuote(currentShopQuoteKey()) ? "Pesan " + shoppingName() : "Hitung ulang ongkir");
     }
     private void setLoading(boolean b) { if (progressBar != null) progressBar.setVisibility(b ? View.VISIBLE : View.GONE); }

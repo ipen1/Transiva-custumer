@@ -10,7 +10,23 @@ for suite,classes,main in [('http',['TransivaHttpRepository','CustomerReadDeadli
    f=p/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text)
   if suite=='http':
    stub=p/'com/transiva/app/OfflineJsonCache.java';stub.write_text('package com.transiva.app;import android.content.Context;import org.json.JSONObject;class OfflineJsonCache{static JSONObject get(Context c,String k,long t,boolean s){return null;}static String scoped(Context c,String k){return k;}static JSONObject getScoped(Context c,String k,long t,boolean s){return null;}static void putScoped(Context c,String k,JSONObject j){}}')
+  if suite=='http':
+   probe=p/'com/transiva/app/FullRouteQueryProbe.java'
+   probe.write_text("""package com.transiva.app;
+public class FullRouteQueryProbe {
+ public static void main(String[] args) {
+  String base="https://example.test/quote";
+  String[] yes={"?full_route_search=1","?quick_checkout=0&full_route_search=1&stops=%5B%5D","?full_route_search=%31"};
+  String[] no={"","?full_route_search=0","?not_full_route_search=1","?full_route_search=0&full_route_search=1","?stops=full_route_search%3D1","?full_route_search","?full_route_search=1x","?junk=%"};
+  for(String query:yes)if(!TransivaHttpRepository.fullRouteSearchQuery(base+query))throw new AssertionError(query);
+  for(String query:no)if(TransivaHttpRepository.fullRouteSearchQuery(base+query))throw new AssertionError(query);
+  System.out.println("PASS 11 full-route query scenarios on plain JVM");
+ }
+}""")
   files=list(p.rglob('*.java'))+[src/(name+'.java') for name in classes]
   compiler=[os.environ['JAVAC_BIN']] if os.environ.get('JAVAC_BIN') else (['javac'] if shutil.which('javac') else ['java','--module','jdk.compiler/com.sun.tools.javac.Main'])
   subprocess.run(compiler+['-cp',os.environ['JSON_JAR'],'-d',str(p/'classes'),*map(str,files)],check=True)
   subprocess.run(['java','-cp',str(p/'classes')+os.pathsep+os.environ['JSON_JAR'],'com.transiva.app.'+main],check=True)
+
+  if suite=='http':
+   subprocess.run(['java','-cp',str(p/'classes')+os.pathsep+os.environ['JSON_JAR'],'com.transiva.app.FullRouteQueryProbe'],check=True)

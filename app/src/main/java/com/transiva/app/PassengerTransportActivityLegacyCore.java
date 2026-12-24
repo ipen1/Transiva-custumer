@@ -243,6 +243,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private FrameLayout floatingPage;
     private View floatingHeaderShade;
     private TextView premiumFareStatus;
+    private Button premiumPointsButton;
+    private int premiumPointBalance=-1;
+    private boolean premiumPointsApplied;
     private int confirmedAvailabilityGeneration = -1;
     private LinearLayout floatingTop, floatingDock;
     private FrameLayout floatingMap;
@@ -442,10 +445,10 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             @Override protected void onDraw(android.graphics.Canvas canvas) {
                 super.onDraw(canvas);
                 if(getChildCount()<2)return;
-                View a=getChildAt(0),b=getChildAt(1);
-                float x=getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?getWidth()-dp(8):dp(8);
-                float from=a.getTop()+a.getHeight()/2f+dp(7);
-                float to=b.getTop()+b.getHeight()/2f-dp(7);
+                View a=getChildAt(0),b=getChildAt(getChildCount()-1);
+                float x=getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?getWidth()-dp(10):dp(10);
+                float from=a.getTop()+a.getHeight()/2f+dp(10);
+                float to=b.getTop()+b.getHeight()/2f-dp(10);
                 if(to<=from)return;
                 connector.setColor(CustomerAppSettings.isDarkMode(getContext())?0xff7892ad:0xffa9b9cb);
                 connector.setStrokeWidth(Math.max(1,dp(1)));
@@ -459,6 +462,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         routePickup = checkoutEndpoint("Jemput", "#15803D", "pickup");
         routeDestination = checkoutEndpoint("Tujuan", "#DC2626", "delivery");
         routeLabels.addView(routePickup);
+        View rule=new View(this);rule.setBackgroundColor(0xffe3eaf1);
+        LinearLayout.LayoutParams ruleLp=new LinearLayout.LayoutParams(-1,dp(1));ruleLp.leftMargin=dp(29);ruleLp.rightMargin=dp(8);
+        routeLabels.addView(rule,ruleLp);
         routeLabels.addView(routeDestination);
         collapsedRoute.addView(routeLabels, new LinearLayout.LayoutParams(0, -2, 1));
         stopChip = smallButton("Singgah", "#FFF6E8", "#99520C", "#F0D8AB");
@@ -568,8 +574,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         // A non-interactive fade below the header keeps white lettering readable
         // over both bright satellite imagery and the standard map.
         floatingHeaderShade=new View(this);
-        floatingHeaderShade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                DeliveryMapChrome.headerColors(false)));
+        floatingHeaderShade.setBackground(DeliveryMapChrome.headerShade(false));
         floatingHeaderShade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CustomerAppSettings.preserveArtwork(floatingHeaderShade);
         page.addView(floatingHeaderShade,1,new FrameLayout.LayoutParams(-1,dp(104),Gravity.TOP|Gravity.LEFT));
@@ -781,9 +786,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
         noteChoiceBtn=checkoutAction(driverNoteDraft.isEmpty()?"Catatan":"Catatan ✓");
         noteChoiceBtn.setContentDescription("Catatan untuk driver");
-        bookingControlIcon(paymentChoiceBtn, R.drawable.ic_nav2_wallet);
-        paymentChoiceBtn.getCompoundDrawablesRelative()[0].mutate().setTint(0xff118044);
         bookingControlIcon(voucherChoiceBtn, R.drawable.ic_booking_voucher);
+        if(voucherChoiceBtn.getCompoundDrawablesRelative()[0]!=null)voucherChoiceBtn.getCompoundDrawablesRelative()[0].mutate().setTint(0xff0865e5);
         bookingControlIcon(fareDetails, R.drawable.ic_booking_receipt);
         bookingControlIcon(noteChoiceBtn, R.drawable.ic_booking_note);
         Button[] checkoutActions={voucherChoiceBtn,fareDetails,noteChoiceBtn};
@@ -798,7 +802,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         Button hematBtn = smallButton("Pakai poin", "#EAF4FF", "#0B7CFF", "#9DCAFF");
         hematBtn.setTextSize(11);
         hematBtn.setMinWidth(0); hematBtn.setMinimumWidth(0);
-        TierBadgeUi.applyToButton(hematBtn, TierBadgeUi.getCachedActiveTier(this), dp(18), dp(2));
+        premiumPointsButton=hematBtn;
+        SmartRidePremiumUi.points(hematBtn,premiumPointBalance,false);
         familyBtn = smallButton(familyMemberId > 0 ? "👨‍👩‍👧 " + firstNonEmpty(familyMemberName,"Family") : "👨‍👩‍👧 Family", "#FFFFFF", "#0B3A78", "#C8D9EC");
         waypointBtn = smallButton("＋ Tambahkan persinggahan (Opsional)", "#FFFFFF", "#0B3A78", "#C8D9EC");
         groupRideBtn = smallButton("💳 Split Pay", "#FFFFFF", "#0B3A78", "#C8D9EC");
@@ -823,7 +828,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         ecosystemRow.addView(safetyRideBtn, new LinearLayout.LayoutParams(-1, -2));
 
         hematBtn.setOnClickListener(v -> {
-            if ("hemat".equals(priceMode)) { priceMode = "standard"; TierBadgeUi.restoreHematButton(hematBtn, TierBadgeUi.getCachedActiveTier(this), dp(18), dp(2)); requestPaymentQuote(); }
+            if ("hemat".equals(priceMode)) { priceMode = "standard"; premiumPointsApplied=false; SmartRidePremiumUi.points(hematBtn,premiumPointBalance,false); requestPaymentQuote(); }
             else checkHematAccess(hematBtn);
         });
         familyBtn.setOnClickListener(v -> startActivity(new Intent(this, TransivaFamilyActivity.class)));
@@ -862,6 +867,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         priceBox.setGravity(Gravity.START);
         priceBox.setPadding(0,0,0,0);
         SmartRidePremiumUi.split(estimateRow,tripInfo,SmartRidePremiumUi.payStack(this,paymentChoiceBtn,hematBtn));
+        SmartRidePremiumUi.points(hematBtn,premiumPointBalance,false);
 
         originalPriceText = text("", 10, "#94A3B8", false);
         originalPriceText.setGravity(Gravity.START);
@@ -1069,16 +1075,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         view.setIncludeFontPadding(false);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setCompoundDrawablePadding(dp(7));
-        view.setCompoundDrawablesRelative(pointGlyph("pickup".equals(point)
-                ? R.drawable.ic_booking_pickup : R.drawable.ic_booking_destination, 15),null,null,null);
+        SmartRidePremiumUi.endpointIcon(view,"pickup".equals(point));
         view.setMinHeight(dp(24));
         view.setTextColor(0xff173153);
         view.setMaxLines(3);
         view.setEllipsize(android.text.TextUtils.TruncateAt.END);
         view.setFocusable(true);
-        view.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x190B65DF),null,
-                round("#FFFFFF",dp(9))));
         view.setOnClickListener(v -> onPointCardClicked(point));
         return view;
     }
@@ -1130,8 +1132,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         editRouteButton.setText(checkoutRouteExpanded ? "Tutup rute" : "Ubah rute");
         fitRouteButton.setVisibility(checkoutRouteVisible ? View.VISIBLE : View.GONE);
         positionFloatingMapControls();
-        SmartRidePremiumUi.endpoint(routePickup,"Jemput",compactDisplayName(firstNonEmpty(pickupAddress, "Lokasi jemput")));
-        SmartRidePremiumUi.endpoint(routeDestination,"Tujuan",compactDisplayName(firstNonEmpty(deliveryAddress, "Tujuan")));
+        SmartRidePremiumUi.endpoint(routePickup,"Jemput",firstNonEmpty(pickupAddress, "Lokasi jemput"));
+        SmartRidePremiumUi.endpoint(routeDestination,"Tujuan",firstNonEmpty(deliveryAddress, "Tujuan"));
         routePickup.setContentDescription("Ubah jemput. " + pickupAddress);
         routeDestination.setContentDescription("Ubah tujuan. " + deliveryAddress);
         int count = ecosystemFeatures.waypoints.length();
@@ -1468,10 +1470,15 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         String bg=kind==0?(dark?"#401F29":"#FFF2F2"):kind==1?(dark?"#16372B":"#ECFDF3"):(dark?"#3D301B":"#FFF8E8");
         String stroke=kind==0?(dark?"#69333D":"#F5D0D1"):kind==1?(dark?"#2F654A":"#C5EBD4"):(dark?"#735B30":"#F4E2B8");
         driverAvailabilityText.setTextColor(Color.parseColor(fg));
-        driverAvailabilityText.setBackground(roundStroke(bg,stroke,dp(8),1));
+        boolean changed=!driverAvailabilityText.getText().toString().equals("●  "+label)||driverAvailabilityText.getVisibility()!=View.VISIBLE;
+        driverAvailabilityText.setBackground(roundStroke(bg,stroke,dp(18),1));
         driverAvailabilityText.setText("●  "+label);
         driverAvailabilityText.setContentDescription(label);
         driverAvailabilityText.setVisibility(View.VISIBLE);
+        if(changed&&SmartRidePremiumUi.motionAllowed(this)){
+            driverAvailabilityText.animate().cancel();driverAvailabilityText.setAlpha(.72f);
+            driverAvailabilityText.animate().alpha(1f).setDuration(180).start();
+        }else driverAvailabilityText.setAlpha(1f);
     }
 
     protected void refreshSmartAvailability(){
@@ -1497,7 +1504,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 featureRuntime.post(mainHandler, () -> {
                     hematBtn.setEnabled(true);
                     if (!res.optBoolean("success", false)) {
-                        TierBadgeUi.restoreHematButton(hematBtn, TierBadgeUi.getCachedActiveTier(this), dp(20), dp(2));
+                        SmartRidePremiumUi.points(hematBtn,premiumPointBalance,premiumPointsApplied);
                         toastDialog(firstNonEmpty(res.optString("message", ""), "Status Poin Transiva belum dapat diperiksa."));
                         return;
                     }
@@ -1505,14 +1512,16 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     if(coin==null)coin=res.optJSONObject("coin");
                     if (coin == null) coin = res.optJSONObject("ride");
                     int balanceCoin = coin == null ? 0 : coin.optInt("balance", coin.optInt("remaining", 0));
+                    if(coin!=null&&(coin.has("balance")||coin.has("remaining")))premiumPointBalance=Math.max(0,balanceCoin);
                     int minRedeem = coin == null ? 1000 : coin.optInt("min_redeem_coins", coin.optInt("limit", 1000));
                     int value = coin == null ? 1 : coin.optInt("coin_value_rupiah", 1);
                     String tier = coin == null ? "BRONZE" : coin.optString("tier", "BRONZE");
                     boolean canRedeem = coin != null && coin.optBoolean("can_redeem", balanceCoin >= minRedeem);
                     TierBadgeUi.saveActiveTier(this, tier);
-                    TierBadgeUi.restoreHematButton(hematBtn, tier, dp(20), dp(2));
+                    SmartRidePremiumUi.points(hematBtn,premiumPointBalance,premiumPointsApplied);
                     if (!canRedeem) {
                         priceMode = "standard";
+                        premiumPointsApplied=false;SmartRidePremiumUi.points(hematBtn,premiumPointBalance,false);
                         new TransivaAlertDialogBuilder(this)
                                 .setTitle("Poin belum cukup")
                                 .setMessage("Saldo kamu " + balanceCoin + " poin. Minimal " + minRedeem + " poin untuk potongan pembayaran.")
@@ -1524,14 +1533,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                             .setTitle("Hemat dengan Poin Transiva")
                             .setMessage("Saldo " + balanceCoin + " poin • 1 poin = Rp" + value + ". Sistem akan memakai poin otomatis sesuai batas aman yang diatur admin.")
                             .setPositiveButton("Pakai poin", (d, w) -> requestPaymentQuote())
-                            .setNegativeButton("Batal", (d, w) -> { priceMode = "standard"; TierBadgeUi.restoreHematButton(hematBtn, tier, dp(20), dp(2)); })
+                            .setNegativeButton("Batal", (d, w) -> { priceMode = "standard"; premiumPointsApplied=false;SmartRidePremiumUi.points(hematBtn,premiumPointBalance,false); })
                             .show();
                 });
             } catch (Exception e) {
-                featureRuntime.post(mainHandler, () -> { hematBtn.setEnabled(true); TierBadgeUi.restoreHematButton(hematBtn, TierBadgeUi.getCachedActiveTier(this), dp(20), dp(2)); toastDialog(TransivaUserMessage.network()); });
+                featureRuntime.post(mainHandler, () -> { hematBtn.setEnabled(true); SmartRidePremiumUi.points(hematBtn,premiumPointBalance,premiumPointsApplied); toastDialog(TransivaUserMessage.network()); });
             }
         }, () -> { Exception e = new java.util.concurrent.RejectedExecutionException("Antrean penuh atau waktu tunggu habis"); 
-                featureRuntime.post(mainHandler, () -> { hematBtn.setEnabled(true); TierBadgeUi.restoreHematButton(hematBtn, TierBadgeUi.getCachedActiveTier(this), dp(20), dp(2)); toastDialog(TransivaUserMessage.network()); });
+                featureRuntime.post(mainHandler, () -> { hematBtn.setEnabled(true); SmartRidePremiumUi.points(hematBtn,premiumPointBalance,premiumPointsApplied); toastDialog(TransivaUserMessage.network()); });
              });
     }
 
@@ -2944,7 +2953,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     confirmedAvailabilityGeneration=generation;
                     showDriverAvailability(count==0
                             ? "Belum ada driver tersedia di sekitar jemput"
-                            : "Driver terdeteksi di sekitar jemput",count==0?0:1);
+                            : "Driver tersedia di sekitar jemput",count==0?0:1);
                 });
             } catch (Exception ignored) { /* Keep the last successful map result. */ }
         }, null);
@@ -3325,6 +3334,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         fareInputKey=inputKey;quoteValidUntil=0L;
         locationQuoteReady=false;
         quoteLoading=false;
+        premiumPointsApplied=false;SmartRidePremiumUi.points(premiumPointsButton,premiumPointBalance,false);
         updateWizardState();
         final String requestedRouteKey=routeKey();
         final String requestedRouteChoice=forceFullRoute?"":routeChoice.get(requestedRouteKey);
@@ -3483,10 +3493,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     locationQuoteReady=true;
                     requestVisibleOsrmRoute();
                     lastQuotedFare = total;
+                    int actualCoins=jsonInt(res,"coin_balance",-1);
+                    if(actualCoins>=0)premiumPointBalance=actualCoins;
+                    premiumPointsApplied="hemat".equals(priceMode);
+                    SmartRidePremiumUi.points(premiumPointsButton,premiumPointBalance,premiumPointsApplied);
                     final long refreshDelay=Math.max(1000L,quoteValidUntil-android.os.SystemClock.elapsedRealtime()-15000L);
                     featureRuntime.postDelayed(mainHandler,()->{if(!destroyed&&screenLocationActive&&!ordering&&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&quoteCoordinatesReady()){fareInputKey="";requestPaymentQuote();}},refreshDelay);
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));
-                                finalPriceText.setText("Rp" + formatMoney(total));
+                    finalPriceText.setText("Rp" + formatMoney(total));
                     updateWizardState();
 
                     if (discount > 0 && original > total) {

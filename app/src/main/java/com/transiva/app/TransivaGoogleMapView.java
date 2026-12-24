@@ -148,8 +148,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private void syncFloatingHeaderShade(){
         if(!floatingRideChrome||floatingHeaderShade==null||googleMap==null)return;
         boolean satellite=googleMap.getMapType()==GoogleMap.MAP_TYPE_HYBRID;
-        floatingHeaderShade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                DeliveryMapChrome.headerColors(satellite)));
+        floatingHeaderShade.setBackground(DeliveryMapChrome.headerShade(satellite));
     }
 
     void setFloatingRideInsets(int left, int top, int bottom) {
@@ -773,6 +772,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 || (shopDeliveryClick != null && !"delivery".equals(selectionMode)));
         if (centerPin != null && selecting) centerPin.setVisibility(VISIBLE);
         if (pinShadow != null) pinShadow.setVisibility(selecting ? VISIBLE : GONE);
+        refreshNearbyPinCollisions();
     }
 
     public void clearPickup() {
@@ -781,6 +781,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             pickupMarker.remove();
             pickupMarker = null;
         }
+        refreshNearbyPinCollisions();
     }
 
     public void clearDelivery() {
@@ -789,6 +790,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             deliveryMarker.remove();
             deliveryMarker = null;
         }
+        refreshNearbyPinCollisions();
     }
 
     public void clearRoute() {
@@ -1108,6 +1110,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         long receivedAt;
         boolean car;
         ValueAnimator animation;
+        long lastCollisionCheck;
     }
 
     /** Reconcile the latest successful transport poll in place. No extra network calls. */
@@ -1147,6 +1150,28 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             Map.Entry<String,RideNearbyMarker> item=iterator.next();
             if(!seen.contains(item.getKey())){removeRideNearbyMarker(item.getValue());iterator.remove();}
         }
+        refreshNearbyPinCollisions();
+    }
+    /** Checkout driver decluttering only; never shift the actual marker, route or GPS. */
+    private void refreshNearbyPinCollisions(){
+        if(mode!=Mode.PICKER||!floatingRideChrome||googleMap==null||rideNearbyMarkers.isEmpty())return;
+        for(RideNearbyMarker state:rideNearbyMarkers.values())refreshNearbyPinCollision(state);
+    }
+    private void refreshNearbyPinCollision(RideNearbyMarker state){
+        if(mode!=Mode.PICKER||!floatingRideChrome||googleMap==null||state.marker==null)return;
+        try{
+            com.google.android.gms.maps.Projection projection=googleMap.getProjection();
+            android.graphics.Point driver=projection.toScreenLocation(state.marker.getPosition());
+            float density=getResources().getDisplayMetrics().density;
+            boolean covered=false;
+            Marker[] endpoints={pickupMarker,deliveryMarker};
+            for(Marker pin:endpoints){
+                if(pin==null||!pin.isVisible())continue;
+                android.graphics.Point point=projection.toScreenLocation(pin.getPosition());
+                if(SmartRideDisplayPolicy.overlaps(driver.x,driver.y,point.x,point.y,density)){covered=true;break;}
+            }
+            if(state.marker.isVisible()==covered)state.marker.setVisible(!covered);
+        }catch(RuntimeException ignored){/* Map may temporarily be detached during lifecycle. */}
     }
     private void animateRideNearbyMarker(RideNearbyMarker state,long elapsed){
         stopRideNearbyAnimation(state);
@@ -1154,7 +1179,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         double distance=CustomerGeoMath.distanceMeters(start.latitude,start.longitude,end.latitude,end.longitude);
         long duration=RideMapMotion.durationMs(distance,elapsed);
         if(!pickerResumed||!checkoutAnimationsEnabled()||duration==0){
-            state.marker.setPosition(end);state.marker.setRotation((float)state.targetBearing);return;
+            state.marker.setPosition(end);state.marker.setRotation((float)state.targetBearing);refreshNearbyPinCollision(state);return;
         }
         float startBearing=state.marker.getRotation();
         double turn=RideMapMotion.shortestTurn(startBearing,state.targetBearing);
@@ -1168,12 +1193,17 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             state.marker.setPosition(new LatLng(start.latitude+(end.latitude-start.latitude)*f,
                     RideMapMotion.longitudeAt(start.longitude,end.longitude,f)));
             state.marker.setRotation((float)RideMapMotion.normalize(startBearing+turn*RideMapMotion.smoothHeading(f)));
+            long collisionNow=android.os.SystemClock.elapsedRealtime();
+            if(collisionNow-state.lastCollisionCheck>=80L){
+                state.lastCollisionCheck=collisionNow;refreshNearbyPinCollision(state);
+            }
         });
         animation.addListener(new android.animation.AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(android.animation.Animator a){
                 if(state.animation!=animation)return;
                 state.animation=null;
                 state.marker.setPosition(end);state.marker.setRotation((float)state.targetBearing);
+                refreshNearbyPinCollision(state);
             }
         });
         animation.start();
@@ -1362,8 +1392,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private void applyCheckoutRouteColors() {
         boolean night = CustomerAppSettings.isDarkMode(getContext());
         boolean satellite=googleMap!=null && googleMap.getMapType()==GoogleMap.MAP_TYPE_HYBRID;
-        int road=satellite?0xFF2388FF:night?0xFF66C7FF:0xFF1260D4;
-        int casing=satellite?0xFFF1FAFF:night?0xFF11263D:0xFFF1FAFF;
+        int road=satellite?0xFF2388FF:night?0xFF66C7FF:0xFF0870ED;
+        int casing=satellite?0xFFFFFFFF:night?0xFF11263D:0xFFFFFFFF;
         if(checkoutCasing!=null&&routePolyline!=null){routePolyline.setColor(road);checkoutCasing.setColor(casing);}
         for(Polyline line:rideExtraRoads)line.setColor(road);
         for(Polyline line:rideExtraCasings)line.setColor(casing);
@@ -1424,8 +1454,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                             .pattern(java.util.Arrays.asList(new com.google.android.gms.maps.model.Dash(dpF(7f)),
                                     new com.google.android.gms.maps.model.Gap(dpF(5f))))));
                 }else{
-                    rideExtraCasings.add(rideRoadLine(legs.get(i),10f,0xFFF1FAFF,1.8f));
-                    rideExtraRoads.add(rideRoadLine(legs.get(i),6f,0xFF1260D4,2f));
+                    rideExtraCasings.add(rideRoadLine(legs.get(i),10f,0xFFFFFFFF,1.8f));
+                    rideExtraRoads.add(rideRoadLine(legs.get(i),6f,0xFF0870ED,2f));
                 }
             }
             applyCheckoutRouteColors();
@@ -1474,7 +1504,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             legEnds=projectedEnds;
         }
         cancelCheckoutPreview();
-        setRouteLine(points, 0xFF1260D4, 6f);
+        setRouteLine(points, 0xFF0870ED, 6f);
         if (checkoutCasing == null) {
             checkoutCasing = googleMap.addPolyline(new PolylineOptions().addAll(points).width(dpF(10)).zIndex(1.8f)
                     .jointType(com.google.android.gms.maps.model.JointType.ROUND)

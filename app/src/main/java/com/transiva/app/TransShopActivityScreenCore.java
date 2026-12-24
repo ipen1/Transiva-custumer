@@ -615,6 +615,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             deliveryBtn.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
             premiumPoint(pickupBtn,"#00FFFFFF","#00FFFFFF",R.drawable.map_shop_pickup_pin);
             premiumPoint(deliveryBtn,"#00FFFFFF","#00FFFFFF",R.drawable.map_shop_delivery_pin);
+            SmartRidePremiumUi.endpointIcon(pickupBtn,true);SmartRidePremiumUi.endpointIcon(deliveryBtn,false);
             setShopPoint(pickupBtn,"Belanja","Belum dipilih");
             setShopPoint(deliveryBtn,"Antar","Belum dipilih");
             DeliveryMapChrome.compact(addStopButton,dp(40),11);
@@ -838,7 +839,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             titipActionIcon(details,R.drawable.ic_booking_receipt,0);
             titipActionIcon(voucherChoiceBtn,R.drawable.ic_booking_voucher,0);
             titipActionIcon(noteChoiceBtn,R.drawable.ic_booking_note,0);
-            titipActionIcon(paymentChoiceBtn,R.drawable.ic_nav2_wallet,0xFF167347);
+            SmartRidePremiumUi.payment(paymentChoiceBtn,true);
             shopVoucherLabel("Voucher");shopPaymentLabel(false);updateShoppingDetailsLabel();
             titipConfirm=smallButton("Pilih lokasi belanja","#0865E5","#FFFFFF","#0865E5");
             compactShopButton(titipConfirm);DeliveryMapChrome.compact(titipConfirm,dp(44),13);
@@ -966,7 +967,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private void setShopPoint(Button button,String title,String address){
         if(isCatalogOrder()){button.setText(title+"\n"+shortAddress(address));return;}
         String label=button==pickupBtn?"Belanja":"Antar";
-        SmartRidePremiumUi.endpoint(button,label,DeliveryMapChrome.routeLabel(address));
+        SmartRidePremiumUi.endpoint(button,label,address);
         button.setContentDescription(title+", "+address);
     }
 

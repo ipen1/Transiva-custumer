@@ -311,6 +311,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         pickupMapBtn=routeButton("#00FFFFFF","#00FFFFFF","#173153",R.drawable.ic_booking_pickup,R.drawable.ic_smart_search);
         deliveryMapBtn=routeButton("#00FFFFFF","#00FFFFFF","#173153",R.drawable.ic_booking_destination,R.drawable.ic_smart_search);
         pointFields.addView(pickupMapBtn);
+        SmartRidePremiumUi.endpointIcon(pickupMapBtn,true);
+        SmartRidePremiumUi.endpointIcon(deliveryMapBtn,false);
         stopRows=new LinearLayout(this);
         stopRows.setOrientation(LinearLayout.VERTICAL);
         pointFields.addView(stopRows);
@@ -542,7 +544,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         String label=address.replace('\n',' ');
         String shortLabel=DeliveryMapChrome.routeLabel(label);
         boolean endpoint=button==pickupMapBtn||button==deliveryMapBtn;
-        if(endpoint)SmartRidePremiumUi.endpoint(button,title,shortLabel);
+        if(endpoint)SmartRidePremiumUi.endpoint(button,title,label);
         else button.setText(title+" · "+shortLabel);
         button.setContentDescription(title+", "+label);
     }

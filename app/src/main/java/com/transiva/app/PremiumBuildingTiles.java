@@ -61,10 +61,10 @@ final class PremiumBuildingTiles {
         String sources=state.openEnabled?"© OpenStreetMap • OpenMapTiles • OpenFreeMap":"";
         if(state.customEnabled)sources+=(sources.isEmpty()?"":"\n")+host.getContext().getString(R.string.transiva_building_attribution);
         android.widget.TextView label=new android.widget.TextView(host.getContext());
-        label.setTag(ATTRIBUTION);label.setText(sources);label.setTextSize(10f);
+        label.setTag(ATTRIBUTION);label.setText(sources);label.setTextSize(9f);
         label.setTextColor(state.dark?0xffe2ebf4:0xff263b47);
         android.graphics.drawable.GradientDrawable surface=new android.graphics.drawable.GradientDrawable();
-        surface.setColor(state.dark?0xd9263848:0xd9ffffff);surface.setCornerRadius(dp(host,6));
+        surface.setColor(state.dark?0xd9263848:0xd9ffffff);surface.setCornerRadius(dp(host,9));
         label.setBackground(surface);
         label.setPadding(dp(host,5),dp(host,2),dp(host,5),dp(host,2));label.setElevation(1f);
         label.setContentDescription(sources+" — informasi sumber data");
@@ -84,15 +84,7 @@ final class PremiumBuildingTiles {
                             .setView(details).setPositiveButton("Tutup",null).show();
                 }catch(RuntimeException ignored){}
             });
-            if(!state.customEnabled)label.postDelayed(()->{
-                if(label.getParent()!=host||host.findViewWithTag(ATTRIBUTION)!=label)return;
-                label.setText("ⓘ");
-                label.setTextSize(15f);
-                label.setMinWidth(dp(host,28));label.setMinHeight(dp(host,28));
-                label.setGravity(android.view.Gravity.CENTER);
-                label.setContentDescription("Sumber dan lisensi data peta: "+credits);
-                positionAttribution(host);
-            },6000L);
+
         }
         android.widget.FrameLayout.LayoutParams lp=new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);

@@ -31,8 +31,7 @@ final class DeliveryMapChrome {
         detach(mapBox); detach(header); detach(dock);
         page.addView(mapBox,0,new FrameLayout.LayoutParams(-1,-1));
         shade=new View(host);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                headerColors(false)));
+        shade.setBackground(headerShade(false));
         shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CustomerAppSettings.preserveArtwork(shade);
         page.addView(shade,1,new FrameLayout.LayoutParams(-1,dp(110),Gravity.TOP));
@@ -100,9 +99,16 @@ final class DeliveryMapChrome {
         gps.setVisibility(hide?View.GONE:View.VISIBLE);
     }
     // Strong at the wordmark, fading away before the route card, for road and satellite maps.
+    static android.graphics.drawable.Drawable headerShade(boolean satellite){
+        GradientDrawable base=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,headerColors(satellite));
+        if(satellite)return base;
+        GradientDrawable gleam=new GradientDrawable(GradientDrawable.Orientation.TR_BL,
+                new int[]{0x263ab7ff,0x001b87df,0x00000000});
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base,gleam});
+    }
     static int[] headerColors(boolean satellite){
         return satellite?new int[]{0xDD092039,0xAF092039,0x00092039}:
-                new int[]{0xFF07346F,0xEF095AB7,0x00095AB7};
+                new int[]{0xFF07346F,0xFF0B54A0,0xF01577C7,0x001577C7};
     }
     static void readableTitle(android.widget.TextView title){
         title.setTextColor(Color.WHITE);title.setIncludeFontPadding(false);

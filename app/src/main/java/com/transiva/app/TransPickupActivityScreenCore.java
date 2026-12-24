@@ -936,6 +936,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         return !pickupScreenClosed && !submittingOrder && isCheckout() && pickupFareGate.isCurrent(ticket)
                 && key.equals(currentPickupQuoteKey());
     }
+    private final CustomerLoadingCoordinator pickupQuoteLoading=new CustomerLoadingCoordinator();
     private void calculateOngkir() {
         if(pickupScreenClosed || submittingOrder)return;
         if (!isCheckout() || !hasRoutePoints()) return;
@@ -954,14 +955,15 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         final String stops=waypoints.toString();
         setLoading(true);
         if(priceText!=null)priceText.setText("Menghitung...");
-        networkScope.execute(() -> {
+        final CustomerTransportSession quoteOwner=CustomerTransportSession.capture(this);
+        pickupQuoteLoading.execute("pickup-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 String url=BASE_URL+"server/calculatePickupOngkir.php"+
                         "?pickup_lat="+Uri.encode(String.valueOf(pLat))+"&pickup_lng="+Uri.encode(String.valueOf(pLng))+
                         "&delivery_lat="+Uri.encode(String.valueOf(dLat))+"&delivery_lng="+Uri.encode(String.valueOf(dLng))+
                         "&vehicle_type="+Uri.encode(vehicle)+"&package_size="+Uri.encode(size)+
                         "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&include_route_geometry=1&route_choice="+Uri.encode(requestedRouteChoice)+"&_="+System.currentTimeMillis();
-                JSONObject res=getJson(url);
+                JSONObject res=TransivaHttpRepository.checkoutQuote(this,url,null,quoteOwner);
                 if(!res.optBoolean("success",false))throw new Exception(firstNonEmpty(res.optString("message"),"Gagal menghitung ongkir"));
                 final SmartRoutingQuote road=SmartRoutingQuote.parse(res,"motor",new JSONArray(stops).length());
                 if(road==null)throw new Exception("Rute jalan belum dapat diverifikasi. Hitung ulang.");
@@ -1053,7 +1055,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 p.put("approved_price", approvedPrice);
                 if(!submittedRouteHash.isEmpty())p.put("route_hash",submittedRouteHash);
                 if (!courierContactId.isEmpty()) p.put("courier_contact_id", courierContactId);
-                JSONObject res = ReliableOrderClient.create(this, BASE_URL + "server/create_pickup_order.php", p, TIMEOUT_MS);
+                JSONObject res = ReliableOrderClient.create(this, BASE_URL + "server/create_pickup_order.php", p, TransivaHttpRepository.CHECKOUT_ORDER_TIMEOUT_MS);
                 networkScope.post(mainHandler, () -> {
                     if (pickupScreenClosed || isFinishing() || isDestroyed()) return;
                     if (res.optBoolean("success")) {
@@ -1297,6 +1299,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         if (locationManager != null && locationListener != null) {
             try { locationManager.removeUpdates(locationListener); } catch (RuntimeException ignored) { }
         }
+        pickupQuoteLoading.destroy();
         networkScope.destroy();
         mainHandler.removeCallbacksAndMessages(null);
         if (mapView != null) {

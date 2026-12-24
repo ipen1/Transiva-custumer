@@ -1220,7 +1220,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         followInitialGpsCamera = false;
         ++destinationResolveGeneration;
         ++routePreviewVersion;
-        ++quoteVersion;
+        ++quoteVersion; featureRuntime.cancel("ride-fare-quote");
         locationQuoteReady = false;
         quoteLoading = false;
         if (mapView != null) {
@@ -1582,7 +1582,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         ++pickupAddressRequest;
         ++deliveryAddressRequest;
         pickupAddressResolving = false;
-        ++quoteVersion;
+        ++quoteVersion; featureRuntime.cancel("ride-fare-quote");
         ++routePreviewVersion;
         quoteLoading = false;
         restoreConfirmedPointLabels();
@@ -2154,7 +2154,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         pointSelectionGeneration++;
         setLoading(false);
         destinationResolveGeneration++;
-        locationQuoteReady = false; quoteLoading = false; ++quoteVersion; ++routePreviewVersion;
+        locationQuoteReady = false; quoteLoading = false; ++quoteVersion; featureRuntime.cancel("ride-fare-quote"); ++routePreviewVersion;
         followInitialGpsCamera = false;
         if ("pickup".equals(requestedMode)) { pickupGpsSelected = false; pickupGpsPinned = true; }
         mode = requestedMode;
@@ -2566,7 +2566,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             resolvingPickupLng = lng;
         }
         locationQuoteReady = false;
-        ++quoteVersion;
+        ++quoteVersion; featureRuntime.cancel("ride-fare-quote");
         updateWizardState();
         new ConfirmedAddressLookup(isPickup, requestId, lat, lng).start();
     }
@@ -3069,8 +3069,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 if (splitBillManager != null && splitBillManager.groupSize() > 1) payload.put("split_bill_required", true);
 
                 JSONObject res = DuitkuSandboxCheckout.METHOD.equals(payload.optString("payment_method"))
-                        ? DuitkuSandboxCheckout.create(this, CREATE_ORDER_URL, isCarService() ? "TransCar" : "TransRide", payload, TIMEOUT_MS)
-                        : ReliableOrderClient.create(this, CREATE_ORDER_URL, payload, TIMEOUT_MS);
+                        ? DuitkuSandboxCheckout.create(this, CREATE_ORDER_URL, isCarService() ? "TransCar" : "TransRide", payload, TransivaHttpRepository.CHECKOUT_ORDER_TIMEOUT_MS)
+                        : ReliableOrderClient.create(this, CREATE_ORDER_URL, payload, TransivaHttpRepository.CHECKOUT_ORDER_TIMEOUT_MS);
                 featureRuntime.post(mainHandler, () -> handleOrderResult(res));
             } catch (Exception e) {
                 featureRuntime.post(mainHandler, () -> {
@@ -3191,7 +3191,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     private void requestPaymentQuote() {
         if (editingCheckoutPoint) return;
-        final int quoteRequest = ++quoteVersion;
+        final int quoteRequest = ++quoteVersion; featureRuntime.cancel("ride-fare-quote");
         locationQuoteReady=false;
         quoteLoading=false;
         updateWizardState();
@@ -3222,6 +3222,17 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
         finalFareQuote=null;updateStopSummary();
         paymentSummaryText.setText("Menghitung biaya perjalanan...");
+        featureRuntime.postDelayed(mainHandler,()->{
+            if(!destroyed&&quoteRequest==quoteVersion&&quoteLoading){
+                finalPriceText.setText("Memuat tarif...");
+                distanceInfoText.setText(serviceTitle()+" · Menghubungi server");
+            }
+        },10000L);
+        featureRuntime.postDelayed(mainHandler,()->{
+            if(!destroyed&&quoteRequest==quoteVersion&&quoteLoading){
+                distanceInfoText.setText(serviceTitle()+" · Menunggu rute terverifikasi");
+            }
+        },30000L);
 
         final JSONObject payload;
         try {
@@ -3265,9 +3276,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        featureRuntime.execute(() -> {
+        featureRuntime.executeLatest("ride-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
-                JSONObject res = postJson(PAYMENT_QUOTE_URL, payload);
+                JSONObject res = TransivaHttpRepository.checkoutQuote(this,PAYMENT_QUOTE_URL,payload);
                 SmartRoutingQuote road=SmartRoutingQuote.parse(res,payload.optString("service_type").equals("Transcar")?"car":"motor",
                         payload.optJSONArray("waypoints")==null?0:payload.optJSONArray("waypoints").length());
 

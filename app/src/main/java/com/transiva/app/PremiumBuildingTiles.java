@@ -61,21 +61,39 @@ final class PremiumBuildingTiles {
         String sources=state.openEnabled?"© OpenStreetMap • OpenMapTiles • OpenFreeMap":"";
         if(state.customEnabled)sources+=(sources.isEmpty()?"":"\n")+host.getContext().getString(R.string.transiva_building_attribution);
         android.widget.TextView label=new android.widget.TextView(host.getContext());
-        label.setTag(ATTRIBUTION);label.setText(sources);label.setTextSize(8.5f);
+        label.setTag(ATTRIBUTION);label.setText(sources);label.setTextSize(10f);
         label.setTextColor(state.dark?0xffe2ebf4:0xff263b47);
         android.graphics.drawable.GradientDrawable surface=new android.graphics.drawable.GradientDrawable();
         surface.setColor(state.dark?0xd9263848:0xd9ffffff);surface.setCornerRadius(dp(host,6));
         label.setBackground(surface);
         label.setPadding(dp(host,5),dp(host,2),dp(host,5),dp(host,2));label.setElevation(1f);
         label.setContentDescription(sources+" — informasi sumber data");
-        if(state.openEnabled)label.setOnClickListener(v->{
-            try{
-                android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://www.openstreetmap.org/copyright"));
-                if(!(host.getContext() instanceof android.app.Activity))intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                host.getContext().startActivity(intent);
-            }catch(RuntimeException ignored){}
-        });
+        if(state.openEnabled){
+            final String credits=sources;
+            label.setOnClickListener(v->{
+                try{
+                    android.widget.TextView details=new android.widget.TextView(host.getContext());
+                    details.setText(credits+"\n\nOpenStreetMap (ODbL): https://www.openstreetmap.org/copyright"
+                            +"\nOpenMapTiles: https://openmaptiles.org/docs/terminology/attribution/"
+                            +"\nOpenFreeMap: https://openfreemap.org/");
+                    details.setPadding(dp(host,20),dp(host,12),dp(host,20),dp(host,12));
+                    details.setTextIsSelectable(true);
+                    android.text.util.Linkify.addLinks(details,android.text.util.Linkify.WEB_URLS);
+                    details.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                    new android.app.AlertDialog.Builder(host.getContext()).setTitle("Sumber data peta")
+                            .setView(details).setPositiveButton("Tutup",null).show();
+                }catch(RuntimeException ignored){}
+            });
+            if(!state.customEnabled)label.postDelayed(()->{
+                if(label.getParent()!=host||host.findViewWithTag(ATTRIBUTION)!=label)return;
+                label.setText("ⓘ");
+                label.setTextSize(15f);
+                label.setMinWidth(dp(host,28));label.setMinHeight(dp(host,28));
+                label.setGravity(android.view.Gravity.CENTER);
+                label.setContentDescription("Sumber dan lisensi data peta: "+credits);
+                positionAttribution(host);
+            },6000L);
+        }
         android.widget.FrameLayout.LayoutParams lp=new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
         host.addView(label,lp);positionAttribution(host);

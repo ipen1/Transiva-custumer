@@ -75,6 +75,52 @@ public final class TransivaHttpRepository {
         }
         finally { if(!success&&!Thread.currentThread().isInterrupted())CustomerLoadingCoordinator.reportFailure();try { CustomerPerformanceMetrics.load(context, CustomerPerformanceMetrics.readCategory(url), started, success); } catch (Throwable ignored) { } }
     }
+    /** Quote-only recovery. These endpoints never create or charge an order.
+     * The snapshot, account and total deadline stay fixed across both attempts. */
+    static final int CHECKOUT_ORDER_TIMEOUT_MS=40000;
+    static JSONObject checkoutQuote(Context context,String url,JSONObject body)throws Exception {
+        return checkoutQuote(context,url,body,CustomerTransportSession.capture(context));
+    }
+    static JSONObject checkoutQuote(Context context,String url,JSONObject body,CustomerTransportSession owner)throws Exception {
+        if(!isQuoteEndpoint(url,body))throw new IllegalArgumentException("Quote endpoint required");
+        try(CustomerReadDeadline limit=new CustomerReadDeadline(97000)){
+            for(int attempt=0;;attempt++){
+                owner.check(context);
+                try{
+                    JSONObject result=request(context,body==null?"GET":"POST",url,body,47000,0,null,owner,limit);
+                    // Old server versions return transient route errors as HTTP 200/400.
+                    if(!result.optBoolean("success",false)&&isTransientQuote(result)&&attempt==0){
+                        quoteBackoff(limit,0);continue;
+                    }
+                    return result;
+                }catch(ServerResponseException e){
+                    if(attempt!=0||e.status==429||e.retryAfterMs>5000
+                            ||!(NetworkSafetyRules.retryableStatus(e.status)||(e.status==400&&isTransientQuote(e.response))))throw e;
+                    quoteBackoff(limit,e.retryAfterMs);
+                }catch(IOException|org.json.JSONException e){
+                    if(attempt!=0||e instanceof javax.net.ssl.SSLException||Thread.currentThread().isInterrupted())throw e;
+                    quoteBackoff(limit,0);
+                }
+            }
+        }
+    }
+    static boolean isQuoteEndpoint(String url,JSONObject body){
+        if(!NetworkSafetyRules.maySendCredentials(url))return false;
+        try{
+            String path=new java.net.URI(url).getPath();
+            return body==null?"/server/calculatePickupOngkir.php".equals(path):"/server/ride_payment_quote.php".equals(path);
+        }catch(Exception e){return false;}
+    }
+    static boolean isTransientQuote(JSONObject response){
+        if(response==null)return false;
+        String code=response.optString("error_code","");
+        return "ROUTE_PROVIDER_UNAVAILABLE".equals(code)||"ROUTE_BUSY".equals(code)||"ROUTE_CACHE_UNAVAILABLE".equals(code);
+    }
+    private static void quoteBackoff(CustomerReadDeadline limit,long serverDelay)throws Exception{
+        long delay=Math.max(serverDelay,650L+ThreadLocalRandom.current().nextLong(300));
+        if(SystemClock.elapsedRealtime()+delay+1000>=limit.endAt)throw new java.net.SocketTimeoutException("Waktu permintaan tarif habis");
+        Thread.sleep(delay);
+    }
     public static JSONObject postJson(Context context, String url, JSONObject body, int timeoutMs) throws Exception {
         return request(context, "POST", url, body, timeoutMs, 0, null);
     }
@@ -101,7 +147,8 @@ public final class TransivaHttpRepository {
                                       int timeoutMs, int retries, String key, CustomerTransportSession owner,
                                       CustomerReadDeadline limit) throws Exception {
         owner.check(context);
-        int socketTimeout = Math.max(3000, Math.min(30000, timeoutMs));
+        int maxSocket=(limit!=null&&isQuoteEndpoint(url,body))?47000:key!=null&&NetworkSafetyRules.maySendCredentials(url)?40000:30000;
+        int socketTimeout = Math.max(3000, Math.min(maxSocket, timeoutMs));
         long deadline = limit == null ? SystemClock.elapsedRealtime() + socketTimeout * 2L : limit.endAt;
         for (int attempt = 0; ; attempt++) {
             checkCancelled(deadline);

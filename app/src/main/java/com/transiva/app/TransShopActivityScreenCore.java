@@ -1659,7 +1659,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("payment_method", submittedPayment);
                 payload.put("voucher_code", submittedVoucher);
 
-                JSONObject res = ReliableOrderClient.create(this, CREATE_ORDER_URL, payload, TIMEOUT_MS);
+                JSONObject res = ReliableOrderClient.create(this, CREATE_ORDER_URL, payload, TransivaHttpRepository.CHECKOUT_ORDER_TIMEOUT_MS);
                 featureRuntime.post(mainHandler, () -> {
                     if(res.optBoolean("success",false)){
                         pickupLat=submittedPickupLat;pickupLng=submittedPickupLng;deliveryLat=submittedDeliveryLat;deliveryLng=submittedDeliveryLng;
@@ -1787,7 +1787,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
         paymentSummaryText.setVisibility(View.GONE);
 
-        featureRuntime.execute(() -> {
+        featureRuntime.executeLatest("shop-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 JSONObject payload = new JSONObject();
 
@@ -1814,7 +1814,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("include_route_geometry", true);
                 if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);
 
-                JSONObject res = postJson(PAYMENT_QUOTE_URL, payload);
+                JSONObject res = TransivaHttpRepository.checkoutQuote(this,PAYMENT_QUOTE_URL,payload);
                 SmartRoutingQuote route = SmartRoutingQuote.parse(res,"motor",quoteStops.length());
 
                 featureRuntime.post(mainHandler, () -> {

@@ -22,7 +22,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#DFEBDF"
+        "color": "#D9EBD5"
       }
     ]
   },
@@ -31,7 +31,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#DFEBDF"
+        "color": "#D9EBD5"
       }
     ]
   },
@@ -40,7 +40,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#D6E5D6"
+        "color": "#D5E8CF"
       }
     ]
   },
@@ -49,7 +49,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#BBC6C1"
+        "color": "#C6D2CC"
       }
     ]
   },
@@ -58,7 +58,7 @@
     "elementType": "geometry.stroke",
     "stylers": [
       {
-        "color": "#AAB8B2"
+        "color": "#A9BBB3"
       }
     ]
   },
@@ -76,7 +76,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#DFEBDF"
+        "color": "#D9EBD5"
       }
     ]
   },
@@ -85,7 +85,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#B5D5B2"
+        "color": "#BBDAB3"
       }
     ]
   },
@@ -103,7 +103,7 @@
     "elementType": "geometry.stroke",
     "stylers": [
       {
-        "color": "#AAB7BD"
+        "color": "#B5C2C1"
       }
     ]
   },
@@ -121,7 +121,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#F0E0B9"
+        "color": "#FFFFFF"
       }
     ]
   },
@@ -139,7 +139,7 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#A4D6E7"
+        "color": "#84CCE4"
       }
     ]
   },

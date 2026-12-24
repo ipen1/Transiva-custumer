@@ -40,4 +40,26 @@ public class BuildingMvtTest {
     @Test(expected=IOException.class) public void truncatedTileRejected() throws Exception {
         BuildingMvt.parse(new byte[]{26,12,10,1});
     }
+    @Test public void reversedAndRotatedDuplicatesMatch() {
+        java.util.List<int[]> a=java.util.Collections.singletonList(new int[]{100,100,200,100,200,200,100,200});
+        java.util.List<int[]> b=java.util.Collections.singletonList(new int[]{200,200,200,100,100,100,100,200});
+        assertEquals(BuildingMvt.geometryKey(a),BuildingMvt.geometryKey(b));
+    }
+    @Test public void separateGeometryRemainsSeparate() {
+        java.util.List<int[]> a=java.util.Collections.singletonList(new int[]{100,100,200,100,200,200,100,200});
+        java.util.List<int[]> b=java.util.Collections.singletonList(new int[]{101,100,201,100,201,200,101,200});
+        assertFalse(BuildingMvt.geometryKey(a).equals(BuildingMvt.geometryKey(b)));
+    }
+    @Test public void viewportIndexFindsRelevantPolygon() throws Exception {
+        BuildingMvt.Data data=BuildingMvt.parse(fixture("building"));
+        assertTrue(data.candidates(0,0,256,256).iterator().hasNext());
+        assertFalse(data.candidates(3000,3000,3100,3100).iterator().hasNext());
+    }
+    @Test public void duplicateFeatureDrawnOnce() throws Exception {
+        byte[] geometry=ints(9,200,200,26,200,0,0,200,199,0,15);
+        byte[] feature=concat(num(3,3),field(4,geometry));
+        byte[] layer=concat(field(1,"building".getBytes(StandardCharsets.UTF_8)),field(2,feature),field(2,feature),num(5,4096),num(15,2));
+        BuildingMvt.Data d=BuildingMvt.parse(field(3,layer));
+        assertEquals(1,d.shapes.size());assertEquals(4,d.points);
+    }
 }

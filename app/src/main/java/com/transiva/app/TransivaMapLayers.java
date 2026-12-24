@@ -29,7 +29,7 @@ final class TransivaMapLayers {
         Context context = host.getContext();
         SharedPreferences preferences = context.getSharedPreferences("transiva_map_layers", Context.MODE_PRIVATE);
         boolean dark = CustomerAppSettings.isDarkMode(context);
-        boolean satellite = preferences.getBoolean("satellite", false);
+        boolean satellite = preferences.getBoolean("satellite_v51", false);
         apply(context, map, dark, satellite);
 
         View existing = host.findViewWithTag(BUTTON);
@@ -61,26 +61,30 @@ final class TransivaMapLayers {
             boolean cloud = PremiumMapStyle.cloud(context);
             String[] items = cloud
                     ? new String[]{"Standar Premium", "Satelit"}
-                    : new String[]{"Standar Premium (2D)", "Bangunan 3D", "Satelit"};
+                    : new String[]{"Bangunan 3D (Default)", "Standar Premium (2D)", "Satelit"};
             int checked = map.getMapType() == GoogleMap.MAP_TYPE_HYBRID ? items.length - 1
-                    : (!cloud && PremiumMapStyle.buildings3d(context) ? 1 : 0);
+                    : (!cloud && !PremiumMapStyle.buildings3d(context) ? 1 : 0);
             new android.app.AlertDialog.Builder(context).setTitle("Tampilan peta")
                     .setSingleChoiceItems(items, checked, (dialog, which) -> {
                         dialog.dismiss();
                         boolean next = which == items.length - 1;
-                        if (!cloud && !next) PremiumMapStyle.setBuildings3d(context, which == 1);
+                        if (!cloud && !next) PremiumMapStyle.setBuildings3d(context, which == 0);
                         apply(context, map, CustomerAppSettings.isDarkMode(context), next);
-                        preferences.edit().putBoolean("satellite", next).apply();
+                        preferences.edit().putBoolean("satellite_v51", next).apply();
                         describe(button, next);
                         PremiumBuildingTiles.installAttribution(host, map);
                         if (onLayerChanged != null) onLayerChanged.run();
+                    }).setNeutralButton(PremiumBuildingTiles.adaptiveEnabled(context) ? "Detail: ON" : "Detail: OFF", (dialog, which) -> {
+                        PremiumBuildingTiles.toggleAdaptive(context);
+                        apply(context,map,CustomerAppSettings.isDarkMode(context),map.getMapType()==GoogleMap.MAP_TYPE_HYBRID);
+                        PremiumBuildingTiles.installAttribution(host,map);
                     }).setNegativeButton("Tutup", null).show();
             return true;
         });
         button.setOnClickListener(v -> {
             boolean next = map.getMapType() != GoogleMap.MAP_TYPE_HYBRID;
             apply(context, map, CustomerAppSettings.isDarkMode(context), next);
-            preferences.edit().putBoolean("satellite", next).apply();
+            preferences.edit().putBoolean("satellite_v51", next).apply();
             describe(button, next);
             PremiumBuildingTiles.installAttribution(host, map);
             if(onLayerChanged!=null)onLayerChanged.run();
@@ -116,6 +120,7 @@ final class TransivaMapLayers {
             params.width=size;params.height=size;params.topMargin=margin;
             button.setLayoutParams(params);
         }
+        PremiumBuildingTiles.positionAttribution(host);
     }
 
     static void placeAboveTripCenter(FrameLayout host) {
@@ -126,6 +131,7 @@ final class TransivaMapLayers {
         params.topMargin = 0;
         params.bottomMargin = dp(host.getContext(), 66);
         button.setLayoutParams(params);
+        PremiumBuildingTiles.positionAttribution(host);
     }
 
     private static void describe(ImageButton button, boolean satellite) {

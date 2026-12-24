@@ -263,8 +263,7 @@ final class RideSearchDroneView extends FrameLayout implements CustomerAppSettin
     }
 
     private void applyStyle(boolean dark) {
-        PremiumMapStyle.apply(getContext(), map, dark);
-        PremiumBuildingTiles.forget(map);
+        PremiumMapStyle.apply(getContext(), map, dark, false);
         lastDark=dark;
     }
 

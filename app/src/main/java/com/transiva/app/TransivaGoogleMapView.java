@@ -341,6 +341,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             TransivaMapLayers.apply(getContext(), googleMap, dark,
                     googleMap.getMapType() == GoogleMap.MAP_TYPE_HYBRID);
             appliedMapDark=dark;
+            PremiumBuildingTiles.installAttribution(this,googleMap);
             applyCheckoutRouteColors();
         }catch(Exception ignored){}
     }
@@ -1678,6 +1679,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         TransivaNetworkMonitor.removeListener(networkListener);
         if(floatingRideChrome){clearOnlineDrivers();clearRoute();}
         try { if (driverAnimator != null) driverAnimator.cancel(); } catch (Exception ignored) {}
+        PremiumBuildingTiles.forget(googleMap);
         try { nativeMapView.onDestroy(); } catch (Exception ignored) {}
         googleMap = null;
         floatingHeaderShade=null;

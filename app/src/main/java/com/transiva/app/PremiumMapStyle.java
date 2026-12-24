@@ -22,12 +22,15 @@ final class PremiumMapStyle {
         return options;
     }
     static boolean buildings3d(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("buildings_3d", false);
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("buildings_3d_v51", true);
     }
     static void setBuildings3d(Context context, boolean enabled) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("buildings_3d", enabled).apply();
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("buildings_3d_v51", enabled).apply();
     }
     static void apply(Context context, GoogleMap map, boolean dark) {
+        apply(context,map,dark,true);
+    }
+    static void apply(Context context, GoogleMap map, boolean dark, boolean supplemental) {
         if (map == null) return;
         boolean normal = map.getMapType() == GoogleMap.MAP_TYPE_NORMAL;
         if (normal) {
@@ -47,6 +50,6 @@ final class PremiumMapStyle {
             try { map.setBuildingsEnabled(cloud(context) || buildings3d(context)); }
             catch (RuntimeException ignored) {}
         }
-        PremiumBuildingTiles.apply(context, map, dark, normal && (cloud(context) || !buildings3d(context)));
+        PremiumBuildingTiles.apply(context, map, dark, normal && supplemental);
     }
 }

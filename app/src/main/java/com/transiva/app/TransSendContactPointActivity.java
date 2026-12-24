@@ -708,6 +708,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
         main.removeCallbacksAndMessages(null);
         geocoder.shutdownNow();
         routeNetwork.destroy();
+        PremiumBuildingTiles.forget(googleMap);
         mapView.onDestroy();
         super.onDestroy();
     }

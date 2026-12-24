@@ -620,7 +620,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             setShopPoint(deliveryBtn,"Antar","Belum dipilih");
             DeliveryMapChrome.compact(addStopButton,dp(40),11);
             SmartRidePremiumUi.stop(addStopButton);
-            titipPoints.addView(addStopButton,new LinearLayout.LayoutParams(-2,dp(40)));
+            titipPoints.addView(addStopButton,new LinearLayout.LayoutParams(-2,-2));
         }
 
         pickupText = text("Belanja di: belum dipilih", 9, "#334155", false);
@@ -816,11 +816,11 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             estimateLp.height=-2;
             estimateRow.removeView(priceBox);
             premiumFareStatus=SmartRidePremiumUi.status(this);tripInfo.addView(premiumFareStatus);
-            tripInfo.addView(priceBox,new LinearLayout.LayoutParams(-1,-2));
-            priceBox.setGravity(Gravity.START);originalPriceText.setGravity(Gravity.START);
-            discountInfoText.setGravity(Gravity.START);distanceInfoText.setTextSize(13);
+            priceBox.setGravity(Gravity.END);originalPriceText.setGravity(Gravity.END);
+            discountInfoText.setGravity(Gravity.END);distanceInfoText.setTextSize(12);
+            durationInfoText.setPadding(0,0,0,0);estimateLp.setMargins(0,dp(1),0,dp(2));
             SmartRidePremiumUi.price(finalPriceText);
-            SmartRidePremiumUi.split(estimateRow,tripInfo,SmartRidePremiumUi.payStack(this,paymentChoiceBtn));
+            SmartRidePremiumUi.split(estimateRow,tripInfo,priceBox,SmartRidePremiumUi.payStack(this,paymentChoiceBtn));
             Button details=smallButton("Rincian","#EAF4FF","#173153","#D5E4F7");
             SmartRidePremiumUi.action(details);
             details.setOnClickListener(v->new TransivaAlertDialogBuilder(this)

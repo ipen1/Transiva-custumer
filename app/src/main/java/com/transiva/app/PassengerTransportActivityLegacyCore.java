@@ -419,8 +419,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         backBtn.setPadding(0, 0, 0, 0);
         backBtn.setElevation(0);
         backBtn.setMinimumHeight(0); backBtn.setMinHeight(0);
-        LinearLayout.LayoutParams backSpace = new LinearLayout.LayoutParams(dp(44),dp(44));
-        backSpace.rightMargin=dp(6);
+        LinearLayout.LayoutParams backSpace = new LinearLayout.LayoutParams(dp(39),dp(39));
+        backSpace.rightMargin=dp(4);
         titleRow.addView(backBtn, backSpace);
 
         titleRow.addView(SmartRidePremiumUi.brand(this,serviceTitle()), new LinearLayout.LayoutParams(0,-2,1));
@@ -430,7 +430,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         editRouteButton.setMinimumHeight(dp(36));
         editRouteButton.setBackground(rideRipple("#F4FFFFFF","#C7E0FF",12));
         editRouteButton.setOnClickListener(v -> toggleCheckoutRoute());
-        titleRow.addView(editRouteButton, new LinearLayout.LayoutParams(-2, dp(40)));
+        titleRow.addView(editRouteButton, new LinearLayout.LayoutParams(-2, dp(36)));
         wizardStepText = text("", 10, "#0B7CFF", true);
         wizardStepText.setVisibility(View.GONE);
         topCard.addView(wizardStepText);
@@ -446,9 +446,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 super.onDraw(canvas);
                 if(getChildCount()<2)return;
                 View a=getChildAt(0),b=getChildAt(getChildCount()-1);
-                float x=getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?getWidth()-dp(10):dp(10);
-                float from=a.getTop()+a.getHeight()/2f+dp(10);
-                float to=b.getTop()+b.getHeight()/2f-dp(10);
+                float x=getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?getWidth()-dp(9):dp(9);
+                float from=a.getTop()+a.getHeight()/2f+dp(8);
+                float to=b.getTop()+b.getHeight()/2f-dp(8);
                 if(to<=from)return;
                 connector.setColor(CustomerAppSettings.isDarkMode(getContext())?0xff7892ad:0xffa9b9cb);
                 connector.setStrokeWidth(Math.max(1,dp(1)));
@@ -463,7 +463,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         routeDestination = checkoutEndpoint("Tujuan", "#DC2626", "delivery");
         routeLabels.addView(routePickup);
         View rule=new View(this);rule.setBackgroundColor(0xffe3eaf1);
-        LinearLayout.LayoutParams ruleLp=new LinearLayout.LayoutParams(-1,dp(1));ruleLp.leftMargin=dp(29);ruleLp.rightMargin=dp(8);
+        LinearLayout.LayoutParams ruleLp=new LinearLayout.LayoutParams(-1,dp(1));ruleLp.leftMargin=dp(23);ruleLp.rightMargin=dp(5);
         routeLabels.addView(rule,ruleLp);
         routeLabels.addView(routeDestination);
         collapsedRoute.addView(routeLabels, new LinearLayout.LayoutParams(0, -2, 1));
@@ -751,13 +751,13 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         driverAvailabilityText = text("Tidak ada driver " + serviceName() + " yang online", 10, "#B91C1C", true);
         driverAvailabilityText.setGravity(Gravity.CENTER);
         driverAvailabilityText.setIncludeFontPadding(false);
-        driverAvailabilityText.setTextSize(11);
-        driverAvailabilityText.setMinHeight(dp(27));
-        driverAvailabilityText.setPadding(dp(6), dp(3), dp(6), dp(3));
+        driverAvailabilityText.setTextSize(10);
+        driverAvailabilityText.setMinHeight(dp(22));
+        driverAvailabilityText.setPadding(dp(5), dp(2), dp(5), dp(2));
         driverAvailabilityText.setBackground(roundStroke("#FEF2F2", "#FECACA", dp(8), 1));
         driverAvailabilityText.setVisibility(View.GONE);
         LinearLayout.LayoutParams driverAvailabilityLp = new LinearLayout.LayoutParams(-1, -2);
-        driverAvailabilityLp.setMargins(0, 0, 0, dp(3));
+        driverAvailabilityLp.setMargins(0, 0, 0, dp(2));
         bottomCard.addView(driverAvailabilityText, driverAvailabilityLp);
 
         voucherInput = new EditText(this);
@@ -844,7 +844,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         estimateRow.setOrientation(LinearLayout.HORIZONTAL);
         estimateRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams estimateLp = new LinearLayout.LayoutParams(-1, -2);
-        estimateLp.setMargins(dp(2), dp(2), dp(2), dp(3));
+        estimateLp.setMargins(0, dp(1), 0, dp(2));
         bottomCard.addView(estimateRow, estimateLp);
 
         LinearLayout tripInfo = new LinearLayout(this);
@@ -852,7 +852,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         tripInfo.setGravity(Gravity.CENTER_VERTICAL);
         estimateRow.addView(tripInfo, new LinearLayout.LayoutParams(0, -2, 1));
 
-        distanceInfoText = text("Jarak —", 13, "#11264D", true);
+        distanceInfoText = text("Jarak —", 12, "#11264D", true);
         distanceInfoText.setIncludeFontPadding(false);
         tripInfo.addView(distanceInfoText, new LinearLayout.LayoutParams(-1, -2));
         distanceInfoText.setOnClickListener(v->chooseRoad());
@@ -863,14 +863,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         priceBox.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         premiumFareStatus=SmartRidePremiumUi.status(this);
         tripInfo.addView(premiumFareStatus);
-        tripInfo.addView(priceBox,new LinearLayout.LayoutParams(-1,-2));
-        priceBox.setGravity(Gravity.START);
-        priceBox.setPadding(0,0,0,0);
-        SmartRidePremiumUi.split(estimateRow,tripInfo,SmartRidePremiumUi.payStack(this,paymentChoiceBtn,hematBtn));
+        priceBox.setGravity(Gravity.END);
+        SmartRidePremiumUi.split(estimateRow,tripInfo,priceBox,SmartRidePremiumUi.payStack(this,paymentChoiceBtn,hematBtn));
         SmartRidePremiumUi.points(hematBtn,premiumPointBalance,false);
 
         originalPriceText = text("", 10, "#94A3B8", false);
-        originalPriceText.setGravity(Gravity.START);
+        originalPriceText.setGravity(Gravity.END);
         originalPriceText.setVisibility(View.GONE);
         priceBox.addView(originalPriceText, new LinearLayout.LayoutParams(-1, -2));
 
@@ -884,7 +882,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         priceBox.addView(finalPriceText, new LinearLayout.LayoutParams(-1, -2));
 
         discountInfoText = text("", 9, "#16A34A", true);
-        discountInfoText.setGravity(Gravity.START);
+        discountInfoText.setGravity(Gravity.END);
         discountInfoText.setVisibility(View.GONE);
         priceBox.addView(discountInfoText, new LinearLayout.LayoutParams(-1, -2));
 
@@ -903,7 +901,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         configureBookingPrimary(orderBtn);
         SmartRidePremiumUi.primary(orderBtn);
         LinearLayout.LayoutParams orderLp = new LinearLayout.LayoutParams(-1, -2);
-        orderLp.setMargins(0, dp(5), 0, 0);
+        orderLp.setMargins(0, dp(3), 0, 0);
         bottomCard.addView(orderBtn, orderLp);
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);

@@ -304,7 +304,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         pointFields.setOrientation(LinearLayout.VERTICAL);
         LinearLayout routeSurface=row();
         routeSurface.setGravity(Gravity.CENTER_VERTICAL);
-        routeSurface.setPadding(dp(5),dp(3),dp(5),dp(3));
+        routeSurface.setPadding(dp(2),dp(1),dp(2),dp(1));
         editor.addView(routeSurface,new ScrollView.LayoutParams(-1,-2));
         routeSurface.addView(pointFields,new LinearLayout.LayoutParams(0,-2,1));
 
@@ -808,7 +808,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private void buildSummaryCard() {
         LinearLayout summary = row();
         LinearLayout trip=new LinearLayout(this);trip.setOrientation(LinearLayout.VERTICAL);
-        distanceText=text("",13,"#173153",true);
+        distanceText=text("",12,"#173153",true);
         distanceText.setMaxLines(3);distanceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         trip.addView(distanceText);
         distanceText.setOnClickListener(v->chooseRoad());
@@ -816,7 +816,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         premiumFareStatus=SmartRidePremiumUi.status(this);trip.addView(premiumFareStatus);
         priceText=text("Rp —",28,"#0B3A78",true);
         SmartRidePremiumUi.price(priceText);
-        trip.addView(priceText,new LinearLayout.LayoutParams(-1,-2));
+        
 
         premiumPayment=outlineButton("Tunai");
         premiumPayment.setOnClickListener(v->new TransivaAlertDialogBuilder(this)
@@ -826,7 +826,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 .setNegativeButton("Batal",null).show());
         detailsButton=outlineButton("Detail paket ›");
         detailsButton.setOnClickListener(v -> setDetailsOpen(!detailsOpen));
-        SmartRidePremiumUi.split(summary,trip,SmartRidePremiumUi.payStack(this,premiumPayment,detailsButton));
+        SmartRidePremiumUi.split(summary,trip,priceText,SmartRidePremiumUi.payStack(this,premiumPayment,detailsButton));
         checkoutFooter.addView(summary);
 
         LinearLayout actions=row();
@@ -838,7 +838,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             noteInput.post(()->{android.graphics.Rect bounds=new android.graphics.Rect();noteInput.getDrawingRect(bounds);noteInput.requestRectangleOnScreen(bounds);});});
         LinearLayout.LayoutParams routeLp=new LinearLayout.LayoutParams(0,-2,1);routeLp.rightMargin=dp(5);
         actions.addView(route,routeLp);actions.addView(note,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout.LayoutParams actionsLp=new LinearLayout.LayoutParams(-1,-2);actionsLp.topMargin=dp(5);
+        LinearLayout.LayoutParams actionsLp=new LinearLayout.LayoutParams(-1,-2);actionsLp.topMargin=dp(3);
         checkoutFooter.addView(actions,actionsLp);
         orderBtn = primaryButton("Kirim paket");
         DeliveryMapChrome.compact(orderBtn,dp(44),13);

@@ -1,15 +1,6 @@
 [
   {
     "featureType": "all",
-    "elementType": "geometry",
-    "stylers": [
-      {
-        "color": "#1A2939"
-      }
-    ]
-  },
-  {
-    "featureType": "all",
     "elementType": "labels.text.fill",
     "stylers": [
       {
@@ -49,7 +40,10 @@
     "elementType": "geometry.fill",
     "stylers": [
       {
-        "color": "#34495A"
+        "saturation": -55
+      },
+      {
+        "lightness": -35
       }
     ]
   },
@@ -58,7 +52,10 @@
     "elementType": "geometry.stroke",
     "stylers": [
       {
-        "color": "#425568"
+        "saturation": -55
+      },
+      {
+        "lightness": -35
       }
     ]
   },

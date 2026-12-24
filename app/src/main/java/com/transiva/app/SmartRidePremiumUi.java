@@ -18,7 +18,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** V8.2 Slim Compact checkout presentation only. No network, fare, order or trip state ownership. */
+/** V8.3 Slim Executive checkout presentation only. No network, fare, order or trip state ownership. */
 final class SmartRidePremiumUi {
     private SmartRidePremiumUi() {}
     private static int dp(Context c,int n){return CustomerUiPrimitives.dp(c,n);}
@@ -88,7 +88,7 @@ final class SmartRidePremiumUi {
         b.setCompoundDrawablePadding(dp(c,6));
     }
     static TextView status(Context c){
-        TextView t=new TextView(c);t.setTextSize(9.5f);t.setIncludeFontPadding(false);
+        TextView t=new TextView(c);t.setTextSize(10);t.setIncludeFontPadding(false);
         t.setPadding(0,dp(c,1),0,0);status(t,false,false);return t;
     }
     static void status(TextView t,boolean verified,boolean pending){
@@ -100,34 +100,76 @@ final class SmartRidePremiumUi {
     }
     static void price(TextView t){
         Context c=t.getContext();t.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        t.setTextSize(24);t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        t.setTextSize(32);t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setTextColor(0xff102341);
         t.setMaxLines(1);t.setEllipsize(TextUtils.TruncateAt.END);t.setIncludeFontPadding(false);
-        t.setMinHeight(dp(c,29));t.setMinimumHeight(dp(c,29));
-        if(android.os.Build.VERSION.SDK_INT>=26)t.setAutoSizeTextTypeUniformWithConfiguration(12,24,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        t.setMinHeight(dp(c,37));t.setMinimumHeight(dp(c,37));
+        if(android.os.Build.VERSION.SDK_INT>=26)t.setAutoSizeTextTypeUniformWithConfiguration(12,32,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        else {
+            // API 23–25 do not have framework auto-size. Fit the actual live price to its allotted width.
+            Runnable fit=()->{
+                int width=t.getWidth()-t.getCompoundPaddingLeft()-t.getCompoundPaddingRight();
+                if(width<=0)return;
+                float scaled=c.getResources().getDisplayMetrics().scaledDensity;
+                android.graphics.Paint paint=new android.graphics.Paint(t.getPaint());
+                float size=32*scaled;paint.setTextSize(size);
+                float measured=paint.measureText(t.getText().toString());
+                if(measured>width)size=Math.max(12*scaled,size*width/measured);
+                if(Math.abs(t.getTextSize()-size)>.5f)
+                    t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);
+            };
+            t.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)t.post(fit);});
+            t.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence x,int start,int count,int after){}
+                public void onTextChanged(CharSequence x,int start,int before,int count){t.post(fit);}
+                public void afterTextChanged(android.text.Editable e){}
+            });
+        }
     }
-    /** Slim layout: trip + verified status left, real price right, controls below.
-     * Only existing views are reparented; listeners and order/quote state stay intact. */
+    /** Executive checkout: controls stacked on the left; trip, verification and live
+     * fare stacked on the right. Reparent the real views, never duplicate or change state. */
     static void split(LinearLayout row,LinearLayout info,View fare,LinearLayout controls){
         Context c=row.getContext();
         if(fare.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)fare.getParent()).removeView(fare);
         if(info.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)info.getParent()).removeView(info);
-        row.removeAllViews();row.setOrientation(LinearLayout.VERTICAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        if(controls.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)controls.getParent()).removeView(controls);
+        row.removeAllViews();row.setBaselineAligned(false);row.setGravity(Gravity.CENTER_VERTICAL);
         boolean stack=c.getResources().getConfiguration().screenWidthDp<300||
                 c.getResources().getConfiguration().fontScale>1.4f;
-        LinearLayout summary=new LinearLayout(c);summary.setGravity(Gravity.CENTER_VERTICAL);
-        summary.setOrientation(stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
-        summary.setBaselineAligned(false);
-        info.setPadding(dp(c,2),dp(c,1),dp(c,3),dp(c,1));
+        row.setOrientation(stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        info.setPadding(0,0,0,0);
         info.setBackgroundColor(Color.TRANSPARENT);
-        LinearLayout.LayoutParams infoLp=stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1f);
-        summary.addView(info,infoLp);
-        fare.setPadding(dp(c,3),0,dp(c,2),0);
-        LinearLayout.LayoutParams fareLp=stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1.05f);
-        summary.addView(fare,fareLp);
-        row.addView(summary,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(c,3);
-        row.addView(controls,cp);
+        // WRAP_CONTENT aligns the verification icon with the label rather than leaving
+        // the icon stranded at the opposite edge of a full-width TextView.
+        for(int i=0;i<info.getChildCount();i++){
+            View child=info.getChildAt(i);
+            if(child instanceof TextView){
+                TextView line=(TextView)child;
+                line.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+                line.setIncludeFontPadding(false);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+                lp.gravity=Gravity.END;line.setLayoutParams(lp);
+            }
+        }
+        LinearLayout right=new LinearLayout(c);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        right.setPadding(dp(c,5),dp(c,1),dp(c,1),dp(c,1));
+        right.addView(info,new LinearLayout.LayoutParams(-1,-2));
+        fare.setPadding(0,0,0,0);
+        right.addView(fare,new LinearLayout.LayoutParams(-1,-2));
+        row.addView(controls,stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1f));
+        // Bounded decorative accent; never consumes the remaining viewport height.
+        View accent=new View(c);accent.setBackground(rounded(c,0xff0878f5,0,3));
+        if(!stack){
+            LinearLayout.LayoutParams separator=new LinearLayout.LayoutParams(dp(c,3),dp(c,65));
+            separator.setMargins(dp(c,7),dp(c,3),dp(c,4),dp(c,3));
+            row.addView(accent,separator);
+        }
+        LinearLayout.LayoutParams rp=stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1.04f);
+        if(stack)rp.topMargin=dp(c,4);
+        row.addView(right,rp);
     }
     private static Drawable glyph(Context c,int res,int size,int tint){
         Drawable d=c.getDrawable(res);if(d==null)return null;d=d.mutate();
@@ -143,7 +185,9 @@ final class SmartRidePremiumUi {
         v.setCompoundDrawablePadding(dp(v.getContext(),5));
     }
     static void payment(Button b,boolean wallet){
-        Context c=b.getContext();action(b);b.setPadding(dp(c,7),dp(c,2),dp(c,7),dp(c,2));
+        Context c=b.getContext();action(b);
+        b.setMinHeight(dp(c,35));b.setMinimumHeight(dp(c,35));
+        b.setPadding(dp(c,6),dp(c,2),dp(c,6),dp(c,2));
         b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setCompoundDrawablePadding(dp(c,4));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220b65df),rounded(c,0xfff9fbfd,0xffdce5ef,9),null));
         if(wallet)b.setCompoundDrawablesRelative(glyph(c,R.drawable.ic_nav2_wallet,16,0xff0865e5),null,glyph(c,R.drawable.ic_v81_chevron,13,0),null);
@@ -162,15 +206,15 @@ final class SmartRidePremiumUi {
     }
     static LinearLayout payStack(Context c,Button... buttons){
         LinearLayout p=new LinearLayout(c);
-        boolean stack=c.getResources().getConfiguration().screenWidthDp<300||
-                c.getResources().getConfiguration().fontScale>1.4f;
-        p.setOrientation(stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        p.setOrientation(LinearLayout.VERTICAL);
         p.setGravity(Gravity.CENTER_VERTICAL);p.setBaselineAligned(false);
-        for(Button b:buttons){if(b.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)b.getParent()).removeView(b);
+        for(Button b:buttons){
+            if(b.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)b.getParent()).removeView(b);
             payment(b,p.getChildCount()==0);
-            LinearLayout.LayoutParams lp=stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1f);
-            if(p.getChildCount()>0){if(stack)lp.topMargin=dp(c,3);else lp.setMarginStart(dp(c,4));}
-            p.addView(b,lp);}
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            if(p.getChildCount()>0)lp.topMargin=dp(c,4);
+            p.addView(b,lp);
+        }
         return p;
     }
 }

@@ -84,7 +84,22 @@ final class PremiumBuildingTiles {
                             .setView(details).setPositiveButton("Tutup",null).show();
                 }catch(RuntimeException ignored){}
             });
-
+            // The full credits are initially visible. OpenStreetMap permits collapsing
+            // after five seconds when licence information remains easily discoverable.
+            label.postDelayed(()->{
+                if(label.getParent()!=host||host.findViewWithTag(ATTRIBUTION)!=label)return;
+                if(state.customEnabled){
+                    label.setText("ⓘ "+host.getContext().getString(R.string.transiva_building_attribution));
+                }else{
+                    label.setText("ⓘ");
+                    label.setTextSize(16f);
+                    label.setMinWidth(dp(host,30));label.setMinHeight(dp(host,30));
+                    label.setGravity(android.view.Gravity.CENTER);
+                    label.setPadding(0,0,0,0);
+                }
+                label.setContentDescription("Informasi sumber dan lisensi peta: "+credits);
+                positionAttribution(host);
+            },5000L);
         }
         android.widget.FrameLayout.LayoutParams lp=new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);

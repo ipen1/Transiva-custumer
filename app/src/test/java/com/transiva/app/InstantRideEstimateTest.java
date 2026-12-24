@@ -28,4 +28,7 @@ public class InstantRideEstimateTest {
         assertTrue(stopped>direct);
         assertTrue(Double.isNaN(InstantRideEstimate.directKm(-.8,120.1,-.8,120.15,new JSONArray().put(new JSONObject()))));
     }
+    @Test public void sendAddsExtrasAndRoundsBeforeStopAndRain()throws Exception{
+        assertEquals(17500,InstantRideEstimate.estimateSend(policy(),3.1,1,"medium",true));
+    }
 }

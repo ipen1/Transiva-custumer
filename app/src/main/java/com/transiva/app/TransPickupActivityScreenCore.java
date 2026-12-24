@@ -937,12 +937,14 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 && key.equals(currentPickupQuoteKey());
     }
     private final CustomerLoadingCoordinator pickupQuoteLoading=new CustomerLoadingCoordinator();
+    private boolean nextSendFullSearch;
     private void calculateOngkir() {
         if(pickupScreenClosed || submittingOrder)return;
         if (!isCheckout() || !hasRoutePoints()) return;
         final String quoteKey = currentPickupQuoteKey();
         if (pickupFareGate.isPending(quoteKey)) return;
         final long quoteTicket=pickupFareGate.begin(quoteKey);
+        final boolean fullSearch=nextSendFullSearch;nextSendFullSearch=false;
         final String requestedRouteKey=routeKey();
         final String requestedRouteChoice=routeChoice.get(requestedRouteKey);
         pricedRoad=null;
@@ -956,10 +958,19 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         setLoading(true);
         if(priceText!=null)priceText.setText("Menghitung...");
         final CustomerTransportSession quoteOwner=CustomerTransportSession.capture(this);
+        pickupQuoteLoading.execute("send-estimate",CustomerLoadingCoordinator.PREFETCH,()->{
+            try{
+                JSONObject payload=new JSONObject().put("pricing_only",true).put("service_type","TransSend").put("pickup_lat",pLat).put("pickup_lng",pLng);
+                JSONObject r=TransivaHttpRepository.postJson(this,BASE_URL+"server/ride_payment_quote.php",payload,5000,quoteOwner);
+                if(!r.optBoolean("success")||!r.optBoolean("pricing_only")||!"TransSend".equals(r.optString("service_type")))return;
+                JSONArray w=new JSONArray(stops);long preview=InstantRideEstimate.estimateSend(r.optJSONObject("pricing_policy"),InstantRideEstimate.directKm(pLat,pLng,dLat,dLng,w),w.length(),size,delicate);
+                networkScope.post(mainHandler,()->{if(preview>0&&isPickupQuoteCurrent(quoteTicket,quoteKey)&&pickupFareGate.isPending(quoteKey)){priceText.setText("Est. "+rupiah(preview));distanceText.setText("Estimasi jarak langsung · verifikasi jalan");}});
+            }catch(Exception ignored){}
+        },()->{});
         pickupQuoteLoading.execute("pickup-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 String url=BASE_URL+"server/calculatePickupOngkir.php"+
-                        "?pickup_lat="+Uri.encode(String.valueOf(pLat))+"&pickup_lng="+Uri.encode(String.valueOf(pLng))+
+                        "?quick_checkout="+(fullSearch?"0":"1")+"&full_route_search="+(fullSearch?"1":"0")+"&pickup_lat="+Uri.encode(String.valueOf(pLat))+"&pickup_lng="+Uri.encode(String.valueOf(pLng))+
                         "&delivery_lat="+Uri.encode(String.valueOf(dLat))+"&delivery_lng="+Uri.encode(String.valueOf(dLng))+
                         "&vehicle_type="+Uri.encode(vehicle)+"&package_size="+Uri.encode(size)+
                         "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&include_route_geometry=1&route_choice="+Uri.encode(requestedRouteChoice)+"&_="+System.currentTimeMillis();
@@ -985,14 +996,14 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 });
             }catch(Exception e){networkScope.post(mainHandler,()->{
                 if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
-                pickupFareGate.reject(quoteTicket);routeChoice.clear();pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
+                nextSendFullSearch=true;pickupFareGate.reject(quoteTicket);routeChoice.clear();pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
                 priceText.setText("Belum tersedia");
                 distanceText.setText(firstNonEmpty(e.getMessage(), "Coba hitung ulang."));
                 updateCheckoutButton();
             });}
         },()->networkScope.post(mainHandler,()->{
             if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;
-            pickupFareGate.reject(quoteTicket);routeChoice.clear();pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
+            nextSendFullSearch=true;pickupFareGate.reject(quoteTicket);routeChoice.clear();pricedRoad=null;if(mapView!=null)mapView.clearRoute();setLoading(false);
             priceText.setText("Belum tersedia");
             distanceText.setText("Sistem sedang sibuk. Coba lagi.");
             updateCheckoutButton();

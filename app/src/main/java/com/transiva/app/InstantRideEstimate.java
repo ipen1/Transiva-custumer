@@ -27,6 +27,20 @@ final class InstantRideEstimate {
         double total=fare+stop*stops+rain;
         return Double.isFinite(total)&&total>0&&total<=Integer.MAX_VALUE?(long)total:-1;
     }
+    static long estimateSend(JSONObject rule,double km,int stops,String size,boolean fragile){
+        if(rule==null||stops<0||stops>rule.optInt("max_stops",-1))return -1;
+        try {
+            JSONObject base=new JSONObject(rule.toString());
+            base.put("stop_fee",0).put("rain_surcharge",0);
+            long raw=estimate(base,km,0);
+            if(raw<0)return -1;
+            int sizeFee="medium".equals(size)?3000:0;
+            long step="linear".equals(rule.optString("pricing_model"))?Math.max(1,rule.optLong("rounding_step",500)):500;
+            long total=((raw+sizeFee+(fragile?3000:0)+step-1)/step)*step
+                    +stops*rule.optLong("stop_fee",-1)+rule.optLong("rain_surcharge",-1);
+            return total>0&&total<=Integer.MAX_VALUE?total:-1;
+        }catch(Exception e){return -1;}
+    }
     static double directKm(double a,double b,double x,double y,JSONArray stops){
         if(!CustomerGeoMath.valid(a,b)||!CustomerGeoMath.valid(x,y))return Double.NaN;
         double sum=0;

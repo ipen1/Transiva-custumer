@@ -1747,11 +1747,13 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         }
     }
 
+    private boolean nextShopFullSearch;
     protected void requestPaymentQuote() {
         if (ordering || destroyed) return;
         final String quoteKey = currentShopQuoteKey();
         if (shopFareGate.isPending(quoteKey)) return;
         final long quoteTicket = shopFareGate.begin(quoteKey);
+        final boolean fullSearch=nextShopFullSearch;nextShopFullSearch=false;
         final double quotePickupLat=pickupLat, quotePickupLng=pickupLng;
         final double quoteDeliveryLat=deliveryLat, quoteDeliveryLng=deliveryLng;
         final JSONArray quoteStops=shopWaypoints();
@@ -1787,6 +1789,15 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
         paymentSummaryText.setVisibility(View.GONE);
 
+        featureRuntime.executeLatest("shop-fare-preview",CustomerLoadingCoordinator.PREFETCH,()->{
+            try{
+                JSONObject input=new JSONObject().put("pricing_only",true).put("service_type","Transbike").put("pickup_lat",quotePickupLat).put("pickup_lng",quotePickupLng);
+                JSONObject r=TransivaHttpRepository.postJson(this,PAYMENT_QUOTE_URL,input,5000);
+                if(!r.optBoolean("success")||!r.optBoolean("pricing_only")||!"Transbike".equals(r.optString("service_type")))return;
+                long preview=InstantRideEstimate.estimate(r.optJSONObject("pricing_policy"),InstantRideEstimate.directKm(quotePickupLat,quotePickupLng,quoteDeliveryLat,quoteDeliveryLng,quoteStops),quoteStops.length());
+                featureRuntime.post(mainHandler,()->{if(preview>0&&isShopQuoteCurrent(quoteTicket,quoteKey)&&shopFareGate.isPending(quoteKey)){finalPriceText.setText("Est. Rp "+formatMoney((int)preview));distanceInfoText.setText("Jarak langsung · belum termasuk diskon");}});
+            }catch(Exception ignored){}
+        },()->{});
         featureRuntime.executeLatest("shop-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 JSONObject payload = new JSONObject();
@@ -1812,6 +1823,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("payment_method", quotePaymentMethod);
                 payload.put("voucher_code", quoteVoucher);
                 payload.put("include_route_geometry", true);
+                payload.put("quick_checkout",!fullSearch);
+                payload.put("full_route_search",fullSearch);
                 if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);
 
                 JSONObject res = TransivaHttpRepository.checkoutQuote(this,PAYMENT_QUOTE_URL,payload);
@@ -1917,7 +1930,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void showShopQuoteRetry(long ticket, String message) {
-        shopFareGate.reject(ticket);
+        nextShopFullSearch=true;shopFareGate.reject(ticket);
         routeChoice.clear();
         paymentSummaryText.setText(firstNonEmpty(message, "Ongkir belum tersedia. Coba hitung ulang."));
         paymentSummaryText.setVisibility(View.VISIBLE);

@@ -83,11 +83,13 @@ public final class TransivaHttpRepository {
     }
     static JSONObject checkoutQuote(Context context,String url,JSONObject body,CustomerTransportSession owner)throws Exception {
         if(!isQuoteEndpoint(url,body))throw new IllegalArgumentException("Quote endpoint required");
-        try(CustomerReadDeadline limit=new CustomerReadDeadline(97000)){
+        final boolean full=body!=null?body.optBoolean("full_route_search",false):"1".equals(android.net.Uri.parse(url).getQueryParameter("full_route_search"));
+        final int timeout=full?39000:19000;
+        try(CustomerReadDeadline limit=new CustomerReadDeadline(full?42000:23000)){
             for(int attempt=0;;attempt++){
                 owner.check(context);
                 try{
-                    JSONObject result=request(context,body==null?"GET":"POST",url,body,47000,0,null,owner,limit);
+                    JSONObject result=request(context,body==null?"GET":"POST",url,body,timeout,0,null,owner,limit);
                     // Old server versions return transient route errors as HTTP 200/400.
                     if(!result.optBoolean("success",false)&&isTransientQuote(result)&&attempt==0){
                         quoteBackoff(limit,0);continue;

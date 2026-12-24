@@ -2771,7 +2771,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
         deliveryFee=standardFee=hematFee=distanceKm=0;
         renderCheckout();
         setLoading(true);
-        java.util.concurrent.Future<?> task=featureRuntime.execute(() -> {
+        java.util.concurrent.Future<?> task=featureRuntime.executeLatest("food-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 if (checkRestaurant) {
                     JSONObject catalog = TransivaHttpRepository.getJsonFresh(this, BASE_URL

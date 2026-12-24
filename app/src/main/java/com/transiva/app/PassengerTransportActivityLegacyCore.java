@@ -92,7 +92,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         if(road==null||!locationQuoteReady||ordering||editingCheckoutPoint)return;
         String key=routeKey();road.choose(this,hash->{
             if(road!=pricedRoad||!locationQuoteReady||ordering||!key.equals(routeKey()))return;
-            routeChoice.set(key,hash);requestPaymentQuote();
+            routeChoice.set(key,hash);fareInputKey="";forceFullRoute=hash==null||hash.isEmpty();requestPaymentQuote();
         });
     }
     private String freeStopTime() {
@@ -865,7 +865,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         finalPriceText = text("Rp -", 18, "#0B3A78", true);
         finalPriceText.setIncludeFontPadding(false);
         finalPriceText.setOnClickListener(v -> {
-            if (!ordering && !locationQuoteReady && !quoteLoading && locationReady()) requestPaymentQuote();
+            if (!ordering && !activeFareValid() && !quoteLoading && quoteCoordinatesReady()) requestPaymentQuote();
         });
         finalPriceText.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         finalPriceText.setMaxWidth(dp(132));
@@ -2186,7 +2186,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         final double lat = validCoord(pickLat, pickLng) ? pickLat : centerLat;
         final double lng = validCoord(pickLat, pickLng) ? pickLng : centerLng;
         if (!validCoord(lat, lng)) return;
-        String title = firstNonEmpty(pendingDeliveryTitle, buildAdministrativeFallback(lat, lng), compactDisplayName(reverseAddress(lat, lng)), String.format(Locale.US, "%.5f, %.5f", lat, lng));
+        boolean addressNeedsLookup = pendingDeliveryTitle==null || pendingDeliveryTitle.trim().isEmpty();
+        String title = firstNonEmpty(pendingDeliveryTitle,String.format(Locale.US, "%.5f, %.5f", lat, lng));
         String subtitle = firstNonEmpty(pendingDeliverySubtitle, "");
         deliveryLat = lat; deliveryLng = lng;
         deliveryAddress = subtitle.isEmpty() ? title : title + ", " + subtitle;
@@ -2202,6 +2203,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         setWizardProgress(1);
         updateModeUI();
         requestPaymentQuote();
+        if(addressNeedsLookup)resolveAddressAsync(false,lat,lng);
     }
 
     protected void setPointFromCenter() {
@@ -2565,8 +2567,10 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             resolvingPickupLat = lat;
             resolvingPickupLng = lng;
         }
-        locationQuoteReady = false;
-        ++quoteVersion; featureRuntime.cancel("ride-fare-quote");
+        // Pricing depends on coordinates, not the reverse geocoder or landmark.
+        // A changed coordinate invalidates via the fare input key.
+        prefetchInstantPricing();
+        requestPaymentQuote();
         updateWizardState();
         new ConfirmedAddressLookup(isPickup, requestId, lat, lng).start();
     }
@@ -2983,7 +2987,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     protected void createOrder() {
         if (ordering) return;
-        if(!locationReady() || !locationQuoteReady) { updateWizardState(); return; }
+        if(!locationReady() || !activeFareValid()) { requestPaymentQuote(); updateWizardState(); return; }
 
         if (userId <= 0) {
             readUser();
@@ -3075,14 +3079,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             } catch (Exception e) {
                 featureRuntime.post(mainHandler, () -> {
                     resetOrderButton();
-                    if(CustomerOrderQuotePolicy.refreshRequired(e))requestPaymentQuote();
+                    if(CustomerOrderQuotePolicy.refreshRequired(e)){fareInputKey="";locationQuoteReady=false;requestPaymentQuote();}
                     if (!RideOrderRecoveryPrompt.show(this, CREATE_ORDER_URL)) toastDialog(ReliableOrderClient.failureMessage(e));
                 });
             }
         }, () -> { Exception e = new java.util.concurrent.RejectedExecutionException("Antrean penuh atau waktu tunggu habis"); 
                 featureRuntime.post(mainHandler, () -> {
                     resetOrderButton();
-                    if(CustomerOrderQuotePolicy.refreshRequired(e))requestPaymentQuote();
+                    if(CustomerOrderQuotePolicy.refreshRequired(e)){fareInputKey="";locationQuoteReady=false;requestPaymentQuote();}
                     toastDialog(ReliableOrderClient.failureMessage(e));
                 });
              });
@@ -3092,7 +3096,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         resetOrderButton();
 
         if (res == null || !res.optBoolean("success", false)) {
-            if(CustomerOrderQuotePolicy.refreshRequired(res))requestPaymentQuote();
+            if(CustomerOrderQuotePolicy.refreshRequired(res)){fareInputKey="";locationQuoteReady=false;requestPaymentQuote();}
             String msg = res != null
                     ? res.optString("message", "Gagal membuat order " + orderNoun() + ".")
                     : "Gagal membuat order " + orderNoun() + ".";
@@ -3189,9 +3193,80 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
 
+    private String fareInputKey="";
+    private long quoteValidUntil=0L;
+    private boolean forceFullRoute;
+    private JSONObject instantPricing;
+    private String instantPricingKey="",instantPricingPending="";
+    private long instantPricingUntil=0L,instantPricingRetryAfter=0L;
+    private String pricingPickupKey(){
+        return String.format(Locale.US,"%s|%.7f|%.7f",isCarService()?"Transcar":"Transbike",pickupLat,pickupLng);
+    }
+    private String fareKey(){
+        return routeKey()+"|"+(isCarService()?"car":"motor")+"|"+paymentMethod+"|"+priceMode+"|"
+                +(voucherInput==null?"":voucherInput.getText().toString().trim().toUpperCase(Locale.US));
+    }
+    private boolean quoteCoordinatesReady(){
+        return !editingCheckoutPoint&&!selectingWaypoint&&!waypointDraft&&validCoord(pickupLat,pickupLng)&&validCoord(deliveryLat,deliveryLng);
+    }
+    private boolean activeFareValid(){
+        return locationQuoteReady&&fareInputKey.equals(fareKey())&&android.os.SystemClock.elapsedRealtime()<quoteValidUntil;
+    }
+    private void prefetchInstantPricing(){
+        if(destroyed||ordering||!validCoord(pickupLat,pickupLng))return;
+        final String key=pricingPickupKey();long now=android.os.SystemClock.elapsedRealtime();
+        if(key.equals(instantPricingKey)&&now<instantPricingUntil||key.equals(instantPricingPending)
+                ||key.equals(instantPricingKey)&&now<instantPricingRetryAfter)return;
+        instantPricingPending=key;instantPricingKey=key;instantPricing=null;instantPricingUntil=0L;
+        final JSONObject request=new JSONObject();
+        try{request.put("pricing_only",true).put("pickup_lat",pickupLat).put("pickup_lng",pickupLng)
+                .put("service_type",isCarService()?"Transcar":"Transbike");}catch(org.json.JSONException e){instantPricingPending="";return;}
+        featureRuntime.executeLatest("ride-tariff-prefetch",CustomerLoadingCoordinator.CHECKOUT,()->{
+            JSONObject result=null;
+            try{result=TransivaHttpRepository.postJson(this,PAYMENT_QUOTE_URL,request,5000);}catch(Exception ignored){}
+            final JSONObject response=result;
+            featureRuntime.post(mainHandler,()->{
+                if(!key.equals(pricingPickupKey())||!key.equals(instantPricingPending))return;
+                instantPricingPending="";
+                if(response!=null&&response.optBoolean("success")&&response.optBoolean("pricing_only")
+                        &&request.optString("service_type").equals(response.optString("service_type"))
+                        &&Math.abs(request.optDouble("pickup_lat")-response.optDouble("pickup_lat",Double.NaN))<.0000001
+                        &&Math.abs(request.optDouble("pickup_lng")-response.optDouble("pickup_lng",Double.NaN))<.0000001){
+                    instantPricing=response.optJSONObject("pricing_policy");
+                    instantPricingUntil=android.os.SystemClock.elapsedRealtime()+1000L*Math.max(0,Math.min(120,response.optInt("valid_for_seconds",0)));
+                    if(quoteLoading)showInstantEstimate();
+                }else instantPricingRetryAfter=android.os.SystemClock.elapsedRealtime()+15000L;
+            });
+        },()->featureRuntime.post(mainHandler,()->{
+            if(key.equals(instantPricingPending)){instantPricingPending="";instantPricingRetryAfter=android.os.SystemClock.elapsedRealtime()+15000L;}
+        }));
+    }
+    private boolean showInstantEstimate(){
+        if(!quoteCoordinatesReady()||!quoteLoading||!fareInputKey.equals(fareKey())||instantPricing==null
+                ||!pricingPickupKey().equals(instantPricingKey)||android.os.SystemClock.elapsedRealtime()>=instantPricingUntil)return false;
+        double km=InstantRideEstimate.directKm(pickupLat,pickupLng,deliveryLat,deliveryLng,ecosystemFeatures.waypoints);
+        long price=InstantRideEstimate.estimate(instantPricing,km,ecosystemFeatures.waypoints.length());
+        if(price<0)return false;
+        finalPriceText.setTextSize(16);
+        finalPriceText.setText("Est. Rp"+formatMoney((int)price));
+        finalPriceText.setContentDescription("Estimasi awal sebelum diskon, tarif final sedang dihitung");
+        finalPriceText.setTextColor(Color.parseColor("#64748B"));
+        distanceInfoText.setText(serviceTitle()+" · Estimasi awal");
+        paymentSummaryText.setText("Jarak langsung, belum termasuk diskon. Memeriksa rute jalan…");
+        paymentSummaryText.setVisibility(View.VISIBLE);
+        paymentSummaryText.setOnClickListener(null);
+        return true;
+    }
+
     private void requestPaymentQuote() {
-        if (editingCheckoutPoint) return;
+        if (destroyed||ordering||editingCheckoutPoint) return;
+        prefetchInstantPricing();
+        final String inputKey=fareKey();
+        if(quoteCoordinatesReady()&&inputKey.equals(fareInputKey)&&(quoteLoading||activeFareValid())){
+            updateWizardState();requestVisibleOsrmRoute();return;
+        }
         final int quoteRequest = ++quoteVersion; featureRuntime.cancel("ride-fare-quote");
+        fareInputKey=inputKey;quoteValidUntil=0L;
         locationQuoteReady=false;
         quoteLoading=false;
         updateWizardState();
@@ -3199,7 +3274,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         final String requestedRouteChoice=routeChoice.get(requestedRouteKey);
         pricedRoad=null;
         if(paymentSummaryText!=null)paymentSummaryText.setVisibility(View.GONE);
-        if(!locationReady()) return;
+        if(!quoteCoordinatesReady()) return;
         quoteLoading=true;
         if (originalPriceText != null) originalPriceText.setVisibility(View.GONE);
         if (discountInfoText != null) discountInfoText.setVisibility(View.GONE);
@@ -3220,17 +3295,18 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         finalPriceText.setContentDescription("Sedang menghitung tarif");
         finalPriceText.setText("Menghitung...");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
-        finalFareQuote=null;updateStopSummary();
+        finalFareQuote=null;lastQuotedFare=-1;updateStopSummary();
         paymentSummaryText.setText("Menghitung biaya perjalanan...");
+        showInstantEstimate();
         featureRuntime.postDelayed(mainHandler,()->{
             if(!destroyed&&quoteRequest==quoteVersion&&quoteLoading){
-                finalPriceText.setText("Memuat tarif...");
-                distanceInfoText.setText(serviceTitle()+" · Menghubungi server");
+                if(!showInstantEstimate()){finalPriceText.setText("Memuat tarif...");
+                    distanceInfoText.setText(serviceTitle()+" · Menghubungi server");}
             }
         },10000L);
         featureRuntime.postDelayed(mainHandler,()->{
             if(!destroyed&&quoteRequest==quoteVersion&&quoteLoading){
-                distanceInfoText.setText(serviceTitle()+" · Menunggu rute terverifikasi");
+                if(!showInstantEstimate())distanceInfoText.setText(serviceTitle()+" · Menunggu rute terverifikasi");
             }
         },30000L);
 
@@ -3256,6 +3332,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             payload.put("delivery_lng", deliveryLng);
             payload.put("service_type", isCarService() ? "Transcar" : "Transbike");
             payload.put("include_route_geometry", true);
+            payload.put("quick_checkout",!forceFullRoute);
+            payload.put("full_route_search",forceFullRoute);
+            forceFullRoute=false;
             if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);
             payload.put("payment_method", paymentMethod);
             payload.put("price_mode", priceMode);
@@ -3283,7 +3362,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                         payload.optJSONArray("waypoints")==null?0:payload.optJSONArray("waypoints").length());
 
                 featureRuntime.post(mainHandler, () -> {
-                    if (destroyed || quoteRequest != quoteVersion) return;
+                    if (destroyed || quoteRequest != quoteVersion || !inputKey.equals(fareKey())) return;
                     quoteLoading=false;
 
                     if (!res.optBoolean("success", false)) {
@@ -3333,7 +3412,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     showTripEstimate(distanceKm,Math.max(1.0,durationMinutes));
                     distanceInfoText.append(road.suffix());
 
-                    if (!CustomerFinancialRules.validRideQuote(original, total)) {
+                    if (!CustomerFinancialRules.validRideQuote(original, total) || !res.optString("quote_token","").matches("[a-f0-9]{64}")) {
                         paymentSummaryText.setText("Biaya belum tersedia");
                         showQuoteRetry();
                         finalPriceText.setTextColor(Color.parseColor("#0B3A78"));
@@ -3343,10 +3422,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(road.hash))toastDialog("Pilihan lama sudah diperbarui. Periksa rute dan tarif terbaru.");
                     routeChoice.remember(requestedRouteKey,road);
                     pricedRoad=road;
+                    quoteValidUntil=android.os.SystemClock.elapsedRealtime()+1000L*Math.max(0,Math.min(270,res.optInt("quote_valid_for_seconds",300)-30));
                     locationQuoteReady=true;
                     requestVisibleOsrmRoute();
                     lastQuotedFare = total;
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));
+                    finalPriceText.setTextSize(19);
                     finalPriceText.setText("Rp" + formatMoney(total));
                     updateWizardState();
 
@@ -3395,7 +3476,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 });
             } catch (Exception e) {
                 featureRuntime.post(mainHandler, () -> {
-                    if (destroyed || quoteRequest != quoteVersion) return;
+                    if (destroyed || quoteRequest != quoteVersion || !inputKey.equals(fareKey())) return;
                     quoteLoading=false;
                     String quoteError=e instanceof TransivaHttpRepository.ServerResponseException
                             ? e.getMessage() : "Biaya belum bisa dimuat. Coba lagi.";
@@ -3406,7 +3487,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             }
         }, () -> { Exception e = new java.util.concurrent.RejectedExecutionException("Antrean penuh atau waktu tunggu habis"); 
                 featureRuntime.post(mainHandler, () -> {
-                    if (destroyed || quoteRequest != quoteVersion) return;
+                    if (destroyed || quoteRequest != quoteVersion || !inputKey.equals(fareKey())) return;
                     quoteLoading=false;
                     paymentSummaryText.setText("Biaya belum bisa dimuat. Coba lagi.");
                     showQuoteRetry();
@@ -3416,6 +3497,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     private void showQuoteRetry() {
+        locationQuoteReady=false;quoteValidUntil=0L;fareInputKey="";finalFareQuote=null;
         routeChoice.clear();
         if(paymentSummaryText!=null){paymentSummaryText.setVisibility(View.VISIBLE);paymentSummaryText.setOnClickListener(null);}
         pricedRoad=null;
@@ -3453,6 +3535,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     private void updateModeUI() {
         queueNearbyPickup(false);
+        prefetchInstantPricing();
         boolean pickupMode = "pickup".equals(mode);
 
         boolean routeComplete = !editingCheckoutPoint && !selectingWaypoint && !waypointDraft && validCoord(pickupLat, pickupLng) && validCoord(deliveryLat, deliveryLng);
@@ -3521,7 +3604,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             toastDialog("Periksa dan tentukan lokasi jemput.");
             return;
         }
-        if (!locationQuoteReady || finalPriceText == null || finalPriceText.getText().toString().contains("-")) {
+        if (!activeFareValid() || finalPriceText == null || finalPriceText.getText().toString().contains("-")) {
             requestPaymentQuote();
             toastDialog("Sedang menghitung harga perjalanan. Coba lagi sebentar.");
             return;
@@ -3553,7 +3636,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             orderBtn.setEnabled(false);
             return;
         }
-        boolean ready = locationReady() && locationQuoteReady && lastQuotedFare >= 0;
+        boolean ready = locationReady() && activeFareValid() && lastQuotedFare >= 0;
         orderBtn.setVisibility(ready ? View.VISIBLE : View.GONE);
         orderBtn.setEnabled(ready);
         orderBtn.setAlpha(1f);
@@ -3660,6 +3743,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         startLiveGps();
         if (mapView != null) mapView.onResumeMap();
         queueNearbyPickup(true);
+        if(quoteCoordinatesReady()&&!ordering)requestPaymentQuote();
     }
 
     @Override protected void onPause() {

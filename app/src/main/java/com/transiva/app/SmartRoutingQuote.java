@@ -91,6 +91,7 @@ final class SmartRoutingQuote {
         });
         if(localRetryPending||(detour&&!localVerified))
             builder.setPositiveButton("Hitung ulang",(d,w)->onSelected.selected(""));
+        else if(labels.size()<2)builder.setPositiveButton("Cari alternatif",(d,w)->onSelected.selected(""));
         builder.setNegativeButton("Tutup",null).show();
     }
     static SmartRoutingQuote parse(JSONObject json,String expectedProfile,int stops) {

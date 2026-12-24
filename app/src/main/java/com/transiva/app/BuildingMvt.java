@@ -24,7 +24,28 @@ final class BuildingMvt {
     static final class Data {
         final int extent, points;
         final List<Shape> shapes;
-        Data(int extent,List<Shape> shapes,int points){this.extent=extent;this.shapes=shapes;this.points=points;}
+        private final java.util.Map<Integer,List<Shape>> cells=new java.util.HashMap<>();
+        private final List<Shape> broad=new ArrayList<>();
+        Data(int extent,List<Shape> shapes,int points){
+            this.extent=extent;this.shapes=shapes;this.points=points;
+            for(Shape shape:shapes){
+                int x1=cell(shape.minX),x2=cell(shape.maxX),y1=cell(shape.minY),y2=cell(shape.maxY);
+                if((x2-x1+1)*(y2-y1+1)>24){broad.add(shape);continue;}
+                for(int y=y1;y<=y2;y++)for(int x=x1;x<=x2;x++){
+                    int key=y*16+x;List<Shape> cell=cells.get(key);
+                    if(cell==null){cell=new ArrayList<>();cells.put(key,cell);}cell.add(shape);
+                }
+            }
+        }
+        private int cell(double value){return Math.max(0,Math.min(15,(int)Math.floor(value*16/extent)));}
+        Iterable<Shape> candidates(double left,double top,double right,double bottom){
+            if(right-left>=extent/2.0)return shapes;
+            java.util.LinkedHashSet<Shape> matches=new java.util.LinkedHashSet<>(broad);
+            for(int y=cell(top);y<=cell(bottom);y++)for(int x=cell(left);x<=cell(right);x++){
+                List<Shape> cell=cells.get(y*16+x);if(cell!=null)matches.addAll(cell);
+            }
+            return matches;
+        }
     }
     private static final class Reader {
         final byte[] b; int p; final int end;
@@ -74,13 +95,32 @@ final class BuildingMvt {
         if(!"building".equals(name))return null;
         if(extent<256||extent>65536)throw new IOException("extent");
         List<Shape> shapes=new ArrayList<>();int points=0;
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        int decoded=0;
         for(Reader f:features){
-            List<int[]> rings=feature(f,extent,MAX_POINTS-points);
+            List<int[]> rings=feature(f,extent,MAX_POINTS-decoded);
             int count=0;for(int[] ring:rings)count+=ring.length/2;
-            if(count>0){shapes.add(new Shape(rings));points+=count;}
-            if(points>=MAX_POINTS)break;
+            if(count>0&&seen.add(geometryKey(rings))){shapes.add(new Shape(rings));points+=count;}
+            decoded+=count;if(decoded>=MAX_POINTS)break;
         }
         return new Data(extent,shapes,points);
+    }
+    static String geometryKey(List<int[]> rings){
+        List<String> keys=new ArrayList<>();
+        for(int[] ring:rings){
+            int vertices=ring.length/2,start=0;
+            for(int i=1;i<vertices;i++)if(ring[2*i]<ring[2*start]||
+                    (ring[2*i]==ring[2*start]&&ring[2*i+1]<ring[2*start+1]))start=i;
+            StringBuilder a=new StringBuilder(),b=new StringBuilder();
+            for(int i=0;i<vertices;i++){
+                int f=(start+i)%vertices,r=(start-i+vertices)%vertices;
+                a.append(ring[2*f]).append(',').append(ring[2*f+1]).append(';');
+                b.append(ring[2*r]).append(',').append(ring[2*r+1]).append(';');
+            }
+            String forward=a.toString(),reverse=b.toString();
+            keys.add(forward.compareTo(reverse)<=0?forward:reverse);
+        }
+        Collections.sort(keys);return keys.toString();
     }
     private static List<int[]> feature(Reader r,int extent,int budget) throws IOException {
         int type=0;Reader geometry=null;

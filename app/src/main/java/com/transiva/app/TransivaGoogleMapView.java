@@ -64,6 +64,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private final MapView nativeMapView;
     private final Mode mode;
     private final List<Marker> placeMarkers = new ArrayList<>();
+    private MerchantMapClusters merchantClusters;
     private final List<Marker> driverMarkers = new ArrayList<>();
     private final Map<String,RideNearbyMarker> rideNearbyMarkers=new HashMap<>();
     private final List<Polyline> rideAccessLines=new ArrayList<>();
@@ -342,6 +343,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                     googleMap.getMapType() == GoogleMap.MAP_TYPE_HYBRID);
             appliedMapDark=dark;
             PremiumBuildingTiles.installAttribution(this,googleMap);
+            if(merchantClusters!=null)merchantClusters.schedule();
             applyCheckoutRouteColors();
         }catch(Exception ignored){}
     }
@@ -349,6 +351,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     @Override
     public void onMapReady(GoogleMap map) {
         googleMap = map;
+        if(merchantClusters!=null)merchantClusters.close();
+        merchantClusters=new MerchantMapClusters(this,map,this::icon);
         if(localRoadOverlay!=null)localRoadOverlay.close();
         localRoadOverlay=LocalRoadOverlayV2.google(getContext(),map,()->localRoadProfile);localRoadOverlay.active(pickerResumed);
         map.setOnCameraMoveListener(merchantPopup::position);
@@ -386,6 +390,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 }
             });
             map.setOnCameraIdleListener(() -> {
+                if(merchantClusters!=null)merchantClusters.schedule();
+                PremiumMapStyle.cameraIdle(getContext(),map,CustomerAppSettings.isDarkMode(getContext()));
                 if (googleMap == null) return;
                 LatLng c = googleMap.getCameraPosition().target;
                 if (listener != null && valid(c.latitude, c.longitude)) {
@@ -398,6 +404,10 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         }
 
         if (mode == Mode.TRIP) {
+            map.setOnCameraIdleListener(()->{
+                PremiumMapStyle.cameraIdle(getContext(),map,CustomerAppSettings.isDarkMode(getContext()));
+                if(merchantClusters!=null)merchantClusters.schedule();
+            });
             map.setOnCameraMoveStartedListener(reason -> {
                 if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE && gestureListener != null) gestureListener.onGestureStart();
             });
@@ -1013,6 +1023,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     public void clearPlaces() {
+        if(merchantClusters!=null)merchantClusters.clear();
         for (Marker m : placeMarkers) try { m.remove(); } catch (Exception ignored) {}
         placeMarkers.clear();
         merchantPopup.dismiss();
@@ -1050,6 +1061,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             if (merchant.optInt("id") <= 0) return;
             merchantPopup.show(marker, name, type, merchant, contact);
         });
+        if(merchantClusters!=null)merchantClusters.add(marker,resource,empty(name)?"Merchant":name);
     }
 
     void fitPlaceMarkers() {
@@ -1679,6 +1691,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         TransivaNetworkMonitor.removeListener(networkListener);
         if(floatingRideChrome){clearOnlineDrivers();clearRoute();}
         try { if (driverAnimator != null) driverAnimator.cancel(); } catch (Exception ignored) {}
+        if(merchantClusters!=null){merchantClusters.close();merchantClusters=null;}
         PremiumBuildingTiles.forget(googleMap);
         try { nativeMapView.onDestroy(); } catch (Exception ignored) {}
         googleMap = null;

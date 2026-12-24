@@ -52,6 +52,8 @@ final class TransivaMapLayers {
         params.setMarginEnd(dp(context, 10));
         host.addView(button, params);
         PremiumBuildingTiles.installAttribution(host, map);
+        // Screens with their own camera-idle callbacks call cameraIdle inside those callbacks.
+        map.setOnCameraIdleListener(()->PremiumMapStyle.cameraIdle(context,map,CustomerAppSettings.isDarkMode(context)));
         map.setOnPoiClickListener(place -> {
             if (place.name != null && !place.name.trim().isEmpty()) {
                 android.widget.Toast.makeText(context, place.name, android.widget.Toast.LENGTH_SHORT).show();

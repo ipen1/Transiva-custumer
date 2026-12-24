@@ -22,42 +22,57 @@ import java.util.zip.GZIPInputStream;
 final class AdaptiveBuildingTiles implements TileProvider {
     private static final int SIZE=512, MIN_ZOOM=14, MAX_ZOOM=22, SOURCE_MAX=14;
     private static final String ROOT="https://tiles.openfreemap.org/planet/latest/";
-    private static final Semaphore NETWORK=new Semaphore(3);
+    private static final Semaphore NETWORK=new Semaphore(3), RENDER=new Semaphore(2);
+    private static final LruCache<String,Long> RETRY_AFTER=new LruCache<>(128);
+    private static final LruCache<String,Tile> RASTER=new LruCache<String,Tile>(8*1024*1024){
+        @Override protected int sizeOf(String k,Tile t){return t.data==null?1:t.data.length+64;}
+    };
+    private static long now(){return android.os.SystemClock.elapsedRealtime();}
     private static final Object[] STRIPES=new Object[16];
     static {for(int i=0;i<STRIPES.length;i++)STRIPES[i]=new Object();}
     private static final class Entry {
-        final BuildingMvt.Data data;final long expires;
-        Entry(BuildingMvt.Data data){this.data=data;expires=android.os.SystemClock.elapsedRealtime()+30*60*1000L;}
+        final BuildingMvt.Data data;final long created,expires;
+        Entry(BuildingMvt.Data data){this.data=data;created=now();expires=created+30*60*1000L;}
     }
     private static final LruCache<String,Entry> CACHE=new LruCache<String,Entry>(420000){
         @Override protected int sizeOf(String key,Entry value){return Math.max(1000,value.data.points);}
     };
-    private final boolean dark;
-    AdaptiveBuildingTiles(boolean dark){this.dark=dark;}
+    private final boolean dark,native3d;
+    AdaptiveBuildingTiles(boolean dark,boolean native3d){this.dark=dark;this.native3d=native3d;}
     @Override public Tile getTile(int x,int y,int z) {
         if(z<MIN_ZOOM||z>MAX_ZOOM||x<0||y<0||x>=(1<<z)||y>=(1<<z))return NO_TILE;
         int source=Math.min(z,SOURCE_MAX),shift=z-source,scale=1<<shift;
         int px=x>>shift,py=y>>shift;
+        boolean rendering=false;
         try {
-            BuildingMvt.Data data=load(source,px,py);
-            if(data==null)return null;
-            if(data.shapes.isEmpty())return NO_TILE;
-            return render(data,x-px*scale,y-py*scale,scale,z);
+            Entry entry=load(source,px,py);
+            if(entry==null)return null;
+            if(entry.data.shapes.isEmpty())return NO_TILE;
+            String key=(dark?"d":"l")+(native3d?"3":"2")+"/"+z+"/"+x+"/"+y+"/"+entry.created;
+            Tile cached=RASTER.get(key);if(cached!=null)return cached;
+            rendering=RENDER.tryAcquire(500,TimeUnit.MILLISECONDS);if(!rendering)return null;
+            Tile result=render(entry.data,x-px*scale,y-py*scale,scale,z);
+            if(result!=null&&result!=NO_TILE)RASTER.put(key,result);
+            return result;
         } catch(InterruptedException e){Thread.currentThread().interrupt();return null;}
-        catch(IOException|RuntimeException e){return null;}
+        catch(RuntimeException e){return null;}
+        finally{if(rendering)RENDER.release();}
     }
-    private static BuildingMvt.Data load(int z,int x,int y)throws IOException,InterruptedException {
+    private static Entry load(int z,int x,int y)throws InterruptedException {
         String key=z+"/"+x+"/"+y;
         synchronized(STRIPES[(key.hashCode()&0x7fffffff)%STRIPES.length]){
-            Entry cached=CACHE.get(key);
-            if(cached!=null&&cached.expires>android.os.SystemClock.elapsedRealtime())return cached.data;
-            if(!NETWORK.tryAcquire(1500,TimeUnit.MILLISECONDS))return null;
+            Entry cached=CACHE.get(key);long time=now();
+            if(cached!=null&&cached.expires>time)return cached;
+            Entry stale=cached!=null&&time-cached.created<6*60*60*1000L?cached:null;
+            Long retry=RETRY_AFTER.get(key);
+            if(retry!=null&&time<retry)return stale;
+            if(!NETWORK.tryAcquire(1000,TimeUnit.MILLISECONDS))return stale;
             HttpURLConnection connection=null;
             try {
                 connection=(HttpURLConnection)new URL(ROOT+key+".pbf").openConnection();
-                connection.setConnectTimeout(3500);connection.setReadTimeout(4500);
+                connection.setConnectTimeout(3000);connection.setReadTimeout(3500);
                 connection.setInstanceFollowRedirects(false);
-                connection.setRequestProperty("User-Agent","Transiva-Customer/SmartMaps");
+                connection.setRequestProperty("User-Agent","Transiva/SmartMaps-V6");
                 connection.setRequestProperty("Accept","application/vnd.mapbox-vector-tile, application/x-protobuf");
                 int status=connection.getResponseCode();
                 BuildingMvt.Data data;
@@ -70,9 +85,11 @@ final class AdaptiveBuildingTiles implements TileProvider {
                         for(int n;(n=in.read(buf))!=-1;){if(out.size()+n>BuildingMvt.MAX_BYTES)throw new IOException("tile size");out.write(buf,0,n);}
                         data=BuildingMvt.parse(out.toByteArray());
                     }
-                }else return null;
-                CACHE.put(key,new Entry(data));return data;
-            } finally {if(connection!=null)connection.disconnect();NETWORK.release();}
+                }else throw new IOException("provider unavailable");
+                Entry entry=new Entry(data);CACHE.put(key,entry);RETRY_AFTER.remove(key);return entry;
+            }catch(IOException|RuntimeException e){
+                RETRY_AFTER.put(key,now()+15000L);return stale;
+            }finally{if(connection!=null)connection.disconnect();NETWORK.release();}
         }
     }
     private Tile render(BuildingMvt.Data data,int ox,int oy,int scale,int z){
@@ -81,13 +98,18 @@ final class AdaptiveBuildingTiles implements TileProvider {
         float factor=(float)(SIZE/unit);double margin=3/factor;
         Bitmap bitmap=null;Canvas canvas=null;
         Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG),edge=new Paint(Paint.ANTI_ALIAS_FLAG);
-        // At the native detail level use a translucent roof tint so 3D sides remain visible.
-        fill.setColor(dark?(z>=17?0xc98ca7bc:0xe387a5bb):(z>=17?0xd9ffffff:0xf5ffffff));
-        edge.setColor(dark?0xdd20394f:0xcc71867d);
-        edge.setStyle(Paint.Style.STROKE);edge.setStrokeWidth(z<=15?0.8f:1.5f);
+        // Solid-looking roofs at wide/close zoom; blend gently in the native 3D band.
+        // This mitigates but cannot deduplicate Google geometry (not exposed by the SDK).
+        int alpha=native3d?(z<=15?235:z==16?218:z==17?155:z==18?175:238):245;
+        int roof=dark?0x7895aa:0xffffff,outline=dark?0x20394f:0x81968b;
+        fill.setColor((alpha<<24)|roof);
+        int edgeAlpha=native3d&&z>=17&&z<=18?95:175;
+        edge.setColor((edgeAlpha<<24)|outline);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setStrokeWidth(z<=15?0.65f:z<=17?0.9f:z<=19?1.15f:1.5f);
         edge.setStrokeJoin(Paint.Join.ROUND);
         try {
-            for(BuildingMvt.Shape shape:data.shapes){
+            for(BuildingMvt.Shape shape:data.candidates(left-margin,top-margin,right+margin,bottom+margin)){
                 if(shape.maxX<left-margin||shape.minX>right+margin||shape.maxY<top-margin||shape.minY>bottom+margin)continue;
                 Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);
                 for(int[] ring:shape.rings){

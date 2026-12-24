@@ -124,6 +124,7 @@ public final class TransSendContactPointActivity extends CustomerAdaptiveActivit
                 usePoint.setAlpha(.55f);
             });
             map.setOnCameraIdleListener(()->{
+                PremiumMapStyle.cameraIdle(this,map,CustomerAppSettings.isDarkMode(this));
                 cameraMoving=false;
                 if (!confirming) settleSelection(false);
                 updateSelection(map.getCameraPosition().target);

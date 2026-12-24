@@ -21,10 +21,10 @@ final class PremiumBuildingTiles {
     private static final String PREFS="transiva_map_layers";
     private static final String ATTRIBUTION="transiva_footprint_attribution";
     private static final class State {
-        final TileOverlay adaptive, custom;
-        final boolean dark,openEnabled,customEnabled;
-        State(TileOverlay adaptive,TileOverlay custom,boolean dark,boolean openEnabled,boolean customEnabled){
-            this.adaptive=adaptive;this.custom=custom;this.dark=dark;this.openEnabled=openEnabled;this.customEnabled=customEnabled;
+        final TileOverlay overlay;
+        final boolean dark,openEnabled,customEnabled,native3d;
+        State(TileOverlay overlay,boolean dark,boolean openEnabled,boolean customEnabled,boolean native3d){
+            this.overlay=overlay;this.dark=dark;this.openEnabled=openEnabled;this.customEnabled=customEnabled;this.native3d=native3d;
         }
     }
     private PremiumBuildingTiles() {}
@@ -38,30 +38,37 @@ final class PremiumBuildingTiles {
     static void apply(Context context,GoogleMap map,boolean dark,boolean show){
         boolean open=show&&adaptiveEnabled(context);
         boolean custom=show&&context.getResources().getBoolean(R.bool.transiva_supplemental_buildings);
+        boolean native3d=PremiumMapStyle.cloud(context)||PremiumMapStyle.buildings3d(context);
         State state=overlays.get(map);
-        if(state!=null&&state.dark==dark&&state.openEnabled==open&&state.customEnabled==custom)return;
+        if(state!=null&&state.dark==dark&&state.openEnabled==open&&state.customEnabled==custom&&state.native3d==native3d)return;
         forget(map);
         if(!open&&!custom)return;
-        TileOverlay adaptive=null,manual=null;
         try{
-            if(open)adaptive=map.addTileOverlay(new TileOverlayOptions()
-                    .tileProvider(new AdaptiveBuildingTiles(dark)).zIndex(-20f).fadeIn(false));
-            if(custom)manual=map.addTileOverlay(new TileOverlayOptions()
-                    .tileProvider((x,y,z)->tile(x,y,z,dark)).zIndex(-10f).fadeIn(false));
+            AdaptiveBuildingTiles provider=open?new AdaptiveBuildingTiles(dark,native3d):null;
+            // One supplemental tile per viewport coordinate. Prefer surveyed Transiva tiles;
+            // never stack two independent footprint images for the same tile.
+            TileOverlay overlay=map.addTileOverlay(new TileOverlayOptions().tileProvider((x,y,z)->{
+                if(custom){Tile own=tile(x,y,z,dark);if(own!=null&&own!=TileProvider.NO_TILE)return own;}
+                return provider!=null?provider.getTile(x,y,z):TileProvider.NO_TILE;
+            }).zIndex(-20f).fadeIn(true));
+            if(overlay!=null)overlays.put(map,new State(overlay,dark,open,custom,native3d));
         }catch(RuntimeException ignored){}
-        if(adaptive!=null||manual!=null)overlays.put(map,new State(adaptive,manual,dark,open,custom));
     }
     static void installAttribution(android.widget.FrameLayout host,GoogleMap map){
         android.view.View old=host.findViewWithTag(ATTRIBUTION);
         if(old!=null)host.removeView(old);
         State state=overlays.get(map);if(state==null)return;
-        String sources=state.adaptive!=null?"© OpenStreetMap • OpenMapTiles • OpenFreeMap":"";
-        if(state.custom!=null)sources+=(sources.isEmpty()?"":"\n")+host.getContext().getString(R.string.transiva_building_attribution);
+        String sources=state.openEnabled?"© OpenStreetMap • OpenMapTiles • OpenFreeMap":"";
+        if(state.customEnabled)sources+=(sources.isEmpty()?"":"\n")+host.getContext().getString(R.string.transiva_building_attribution);
         android.widget.TextView label=new android.widget.TextView(host.getContext());
-        label.setTag(ATTRIBUTION);label.setText(sources);label.setTextSize(9);
-        label.setTextColor(0xff24394b);label.setBackgroundColor(0xeef8fbff);
-        label.setPadding(5,3,5,3);label.setElevation(2f);label.setMaxWidth(dp(host,195));
-        if(state.adaptive!=null)label.setOnClickListener(v->{
+        label.setTag(ATTRIBUTION);label.setText(sources);label.setTextSize(8.5f);
+        label.setTextColor(state.dark?0xffe2ebf4:0xff263b47);
+        android.graphics.drawable.GradientDrawable surface=new android.graphics.drawable.GradientDrawable();
+        surface.setColor(state.dark?0xd9263848:0xd9ffffff);surface.setCornerRadius(dp(host,6));
+        label.setBackground(surface);
+        label.setPadding(dp(host,5),dp(host,2),dp(host,5),dp(host,2));label.setElevation(1f);
+        label.setContentDescription(sources+" — informasi sumber data");
+        if(state.openEnabled)label.setOnClickListener(v->{
             try{
                 android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse("https://www.openstreetmap.org/copyright"));
@@ -81,16 +88,20 @@ final class PremiumBuildingTiles {
         if(label==null||button==null)return;
         android.widget.FrameLayout.LayoutParams b=(android.widget.FrameLayout.LayoutParams)button.getLayoutParams();
         android.widget.FrameLayout.LayoutParams p=(android.widget.FrameLayout.LayoutParams)label.getLayoutParams();
-        p.gravity=android.view.Gravity.END|(b.gravity&android.view.Gravity.VERTICAL_GRAVITY_MASK);
-        p.topMargin=b.topMargin;p.bottomMargin=b.bottomMargin;
-        p.setMarginEnd(b.getMarginEnd()+b.width+dp(host,4));
-        label.setLayoutParams(p);
+        int gravity=android.view.Gravity.END|(b.gravity&android.view.Gravity.VERTICAL_GRAVITY_MASK);
+        int end=b.getMarginEnd()+b.width+dp(host,4);
+        int max=host.getWidth()>0?Math.max(dp(host,90),host.getWidth()-end-dp(host,10)):dp(host,218);
+        int width=Math.min(dp(host,238),max);
+        android.widget.TextView text=(android.widget.TextView)label;
+        if(text.getMaxWidth()!=width)text.setMaxWidth(width);
+        if(p.gravity!=gravity||p.topMargin!=b.topMargin||p.bottomMargin!=b.bottomMargin||p.getMarginEnd()!=end){
+            p.gravity=gravity;p.topMargin=b.topMargin;p.bottomMargin=b.bottomMargin;p.setMarginEnd(end);label.setLayoutParams(p);
+        }
     }
     static void forget(GoogleMap map){
         if(map==null)return;
         State s=overlays.remove(map);if(s==null)return;
-        if(s.adaptive!=null)try{s.adaptive.remove();}catch(RuntimeException ignored){}
-        if(s.custom!=null)try{s.custom.remove();}catch(RuntimeException ignored){}
+        try{s.overlay.remove();}catch(RuntimeException ignored){}
     }
     private static Tile tile(int x,int y,int z,boolean dark) {
         if(z<17 || z>20 || x<0 || y<0 || x>=(1<<z) || y>=(1<<z)) return TileProvider.NO_TILE;

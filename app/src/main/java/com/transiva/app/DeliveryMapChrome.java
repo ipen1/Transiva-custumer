@@ -103,16 +103,16 @@ final class DeliveryMapChrome {
         GradientDrawable base=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,headerColors(satellite));
         if(satellite)return base;
         GradientDrawable gleam=new GradientDrawable(GradientDrawable.Orientation.TR_BL,
-                new int[]{0x263ab7ff,0x001b87df,0x00000000});
+                new int[]{0x203ab7ff,0x081b87df,0x00000000});
         return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base,gleam});
     }
     static int[] headerColors(boolean satellite){
         return satellite?new int[]{0xDD092039,0xAF092039,0x00092039}:
-                new int[]{0xFF07346F,0xFF0B54A0,0xF01577C7,0x001577C7};
+                new int[]{0xFF082F65,0xFF1056A2,0xEE167CCB,0x001677C7};
     }
     static void readableTitle(android.widget.TextView title){
         title.setTextColor(Color.WHITE);title.setIncludeFontPadding(false);
-        title.setShadowLayer(CustomerUiPrimitives.dp(title.getContext(),3),0,
+        title.setShadowLayer(CustomerUiPrimitives.dp(title.getContext(),2),0,
                 CustomerUiPrimitives.dp(title.getContext(),1),0xDD06162C);
         CustomerAppSettings.preserveArtwork(title);
     }

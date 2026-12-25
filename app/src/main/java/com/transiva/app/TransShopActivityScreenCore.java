@@ -193,7 +193,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             updateModeUI();
         }
         addStopButton.setVisibility(!isCatalogOrder()&&(available||shoppingStops.length()>0) ? View.VISIBLE : View.GONE);
-        addStopButton.setText(selectingShoppingStop ? "Batal" : shoppingStops.length()==0?"+ Singgah":
+        SmartRidePremiumUi.stopCount(addStopButton,selectingShoppingStop ? "Batal" : shoppingStops.length()==0?"+ Singgah":
                 "Singgah "+shoppingStops.length()+"/"+allowedShoppingStops);
         addStopButton.setContentDescription(selectingShoppingStop?"Batal pilih persinggahan":
                 "Tambah persinggahan "+shoppingStops.length()+" dari "+allowedShoppingStops);
@@ -1892,7 +1892,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                         orderBtn.setEnabled(true);
                     }
                     drawQuotedRoute();
-                    finalPriceText.setText((isCatalogOrder()?"Ongkir ":"")+"Rp "+formatMoney(total));
+                    if(isCatalogOrder())finalPriceText.setText("Ongkir Rp "+formatMoney(total));
+                    else SmartRidePremiumUi.verifiedPrice(finalPriceText,"Rp "+formatMoney(total));
 
                     if (discount > 0 && original > total) {
                         originalPriceText.setVisibility(View.VISIBLE);

@@ -1135,7 +1135,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         routePickup.setContentDescription("Ubah jemput. " + pickupAddress);
         routeDestination.setContentDescription("Ubah tujuan. " + deliveryAddress);
         int count = ecosystemFeatures.waypoints.length();
-        stopChip.setText(count == 0 ? "+ Singgah" : count + " singgah ›");
+        SmartRidePremiumUi.stopCount(stopChip,count == 0 ? "+ Singgah" : count + " singgah ›");
         stopChip.setContentDescription("Kelola persinggahan. " + count + " singgah.");
     }
 
@@ -1469,12 +1469,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         String stroke=kind==0?(dark?"#69333D":"#F5D0D1"):kind==1?(dark?"#2F654A":"#C5EBD4"):(dark?"#735B30":"#F4E2B8");
         driverAvailabilityText.setTextColor(Color.parseColor(fg));
         boolean changed=!driverAvailabilityText.getText().toString().equals("●  "+label)||driverAvailabilityText.getVisibility()!=View.VISIBLE;
-        driverAvailabilityText.setBackground(roundStroke(bg,stroke,dp(18),1));
+        driverAvailabilityText.setBackground(roundStroke(bg,stroke,dp(12),1));
         driverAvailabilityText.setText("●  "+label);
         driverAvailabilityText.setContentDescription(label);
         driverAvailabilityText.setVisibility(View.VISIBLE);
         if(changed&&SmartRidePremiumUi.motionAllowed(this)){
-            driverAvailabilityText.animate().cancel();driverAvailabilityText.setAlpha(.72f);
+            driverAvailabilityText.animate().cancel();driverAvailabilityText.setAlpha(.85f);
             driverAvailabilityText.animate().alpha(1f).setDuration(180).start();
         }else driverAvailabilityText.setAlpha(1f);
     }
@@ -3498,7 +3498,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     final long refreshDelay=Math.max(1000L,quoteValidUntil-android.os.SystemClock.elapsedRealtime()-15000L);
                     featureRuntime.postDelayed(mainHandler,()->{if(!destroyed&&screenLocationActive&&!ordering&&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&quoteCoordinatesReady()){fareInputKey="";requestPaymentQuote();}},refreshDelay);
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));
-                    finalPriceText.setText("Rp" + formatMoney(total));
+                    SmartRidePremiumUi.verifiedPrice(finalPriceText,"Rp" + formatMoney(total));
                     updateWizardState();
 
                     if (discount > 0 && original > total) {

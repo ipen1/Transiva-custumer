@@ -100,13 +100,13 @@ final class AdaptiveBuildingTiles implements TileProvider {
         Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG),edge=new Paint(Paint.ANTI_ALIAS_FLAG);
         // Solid-looking roofs at wide/close zoom; blend gently in the native 3D band.
         // This mitigates but cannot deduplicate Google geometry (not exposed by the SDK).
-        int alpha=native3d?(z<=15?250:z==16?235:z==17?205:z==18?215:245):250;
-        int roof=dark?0x7895aa:0xd5dedf,outline=dark?0x20394f:0x899fa4;
+        int alpha=native3d?(z<=15?255:z==16?245:z==17?224:z==18?230:250):250;
+        int roof=dark?0x7c9bb1:0xcbd9dc,outline=dark?0x29445c:0x7f969d;
         fill.setColor((alpha<<24)|roof);
-        int edgeAlpha=native3d&&z>=17&&z<=18?155:205;
+        int edgeAlpha=native3d&&z>=17&&z<=18?175:220;
         edge.setColor((edgeAlpha<<24)|outline);
         edge.setStyle(Paint.Style.STROKE);
-        edge.setStrokeWidth(z<=15?0.85f:z<=17?1.05f:z<=19?1.3f:1.5f);
+        edge.setStrokeWidth(z<=15?1.0f:z<=17?1.1f:z<=19?1.3f:1.5f);
         edge.setStrokeJoin(Paint.Join.ROUND);
         try {
             for(BuildingMvt.Shape shape:data.candidates(left-margin,top-margin,right+margin,bottom+margin)){

@@ -18,21 +18,21 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** V8.3 Slim Executive checkout presentation only. No network, fare, order or trip state ownership. */
+/** V8.4 Luxury Adaptive Executive checkout presentation only. No network, fare, order or trip state ownership. */
 final class SmartRidePremiumUi {
     private SmartRidePremiumUi() {}
     private static int dp(Context c,int n){return CustomerUiPrimitives.dp(c,n);}
     static LinearLayout brand(Context c,String name){
         LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(c,4),dp(c,1),0,dp(c,1));
-        TextView mark=new TextView(c);mark.setText("TRANSIVA");mark.setTextSize(8);
+        TextView mark=new TextView(c);mark.setText("TRANSIVA");mark.setTextSize(9);
         mark.setTypeface(Typeface.DEFAULT,Typeface.BOLD_ITALIC);mark.setLetterSpacing(.12f);
         DeliveryMapChrome.readableTitle(mark);
         LinearLayout identity=new LinearLayout(c);identity.setGravity(Gravity.CENTER_VERTICAL);
         android.widget.ImageView logo=new android.widget.ImageView(c);logo.setImageResource(R.drawable.transiva_logo);
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(c,15),dp(c,10));lp.rightMargin=dp(c,3);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(c,17),dp(c,11));lp.rightMargin=dp(c,3);
         identity.addView(logo,lp);identity.addView(mark);box.addView(identity);
         TextView service=new TextView(c);service.setText(name);service.setTextSize(19);
         service.setTypeface(Typeface.DEFAULT,Typeface.BOLD);service.setSingleLine(true);
@@ -58,8 +58,8 @@ final class SmartRidePremiumUi {
         if(border!=0)d.setStroke(dp(c,1),border);return d;
     }
     static void card(View v){
-        Context c=v.getContext();v.setBackground(rounded(c,0xffffffff,0xffdce7f3,15));
-        v.setElevation(dp(c,2));v.setPadding(dp(c,7),dp(c,5),dp(c,7),dp(c,5));
+        Context c=v.getContext();v.setBackground(rounded(c,0xfffcfdff,0xffdce7f3,15));
+        v.setElevation(dp(c,3));v.setPadding(dp(c,7),dp(c,5),dp(c,7),dp(c,5));
     }
     static void action(Button b){
         Context c=b.getContext();
@@ -75,11 +75,29 @@ final class SmartRidePremiumUi {
         b.setTextColor(0xff075bdd);b.setTextSize(10.5f);b.setMinHeight(dp(c,33));b.setMinimumHeight(dp(c,33));b.setPadding(dp(c,7),dp(c,2),dp(c,7),dp(c,2));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220b65df),rounded(c,0xffffffff,0xff267be7,15),null));
     }
+    static void stopCount(Button b,String label){
+        SpannableString text=new SpannableString(label);
+        for(int i=0;i<label.length();i++)if(Character.isDigit(label.charAt(i)))
+            text.setSpan(new ForegroundColorSpan(0xffb75a0a),i,i+1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setText(text);
+    }
+    static void verifiedPrice(TextView t,CharSequence value){
+        if(t==null)return;
+        boolean changed=!TextUtils.equals(t.getText(),value);
+        t.setText(value); // exact confirmed server price, never interpolate money
+        if(changed&&motionAllowed(t.getContext())){
+            t.animate().cancel();t.setAlpha(.8f);t.animate().alpha(1f).setDuration(150).start();
+        }else {t.animate().cancel();t.setAlpha(1f);}
+    }
     static void primary(Button b){
         Context c=b.getContext();GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff0787fa,0xff075adb,0xff073fb8});
+                new int[]{0xff168bf5,0xff0964df,0xff0845bd});
         fill.setCornerRadius(dp(c,12));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44ffffff),fill,null));
+        GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x26ffffff,0x00ffffff,0x00000000});
+        sheen.setCornerRadius(dp(c,12));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44ffffff),
+                new android.graphics.drawable.LayerDrawable(new Drawable[]{fill,sheen}),null));
         b.setTextColor(Color.WHITE);b.setTextSize(14);b.setAllCaps(false);
         b.setMinHeight(dp(c,44));b.setMinimumHeight(dp(c,44));b.setIncludeFontPadding(false);
         b.setPadding(dp(c,10),dp(c,5),dp(c,10),dp(c,5));b.setMaxLines(2);
@@ -133,7 +151,7 @@ final class SmartRidePremiumUi {
         if(info.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)info.getParent()).removeView(info);
         if(controls.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)controls.getParent()).removeView(controls);
         row.removeAllViews();row.setBaselineAligned(false);row.setGravity(Gravity.CENTER_VERTICAL);
-        boolean stack=c.getResources().getConfiguration().screenWidthDp<300||
+        boolean stack=c.getResources().getConfiguration().screenWidthDp<320||
                 c.getResources().getConfiguration().fontScale>1.4f;
         row.setOrientation(stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -161,9 +179,12 @@ final class SmartRidePremiumUi {
         right.addView(fare,new LinearLayout.LayoutParams(-1,-2));
         row.addView(controls,stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1f));
         // Bounded decorative accent; never consumes the remaining viewport height.
-        View accent=new View(c);accent.setBackground(rounded(c,0xff0878f5,0,3));
+        View accent=new View(c);
+        GradientDrawable stripe=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff44baff,0xff0878f5,0xff1248b9});
+        stripe.setCornerRadius(dp(c,3));accent.setBackground(stripe);
         if(!stack){
-            LinearLayout.LayoutParams separator=new LinearLayout.LayoutParams(dp(c,3),dp(c,65));
+            LinearLayout.LayoutParams separator=new LinearLayout.LayoutParams(dp(c,2),dp(c,62));
             separator.setMargins(dp(c,7),dp(c,3),dp(c,4),dp(c,3));
             row.addView(accent,separator);
         }
@@ -180,7 +201,7 @@ final class SmartRidePremiumUi {
         v.setBackgroundTintList(null);
         v.setBackground(new RippleDrawable(new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_pressed},new int[]{}},
-                new int[]{0x180b65df,0x00000000}),null,rounded(v.getContext(),Color.WHITE,0,8)));
+                new int[]{0x180b65df,0x00000000}),rounded(v.getContext(),0x080b65df,0,6),rounded(v.getContext(),Color.WHITE,0,8)));
         v.setCompoundDrawablesRelative(glyph(v.getContext(),pickup?R.drawable.ic_v81_pickup:R.drawable.ic_v81_destination,18,0),null,end,null);
         v.setCompoundDrawablePadding(dp(v.getContext(),5));
     }
@@ -190,14 +211,44 @@ final class SmartRidePremiumUi {
         b.setPadding(dp(c,6),dp(c,2),dp(c,6),dp(c,2));
         b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setCompoundDrawablePadding(dp(c,4));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220b65df),rounded(c,0xfff9fbfd,0xffdce5ef,9),null));
-        if(wallet)b.setCompoundDrawablesRelative(glyph(c,R.drawable.ic_nav2_wallet,16,0xff0865e5),null,glyph(c,R.drawable.ic_v81_chevron,13,0),null);
+        if(wallet){
+            paymentGlyph(b);
+            if(!paymentWatchers.containsKey(b)){
+                paymentWatchers.put(b,true);
+                b.addTextChangedListener(new android.text.TextWatcher(){
+                    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                    public void onTextChanged(CharSequence s,int start,int before,int count){paymentGlyph(b);}
+                    public void afterTextChanged(android.text.Editable e){}
+                });
+            }
+        }
+    }
+    private static final java.util.WeakHashMap<Button,Boolean> paymentWatchers=new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<Button,Boolean> pointStates=new java.util.WeakHashMap<>();
+    private static void paymentGlyph(Button b){
+        String label=b.getText().toString().toLowerCase(java.util.Locale.ROOT);
+        int image=label.contains("qris")?R.drawable.ic_v84_qris:
+                label.contains("pay")?R.drawable.ic_v84_transpay:R.drawable.ic_v84_cash;
+        Context c=b.getContext();
+        b.setCompoundDrawablesRelative(glyph(c,image,16,0),null,glyph(c,R.drawable.ic_v81_chevron,12,0),null);
     }
     static void points(Button b,int balance,boolean active){
         if(b==null)return;
         Context c=b.getContext();
         b.setText(balance>=0?"Poin "+java.text.NumberFormat.getIntegerInstance(new java.util.Locale("id","ID")).format(balance):"Poin");
-        b.setCompoundDrawablesRelative(glyph(c,R.drawable.ic_v81_coins,16,0),null,
-                glyph(c,active?R.drawable.ic_v81_switch_on:R.drawable.ic_v81_switch_off,23,0),null);
+        Drawable toggle=c.getDrawable(active?R.drawable.ic_v81_switch_on:R.drawable.ic_v81_switch_off);
+        if(toggle!=null){toggle=toggle.mutate();toggle.setBounds(0,0,dp(c,30),dp(c,15));}
+        b.setCompoundDrawablesRelative(glyph(c,R.drawable.ic_v81_coins,16,0),null,toggle,null);
+        Boolean previous=pointStates.put(b,active);
+        if(previous!=null&&previous!=active&&motionAllowed(c)&&toggle!=null){
+            final Drawable animated=toggle;
+            android.animation.ValueAnimator fade=android.animation.ValueAnimator.ofInt(120,255);
+            fade.setDuration(140);
+            fade.addUpdateListener(frame->{if(b.getCompoundDrawablesRelative()[2]==animated){
+                animated.setAlpha((Integer)frame.getAnimatedValue());b.invalidate();
+            }});
+            fade.start();
+        }
         b.setContentDescription((balance>=0?balance+" poin":"Saldo poin belum tersedia")+". "+(active?"Mode poin aktif, ketuk untuk menonaktifkan":"Ketuk untuk memakai poin"));
     }
     static boolean motionAllowed(Context c){

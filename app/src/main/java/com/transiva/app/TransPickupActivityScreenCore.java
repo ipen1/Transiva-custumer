@@ -383,6 +383,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     private void updateStopButton() {
+        SmartRidePremiumUi.stopCount(stopMapBtn,waypoints.length()==0?"+ Singgah":"+ Singgah · "+waypoints.length());
         stopMapBtn.setVisibility(waypoints.length()<maxStops && !"stop".equals(mapSelectionMode)
                 ?View.VISIBLE:View.GONE);
     }
@@ -1001,7 +1002,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     distanceText.setText(String.format(new Locale("id", "ID"), "%.2f km", distanceKm)
                             + ("balance".equals(paymentMethod) ? " · TransPay" : " · Tunai")
                             +" · ±"+Math.max(1,res.optInt("duration_minutes",1))+" menit"+road.suffix());
-                    priceText.setText(rupiah(deliveryFee));
+                    SmartRidePremiumUi.verifiedPrice(priceText,rupiah(deliveryFee));
                     updateCheckoutButton();
                 });
             }catch(Exception e){networkScope.post(mainHandler,()->{

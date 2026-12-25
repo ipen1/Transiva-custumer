@@ -61,7 +61,9 @@ public final class TransivaNetworkExecutor {
     }
 
     private static <T> Future<T> admit(Callable<T> task) {
-        java.util.concurrent.FutureTask<T> future = new java.util.concurrent.FutureTask<>(task);
+        java.util.concurrent.FutureTask<T> future = new java.util.concurrent.FutureTask<T>(task) {
+            @Override protected void done() { if(isCancelled()) POOL.remove(this); }
+        };
         try {
             if (POOL.getQueue().remainingCapacity() == 0) POOL.purge();
             POOL.execute(future);

@@ -3259,11 +3259,10 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         },350L);
     }
     private String pricingPickupKey(){
-        return String.format(Locale.US,"%s|%.7f|%.7f",isCarService()?"Transcar":"Transbike",pickupLat,pickupLng);
+        return CheckoutIdentityV100.pickup(isCarService(),pickupLat,pickupLng);
     }
     private String fareKey(){
-        return routeKey()+"|"+(isCarService()?"car":"motor")+"|"+paymentMethod+"|"+priceMode+"|"
-                +(voucherInput==null?"":voucherInput.getText().toString().trim().toUpperCase(Locale.US));
+        return CheckoutIdentityV100.fare(routeKey(),isCarService(),paymentMethod,priceMode,voucherInput==null?"":voucherInput.getText().toString());
     }
     private boolean quoteCoordinatesReady(){
         return !editingCheckoutPoint&&!selectingWaypoint&&!waypointDraft&&validCoord(pickupLat,pickupLng)&&validCoord(deliveryLat,deliveryLng);

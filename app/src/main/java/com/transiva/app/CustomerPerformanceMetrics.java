@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class CustomerPerformanceMetrics {
     private static long processCreated;
     private static boolean firstScreen;
-    private static final AtomicInteger loads = new AtomicInteger();
+    private static final AtomicInteger loads = new AtomicInteger(), quotes = new AtomicInteger();
     private static long lastResourceSample;
     private static int resourceSamples;
     private CustomerPerformanceMetrics() { }
@@ -82,7 +82,7 @@ public final class CustomerPerformanceMetrics {
     }
     public static void load(Context context, String category, long started, boolean success) {
         // Maximum 20 read samples per process; URLs, user IDs and payloads are never included.
-        if (loads.incrementAndGet() > 20) return;
+        if (("ride_quote".equals(category)||"send_quote".equals(category))?quotes.incrementAndGet()>40:loads.incrementAndGet()>20) return;
         Bundle b = new Bundle();
         b.putLong("duration_ms", Math.max(0, SystemClock.elapsedRealtime() - started));
         b.putString("category", category);

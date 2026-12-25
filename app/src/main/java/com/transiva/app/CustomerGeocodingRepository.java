@@ -14,14 +14,21 @@ public final class CustomerGeocodingRepository {
         final String value; final long until;
         Entry(String value,long until){this.value=value;this.until=until;}
     }
-    private final java.util.LinkedHashMap<String,Entry> cache=new java.util.LinkedHashMap<>(32,0.75f,true);
-    private final java.util.HashMap<String,java.util.concurrent.FutureTask<String>> pending=new java.util.HashMap<>();
+    private static CustomerTransportSession cacheOwner;
+    private static long cacheEpoch;
+    private static final java.util.LinkedHashMap<String,Entry> cache=new java.util.LinkedHashMap<>(32,0.75f,true);
+    private static final java.util.HashMap<String,java.util.concurrent.FutureTask<String>> pending=new java.util.HashMap<>();
     public String reverse(double lat,double lng) {
         if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return "";
         String key=String.format(java.util.Locale.US,"%.5f,%.5f",lat,lng);
         long now=android.os.SystemClock.elapsedRealtime();
-        final java.util.concurrent.FutureTask<String> task; final boolean leader;
+        final CustomerTransportSession owner=CustomerTransportSession.capture(context);
+        if(!owner.matches(context))return "";
+        final java.util.concurrent.FutureTask<String> task; final boolean leader; final long epoch;
         synchronized(cache){
+            if(!owner.matches(context))return "";
+            if(cacheOwner==null||!cacheOwner.matches(context)){cache.clear();pending.clear();cacheOwner=owner;cacheEpoch++;}
+            epoch=cacheEpoch;
             Entry e=cache.get(key);if(e!=null&&e.until>now)return e.value;
             java.util.concurrent.FutureTask<String> current=pending.get(key);
             leader=current==null;
@@ -31,14 +38,18 @@ public final class CustomerGeocodingRepository {
         if(leader)task.run();
         String value;
         try{value=task.get(7,java.util.concurrent.TimeUnit.SECONDS);}
-        catch(InterruptedException interrupted){Thread.currentThread().interrupt();return "";}
-        catch(Exception ignored){return "";}
-        finally{if(leader)synchronized(cache){if(pending.get(key)==task)pending.remove(key);}}
+        catch(InterruptedException interrupted){if(leader)removePending(key,task);Thread.currentThread().interrupt();return "";}
+        catch(Exception ignored){if(leader)removePending(key,task);return "";}
         synchronized(cache){
+            if(leader&&pending.get(key)==task)pending.remove(key);
+            if(epoch!=cacheEpoch||!owner.matches(context))return "";
             cache.put(key,new Entry(value,android.os.SystemClock.elapsedRealtime()+(value.isEmpty()?3000L:300000L)));
             while(cache.size()>64)cache.remove(cache.keySet().iterator().next());
         }
         return value;
+    }
+    private static void removePending(String key,java.util.concurrent.FutureTask<String> task){
+        synchronized(cache){if(pending.get(key)==task)pending.remove(key);}
     }
     private String fetch(double lat, double lng) {
         try {

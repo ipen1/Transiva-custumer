@@ -97,6 +97,7 @@ public final class TransivaHttpRepository {
         if(!isQuoteEndpoint(url,body))throw new IllegalArgumentException("Quote endpoint required");
         final boolean full=body!=null?body.optBoolean("full_route_search",false):fullRouteSearchQuery(url);
         final int timeout=full?39000:19000;
+        long quoteStarted=SystemClock.elapsedRealtime();boolean quoteSuccess=false;
         try(CustomerReadDeadline limit=new CustomerReadDeadline(full?42000:23000)){
             for(int attempt=0;;attempt++){
                 owner.check(context);
@@ -106,7 +107,7 @@ public final class TransivaHttpRepository {
                     if(!result.optBoolean("success",false)&&isTransientQuote(result)&&attempt==0){
                         quoteBackoff(limit,0);continue;
                     }
-                    return result;
+                    quoteSuccess=result.optBoolean("success",false);return result;
                 }catch(ServerResponseException e){
                     if(attempt!=0||e.status==429||e.retryAfterMs>5000
                             ||!(NetworkSafetyRules.retryableStatus(e.status)||(e.status==400&&isTransientQuote(e.response))))throw e;
@@ -116,7 +117,7 @@ public final class TransivaHttpRepository {
                     quoteBackoff(limit,0);
                 }
             }
-        }
+        }finally{try{CustomerPerformanceMetrics.load(context,body==null?"send_quote":"ride_quote",quoteStarted,quoteSuccess);}catch(Throwable ignored){}}
     }
     static boolean isQuoteEndpoint(String url,JSONObject body){
         if(!NetworkSafetyRules.maySendCredentials(url))return false;

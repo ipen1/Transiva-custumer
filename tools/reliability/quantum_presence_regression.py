@@ -69,4 +69,11 @@ with tempfile.TemporaryDirectory() as tmp:
   q=p/'com/transiva/app'/f'{name}.java';q.write_text((app/f'{name}.java').read_text())
  compiler=[os.environ['JAVAC_BIN']] if os.environ.get('JAVAC_BIN') else (['javac'] if shutil.which('javac') else ['java','--module','jdk.compiler/com.sun.tools.javac.Main'])
  subprocess.run(compiler+['-cp',str(jar),'-d',str(p/'classes'),*map(str,p.rglob('*.java'))],check=True)
+ # Java 8 lambda syntax is desugared by Android, but java.util.function.Supplier
+ # is not available on the Direct APK minimum API 23. Inspect compiled bytecode
+ # (including nested interfaces), not merely source text or JVM execution.
+ for compiled in (p/'classes/com/transiva/app').glob('QuantumPresenceController*.class'):
+  if b'java/util/function/' in compiled.read_bytes():
+   raise AssertionError('API 23 incompatible functional-interface reference: '+compiled.name)
+ print('PASS API 23 presence callbacks use app-owned interfaces')
  subprocess.run(['java','-cp',str(p/'classes')+os.pathsep+str(jar),'com.transiva.app.QuantumProbe'],check=True)

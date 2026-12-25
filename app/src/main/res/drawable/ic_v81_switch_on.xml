@@ -1,4 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="34dp" android:height="20dp" android:viewportWidth="36" android:viewportHeight="20">
-    <path android:fillColor="#08A65B" android:pathData="M10,1 L26,1 A9,9 0,0 1,26,19 L10,19 A9,9 0,0 1,10,1 Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M26,3 A7,7 0,1 0,26,17 A7,7 0,1 0,26,3 Z"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="30dp" android:height="15dp" android:viewportWidth="40" android:viewportHeight="20">
+    <path android:fillColor="#079D68" android:pathData="M9,3 L31,3 A7,7 0,0 1,31,17 L9,17 A7,7 0,0 1,9,3 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M30,4 A6,6 0,1 0,30,16 A6,6 0,1 0,30,4 Z"/>
 </vector>

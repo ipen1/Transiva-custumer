@@ -31,6 +31,7 @@ jobs:
           JSON_JAR=$(find "$HOME/.gradle/caches" -path '*/org.json/json/20240303/*/json-20240303.jar' -print -quit)
           export JSON_JAR
           python3 tools/reliability/session_poller_regression.py
+          python3 tools/reliability/quantum_presence_regression.py
           python3 tools/reliability/candidate_runtime_regression.py
           python3 tools/reliability/paired_gate_selftest.py
           python3 tools/reliability/performance_gate_selftest.py

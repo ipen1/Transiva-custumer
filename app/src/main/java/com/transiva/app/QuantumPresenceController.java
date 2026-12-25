@@ -9,16 +9,19 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Supplier;
 
 /** Separate regional supply from visible, anonymized driver cells. No booking or dispatch writes. */
 final class QuantumPresenceController {
+    // App-owned SAM interfaces keep Direct APK compatible with Android API 23.
+    // java.util.function.Supplier#get is only available on API 24+.
+    @FunctionalInterface interface PickupSource { double[] get(); }
+    @FunctionalInterface interface VehicleSource { boolean get(); }
     interface Callback {void status(String label,int kind);}
     private final Context context;
     private final TransivaGoogleMapView map;
     private final String base;
-    private final Supplier<double[]> pickup;
-    private final Supplier<Boolean> car;
+    private final PickupSource pickup;
+    private final VehicleSource car;
     private final Callback callback;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final CustomerLoadingCoordinator queue=new CustomerLoadingCoordinator();
@@ -27,7 +30,7 @@ final class QuantumPresenceController {
     private long generation,lastRequest,successAt;
     private String lastKey="";
     private CustomerTransportSession owner;
-    QuantumPresenceController(Context c,TransivaGoogleMapView m,String url,Supplier<double[]> p,Supplier<Boolean> v,Callback cb){
+    QuantumPresenceController(Context c,TransivaGoogleMapView m,String url,PickupSource p,VehicleSource v,Callback cb){
         context=c;map=m;base=url;pickup=p;car=v;callback=cb;
     }
     void start(){

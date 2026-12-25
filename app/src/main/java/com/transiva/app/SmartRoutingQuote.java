@@ -12,11 +12,12 @@ final class SmartRoutingQuote {
     final JSONArray points;
     final List<Integer> legEnds;
     final String hash;
-    final boolean detour, etaUncertain, localVerified, localRetryPending;
+    final boolean detour, etaUncertain, localVerified, localRetryPending, localRecovery;
+    final String providerEngine;
     final JSONArray options;
-    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour,boolean etaUncertain,boolean localVerified,boolean localRetryPending,JSONArray options) {
+    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour,boolean etaUncertain,boolean localVerified,boolean localRetryPending,boolean localRecovery,String providerEngine,JSONArray options) {
         this.points=points;this.legEnds=ends;this.hash=hash;this.detour=detour;
-        this.etaUncertain=etaUncertain;this.localVerified=localVerified;this.localRetryPending=localRetryPending;this.options=options==null?new JSONArray():options;
+        this.etaUncertain=etaUncertain;this.localVerified=localVerified;this.localRetryPending=localRetryPending;this.localRecovery=localRecovery;this.providerEngine=providerEngine;this.options=options==null?new JSONArray():options;
     }
     static String key(double a,double b,double x,double y,JSONArray stops) {
         StringBuilder out=new StringBuilder(String.format(Locale.US,"%.7f,%.7f>%.7f,%.7f",a,b,x,y));
@@ -59,8 +60,9 @@ final class SmartRoutingQuote {
     }
     interface Selection {void selected(String hash);}
     String suffix() {
-        if(localVerified)return " · Jalan pintas"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
+        if(localVerified)return (localRecovery?" · Jalan lokal terverifikasi":" · Jalan pintas")+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
         if(localRetryPending)return " · Jalur lokal belum terhubung";
+        if("google_routes".equals(providerEngine))return " · Google Maps"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
         if(detour)return " · Periksa rute";
         if(etaUncertain)return " · ETA perkiraan";
         return options.length()>1?" · Rute ▾":"";
@@ -77,7 +79,7 @@ final class SmartRoutingQuote {
             String label=option.optString("label","Alternatif");
             if(!label.equals("Rute terbaik")&&!label.equals("Rute terpendek")&&!label.equals("Rute tercepat"))label="Alternatif";
             labels.add((hash.equals(h)?"✓ ":"")+label+" · "+String.format(id,"%.1f km · ±%d menit",km,minutes)
-                    +(option.optBoolean("local_verified")?" · Jalan pintas terverifikasi":option.optBoolean("paved_preference")?" · Prioritas aspal":"")
+                    +(option.optBoolean("local_recovery")?" · Jalan lokal terverifikasi":option.optBoolean("local_verified")?" · Jalan pintas terverifikasi":"google_routes".equals(option.optString("provider_engine"))?" · Google Maps":option.optBoolean("paved_preference")?" · Prioritas aspal":"")
                     +(option.optBoolean("eta_low_confidence")?" (ETA perkiraan)":""));
             hashes.add(h);
         }
@@ -117,7 +119,7 @@ final class SmartRoutingQuote {
                 if(end==previous||end==points.length()-1)distinct=false;
                 indices.add(end);previous=end;
             }
-            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"),json.optBoolean("route_eta_low_confidence"),json.optBoolean("route_local_verified"),json.optBoolean("route_local_retry_pending"),json.optJSONArray("route_options"));
+            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"),json.optBoolean("route_eta_low_confidence"),json.optBoolean("route_local_verified"),json.optBoolean("route_local_retry_pending"),json.optBoolean("route_local_recovery"),json.optString("route_provider_engine",""),json.optJSONArray("route_options"));
         } catch (Exception invalid) {return null;}
     }
 

@@ -402,6 +402,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 userCameraGesture = false;
                 syncPickerMarkers();
                 refreshCheckoutDirections();
+                if(presenceCameraListener!=null)presenceCameraListener.run();
             });
         }
 
@@ -816,6 +817,17 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         return d;
     }
 
+    private Runnable presenceCameraListener;
+    void setPresenceCameraListener(Runnable listener){presenceCameraListener=listener;}
+    String presenceViewportQuery(){
+        if(!isReady()||getWidth()==0||getHeight()==0)return "";
+        try{
+            com.google.android.gms.maps.model.LatLngBounds b=googleMap.getProjection().getVisibleRegion().latLngBounds;
+            return String.format(java.util.Locale.US,"&south=%.6f&west=%.6f&north=%.6f&east=%.6f",
+                    b.southwest.latitude,b.southwest.longitude,b.northeast.latitude,b.northeast.longitude);
+        }catch(RuntimeException unavailable){return "";}
+    }
+
     public LatLng getCenter() {
         if (googleMap == null) return DEFAULT_CENTER;
         return googleMap.getCameraPosition().target;
@@ -1146,7 +1158,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 state.targetBearing=RideMapMotion.normalize(frame.bearing);
                 state.marker=googleMap.addMarker(new MarkerOptions().position(frame.point).anchor(.5f,.5f)
                         .flat(true).rotation((float)state.targetBearing).zIndex(3f)
-                        .icon(rideVehicleIcon(frame.car)).title(empty(frame.name)?"Driver":frame.name).snippet("Driver online"));
+                        .icon(rideVehicleIcon(frame.car)).title(empty(frame.name)?"Driver":frame.name).snippet(frame.name.startsWith("Driver online")?"Lokasi perkiraan · bukan GPS live":"Driver online"));
                 if(state.marker!=null)rideNearbyMarkers.put(frame.key,state);
                 continue;
             }

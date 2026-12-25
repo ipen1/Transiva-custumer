@@ -1480,16 +1480,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     protected void refreshSmartAvailability(){
-        if(!validCoord(pickupLat,pickupLng))return;
-        final double lat=pickupLat,lng=pickupLng;
-        final int generation=nearbyPickupGeneration;
-        SmartAvailabilityClient.check(this,lat,lng,serviceName(),r->{
-            if(destroyed||!screenLocationActive||generation!=nearbyPickupGeneration
-                    ||confirmedAvailabilityGeneration==generation||pickupLat!=lat||pickupLng!=lng
-                    ||r==null||!r.optBoolean("success",false)||driverAvailabilityText==null)return;
-            String label=r.optString("label",""); int score=r.optInt("availability_score",-1);
-            if(!label.isEmpty())showDriverAvailability(label+(score>=0?" · "+score+"%":""),2);
-        });
+        if(quantumPresence!=null)quantumPresence.refresh();
     }
 
     protected void checkHematAccess(Button hematBtn) {
@@ -2917,46 +2908,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         }
     }
 
+    private QuantumPresenceController quantumPresence;
     private void loadOnlineDrivers() {
-        if (!screenLocationActive || !mapReady || destroyed || !validCoord(nearbyPickupLat, nearbyPickupLng)) return;
-        final int generation = nearbyPickupGeneration;
-        final String url = GET_ONLINE_DRIVERS_URL + nearbyQuery(nearbyPickupLat, nearbyPickupLng)
-                + "&type=" + driverType() + "&radius_km=10&limit=8";
-        featureRuntime.executeLatest("nearby-pickup-drivers", CustomerLoadingCoordinator.CONTENT, () -> {
-            try {
-                JSONObject response = getJson(url);
-                JSONArray drivers = response.optJSONArray("drivers");
-                if (!response.optBoolean("success") || drivers == null) return;
-                featureRuntime.post(mainHandler, () -> {
-                    if (!screenLocationActive || destroyed || generation != nearbyPickupGeneration || mapView == null) return;
-                    java.util.List<TransivaGoogleMapView.RideDriverFrame> frames=new java.util.ArrayList<>();
-                    java.util.Set<String> seen=new java.util.HashSet<>();
-                    for (int i = 0; i < drivers.length() && frames.size() < 8; i++) {
-                        JSONObject driver = drivers.optJSONObject(i);
-                        if (driver == null || isDriverBusy(driver)) continue;
-                        double latitude = driver.optDouble("latitude", Double.NaN);
-                        double longitude = driver.optDouble("longitude", Double.NaN);
-                        if (!validCoord(latitude, longitude)
-                                || distanceMeter(nearbyPickupLat, nearbyPickupLng, latitude, longitude) > 10000) continue;
-                        String key=RideMapMotion.driverKey(driver.optString("driver_id",""),
-                                driver.optString("id",""),driver.optString("username",""),latitude,longitude);
-                        if(!seen.add(key))continue;
-                        double bearing=RideMapMotion.firstBearing(driver.optDouble("bearing",Double.NaN),
-                                driver.optDouble("heading",Double.NaN),driver.optDouble("rotation",Double.NaN));
-                        frames.add(new TransivaGoogleMapView.RideDriverFrame(key,latitude,longitude,bearing,
-                                firstNonEmpty(driver.optString("name"),driver.optString("username"),"Driver"),isCarService()));
-                    }
-                    mapView.setRideDriverFrames(frames);
-                    int count=frames.size();
-                    confirmedAvailabilityGeneration=generation;
-                    showDriverAvailability(count==0
-                            ? "Belum ada driver tersedia di sekitar jemput"
-                            : "Driver tersedia di sekitar jemput",count==0?0:1);
-                });
-            } catch (Exception ignored) { /* Keep the last successful map result. */ }
-        }, null);
-        mainHandler.removeCallbacks(nearbyDriverPoll);
-        mainHandler.postDelayed(nearbyDriverPoll, 15000);
+        if(!screenLocationActive||!mapReady||destroyed||mapView==null)return;
+        if(quantumPresence==null)quantumPresence=new QuantumPresenceController(this,mapView,BASE_URL,
+            ()->new double[]{nearbyPickupLat,nearbyPickupLng},this::isCarService,this::showDriverAvailability);
+        quantumPresence.start();
     }
 
     protected JSONObject getJson(String urlText) throws Exception {
@@ -3418,9 +3375,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
+        final long quantumQuoteEnqueued=android.os.SystemClock.elapsedRealtime();
+        final CustomerTransportSession quantumQuoteOwner=CustomerTransportSession.capture(this);
         featureRuntime.executeLatest("ride-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
-                JSONObject res = TransivaHttpRepository.checkoutQuote(this,PAYMENT_QUOTE_URL,payload);
+                JSONObject res = TransivaHttpRepository.checkoutQuote(this,PAYMENT_QUOTE_URL,payload,quantumQuoteOwner,quantumQuoteEnqueued);
                 SmartRoutingQuote road=SmartRoutingQuote.parse(res,payload.optString("service_type").equals("Transcar")?"car":"motor",
                         payload.optJSONArray("waypoints")==null?0:payload.optJSONArray("waypoints").length());
 
@@ -3817,6 +3776,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     @Override protected void onPause() {
         screenLocationActive = false;
+        if(quantumPresence!=null)quantumPresence.stop();
         nearbyPickupGeneration++;
         mainHandler.removeCallbacks(nearbyDriverPoll);
         mainHandler.removeCallbacks(nearbyMerchantLoad);
@@ -3840,6 +3800,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     @Override protected void onDestroy() {
         setCheckoutBackEnabled(false);
+        if(quantumPresence!=null)quantumPresence.close();
         featureRuntime.destroy();
         destroyed = true;
         CustomerWindowPolicy.setFloatingRideInsetsListener(getWindow(),null);

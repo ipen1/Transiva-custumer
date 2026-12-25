@@ -43,7 +43,8 @@ public final class CustomerGeocodingRepository {
         synchronized(cache){
             if(leader&&pending.get(key)==task)pending.remove(key);
             if(epoch!=cacheEpoch||!owner.matches(context))return "";
-            cache.put(key,new Entry(value,android.os.SystemClock.elapsedRealtime()+(value.isEmpty()?3000L:300000L)));
+            Entry existing=cache.get(key);
+            if(existing==null||existing.until<=android.os.SystemClock.elapsedRealtime())cache.put(key,new Entry(value,android.os.SystemClock.elapsedRealtime()+(value.isEmpty()?1500L:300000L)));
             while(cache.size()>64)cache.remove(cache.keySet().iterator().next());
         }
         return value;

@@ -94,10 +94,13 @@ public final class TransivaHttpRepository {
         return checkoutQuote(context,url,body,CustomerTransportSession.capture(context));
     }
     static JSONObject checkoutQuote(Context context,String url,JSONObject body,CustomerTransportSession owner)throws Exception {
+        return checkoutQuote(context,url,body,owner,SystemClock.elapsedRealtime());
+    }
+    static JSONObject checkoutQuote(Context context,String url,JSONObject body,CustomerTransportSession owner,long enqueuedAt)throws Exception {
         if(!isQuoteEndpoint(url,body))throw new IllegalArgumentException("Quote endpoint required");
         final boolean full=body!=null?body.optBoolean("full_route_search",false):fullRouteSearchQuery(url);
         final int timeout=full?39000:19000;
-        long quoteStarted=SystemClock.elapsedRealtime();boolean quoteSuccess=false;
+        long quoteStarted=Math.min(SystemClock.elapsedRealtime(),enqueuedAt);boolean quoteSuccess=false;
         try(CustomerReadDeadline limit=new CustomerReadDeadline(full?42000:23000)){
             for(int attempt=0;;attempt++){
                 owner.check(context);
@@ -117,7 +120,25 @@ public final class TransivaHttpRepository {
                     quoteBackoff(limit,0);
                 }
             }
-        }finally{try{CustomerPerformanceMetrics.load(context,body==null?"send_quote":"ride_quote",quoteStarted,quoteSuccess);}catch(Throwable ignored){}}
+        }finally{try{
+            String kind=body==null?"send_quote":"ride_quote";
+            CustomerPerformanceMetrics.load(context,kind,quoteStarted,quoteSuccess);
+            reportQuoteSample(context,owner,kind,SystemClock.elapsedRealtime()-quoteStarted,quoteSuccess);
+        }catch(Throwable ignored){}}
+
+    }
+    private static final java.util.concurrent.atomic.AtomicInteger QUOTE_SAMPLE_COUNT=new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.ThreadPoolExecutor QUOTE_METRICS=new java.util.concurrent.ThreadPoolExecutor(1,1,20,java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"quote-metrics");t.setDaemon(true);return t;},
+            new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    private static void reportQuoteSample(Context context,CustomerTransportSession owner,String kind,long ms,boolean ok){
+        int count=QUOTE_SAMPLE_COUNT.getAndIncrement();if(count>=40||count%4!=0||!owner.matches(context))return;
+        Context app=context.getApplicationContext();
+        QUOTE_METRICS.execute(()->{
+            try{owner.check(app);JSONObject data=new JSONObject().put("category",kind).put("duration_ms",Math.max(0,Math.min(120000,ms))).put("success",ok);
+                postJson(app,"https://transiva.my.id/server/smart_ecosystem_device_metrics_v110.php",data,3000,owner);
+            }catch(Exception ignored){}
+        });
     }
     static boolean isQuoteEndpoint(String url,JSONObject body){
         if(!NetworkSafetyRules.maySendCredentials(url))return false;
@@ -132,7 +153,8 @@ public final class TransivaHttpRepository {
         return "ROUTE_PROVIDER_UNAVAILABLE".equals(code)||"ROUTE_BUSY".equals(code)||"ROUTE_CACHE_UNAVAILABLE".equals(code);
     }
     private static void quoteBackoff(CustomerReadDeadline limit,long serverDelay)throws Exception{
-        long delay=Math.max(serverDelay,650L+ThreadLocalRandom.current().nextLong(300));
+        long remainingMs=limit.endAt-SystemClock.elapsedRealtime();
+        long delay=Math.max(serverDelay,(remainingMs>6000?350L:180L)+ThreadLocalRandom.current().nextLong(200));
         if(SystemClock.elapsedRealtime()+delay+1000>=limit.endAt)throw new java.net.SocketTimeoutException("Waktu permintaan tarif habis");
         Thread.sleep(delay);
     }

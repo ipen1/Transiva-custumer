@@ -686,7 +686,12 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 loadMapPlaces();
                 loadOnlineDrivers();
             }
-            @Override public void onCenterChanged(double lat, double lng) {}
+            @Override public void onCenterChanged(double lat, double lng) {
+                if(nearbyDriverScreenVisible&&!isCatalogOrder()&&!ordering&&!selectingShoppingStop&&"delivery".equals(mode)){
+                    if(quantumWarm==null)quantumWarm=new QuantumRouteWarm(TransShopActivityScreenCore.this,BASE_URL);
+                    quantumWarm.schedule(pickupLat,pickupLng,lat,lng,shopWaypoints());
+                }
+            }
         });
         mapView.setCenterActionListener(() -> {
             if(selectingShoppingStop){addShoppingStop();return;}
@@ -1440,12 +1445,26 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
 
 
+    private QuantumPresenceController quantumPresence;
+    private QuantumRouteWarm quantumWarm;
     private final Runnable refreshNearbyDrivers = this::loadOnlineDrivers;
     private boolean nearbyDriverScreenVisible;
 
     protected void loadOnlineDrivers() {
         mainHandler.removeCallbacks(refreshNearbyDrivers);
         if (destroyed || !nearbyDriverScreenVisible || !mapReady) return;
+        if(!isCatalogOrder()){
+            if(mapView==null)return;
+            if(quantumPresence==null)quantumPresence=new QuantumPresenceController(this,mapView,BASE_URL,
+                ()->new double[]{validCoord(pickupLat,pickupLng)?pickupLat:deliveryLat,validCoord(pickupLat,pickupLng)?pickupLng:deliveryLng},
+                ()->false,(label,kind)->{
+                    if(driverAvailabilityText==null)return;
+                    driverAvailabilityText.setText("●  "+label);driverAvailabilityText.setVisibility(View.VISIBLE);
+                    driverAvailabilityText.setTextColor(Color.parseColor(kind==1?"#166534":kind==0?"#B91C1C":"#925A10"));
+                    driverAvailabilityText.setBackground(roundStroke(kind==1?"#ECFDF3":kind==0?"#FFF2F2":"#FFF8E8",kind==1?"#C5EBD4":kind==0?"#F5D0D1":"#F4E2B8",dp(10),1));
+                });
+            quantumPresence.start();return;
+        }
         mainHandler.postDelayed(refreshNearbyDrivers, 15000);
         double latitude = validCoord(pickupLat, pickupLng) ? pickupLat : deliveryLat;
         double longitude = validCoord(pickupLat, pickupLng) ? pickupLng : deliveryLng;
@@ -1811,6 +1830,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 featureRuntime.post(mainHandler,()->{if(preview>0&&isShopQuoteCurrent(quoteTicket,quoteKey)&&shopFareGate.isPending(quoteKey)){finalPriceText.setText("Est. Rp "+formatMoney((int)preview));distanceInfoText.setText("Jarak langsung · belum termasuk diskon");}});
             }catch(Exception ignored){}
         },()->{});
+        final long quantumQuoteEnqueued=android.os.SystemClock.elapsedRealtime();
+        final CustomerTransportSession quantumQuoteOwner=CustomerTransportSession.capture(this);
         featureRuntime.executeLatest("shop-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 JSONObject payload = new JSONObject();
@@ -1840,7 +1861,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("full_route_search",fullSearch);
                 if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);
 
-                JSONObject res = TransivaHttpRepository.checkoutQuote(this,PAYMENT_QUOTE_URL,payload);
+                JSONObject res = TransivaHttpRepository.checkoutQuote(this,PAYMENT_QUOTE_URL,payload,quantumQuoteOwner,quantumQuoteEnqueued);
                 SmartRoutingQuote route = SmartRoutingQuote.parse(res,"motor",quoteStops.length());
 
                 featureRuntime.post(mainHandler, () -> {
@@ -2138,6 +2159,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         featureRuntime.onResume();
         if (!ordering) RideOrderRecoveryPrompt.show(this, CREATE_ORDER_URL);
         nearbyDriverScreenVisible = true;
+        if(quantumWarm!=null)quantumWarm.resume();
         if (mapView != null) mapView.onResumeMap();
         if (mapReady) loadMapPlaces();
         loadOnlineDrivers();
@@ -2145,6 +2167,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     @Override protected void onPause() {
         nearbyDriverScreenVisible = false;
+        if(quantumWarm!=null)quantumWarm.pause();
+        if(quantumPresence!=null)quantumPresence.stop();
         mainHandler.removeCallbacks(refreshNearbyDrivers);
         featureRuntime.cancel("shop-nearby-drivers");
         if (mapView != null) mapView.onPauseMap();
@@ -2163,6 +2187,8 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     @Override protected void onDestroy() {
+        if(quantumPresence!=null)quantumPresence.close();
+        if(quantumWarm!=null)quantumWarm.close();
         closeTitipSearch();titipSearchNetwork.destroy();
         if(deliveryChrome!=null)deliveryChrome.dispose();
         shopFareGate.invalidate();

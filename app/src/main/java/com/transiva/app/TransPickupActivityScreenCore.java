@@ -236,11 +236,28 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         CustomerAppSettings.apply(this);
     }
 
+    private QuantumPresenceController quantumPresence;
+    private QuantumRouteWarm quantumWarm;
+    private TextView quantumDriverLabel;
+    private boolean quantumScreenActive;
+    private void startPresence(){
+        if(!quantumScreenActive||!mapReady||mapView==null||pickupScreenClosed)return;
+        if(quantumPresence==null)quantumPresence=new QuantumPresenceController(this,mapView,BASE_URL,
+            ()->new double[]{pickupLat,pickupLng},()->false,(label,kind)->{
+                if(quantumDriverLabel==null)return;
+                quantumDriverLabel.setText("●  "+label);
+                quantumDriverLabel.setTextColor(Color.parseColor(kind==1?"#166534":kind==0?"#B91C1C":"#925A10"));
+                quantumDriverLabel.setBackground(roundStroke(kind==1?"#ECFDF3":kind==0?"#FFF2F2":"#FFF8E8",kind==1?"#C5EBD4":kind==0?"#F5D0D1":"#F4E2B8",dp(10),1));
+                quantumDriverLabel.setVisibility(View.VISIBLE);
+            });
+        quantumPresence.start();
+    }
     private void startMap() {
         mapView.initialize(null, new TransivaGoogleMapView.Listener() {
             @Override public void onReady(double lat, double lng) {
                 if (pickupScreenClosed) return;
                 mapReady = true;
+                startPresence();
                 renderStage();
                 if (validCoordinate(pickupLat, pickupLng)) mapView.setPickup(pickupLat, pickupLng, pickupAddress);
                 if (validCoordinate(deliveryLat, deliveryLng)) mapView.setDelivery(deliveryLat, deliveryLng, deliveryAddress);
@@ -259,7 +276,12 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     loadPickupLocation();
                 }
             }
-            @Override public void onCenterChanged(double lat, double lng) { }
+            @Override public void onCenterChanged(double lat, double lng) {
+                if(quantumScreenActive&&!submittingOrder&&"delivery".equals(mapSelectionMode)){
+                    if(quantumWarm==null)quantumWarm=new QuantumRouteWarm(TransPickupActivityScreenCore.this,BASE_URL);
+                    quantumWarm.schedule(pickupLat,pickupLng,lat,lng,waypoints);
+                }
+            }
         });
 
     }
@@ -807,6 +829,10 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     private void buildSummaryCard() {
+        quantumDriverLabel=text("Memeriksa driver online",11,"#925A10",true);
+        quantumDriverLabel.setGravity(Gravity.CENTER);
+        quantumDriverLabel.setPadding(dp(5),dp(4),dp(5),dp(4));
+        checkoutFooter.addView(quantumDriverLabel,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout summary = row();
         LinearLayout trip=new LinearLayout(this);trip.setOrientation(LinearLayout.VERTICAL);
         distanceText=text("",12,"#173153",true);
@@ -978,6 +1004,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 networkScope.post(mainHandler,()->{if(preview>0&&isPickupQuoteCurrent(quoteTicket,quoteKey)&&pickupFareGate.isPending(quoteKey)){priceText.setText("Est. "+rupiah(preview));distanceText.setText("Estimasi jarak langsung · verifikasi jalan");}});
             }catch(Exception ignored){}
         },()->{});
+        final long quantumQuoteEnqueued=android.os.SystemClock.elapsedRealtime();
         pickupQuoteLoading.execute("pickup-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 String url=BASE_URL+"server/calculatePickupOngkir.php"+
@@ -985,7 +1012,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                         "&delivery_lat="+Uri.encode(String.valueOf(dLat))+"&delivery_lng="+Uri.encode(String.valueOf(dLng))+
                         "&vehicle_type="+Uri.encode(vehicle)+"&package_size="+Uri.encode(size)+
                         "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&include_route_geometry=1&route_choice="+Uri.encode(requestedRouteChoice)+"&_="+System.currentTimeMillis();
-                JSONObject res=TransivaHttpRepository.checkoutQuote(this,url,null,quoteOwner);
+                JSONObject res=TransivaHttpRepository.checkoutQuote(this,url,null,quoteOwner,quantumQuoteEnqueued);
                 if(!res.optBoolean("success",false))throw new Exception(firstNonEmpty(res.optString("message"),"Gagal menghitung ongkir"));
                 final SmartRoutingQuote road=SmartRoutingQuote.parse(res,"motor",new JSONArray(stops).length());
                 if(road==null)throw new Exception("Rute jalan belum dapat diverifikasi. Hitung ulang.");
@@ -1295,10 +1322,16 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     @Override protected void onResume() {
         super.onResume();
         CustomerAppSettings.apply(this);
+        quantumScreenActive=true;
+        if(quantumWarm!=null)quantumWarm.resume();
         if (mapView != null) mapView.onResumeMap();
+        startPresence();
     }
 
     @Override protected void onPause() {
+        quantumScreenActive=false;
+        if(quantumWarm!=null)quantumWarm.pause();
+        if(quantumPresence!=null)quantumPresence.stop();
         if (mapView != null) mapView.onPauseMap();
         super.onPause();
     }
@@ -1314,6 +1347,8 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     @Override protected void onDestroy() {
+        if(quantumPresence!=null)quantumPresence.close();
+        if(quantumWarm!=null)quantumWarm.close();
         if (recoveryReceipt != null) recoveryReceipt.dismiss();
         closePointSearch();
         if(deliveryChrome!=null)deliveryChrome.dispose();

@@ -1905,6 +1905,13 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                     if(!requestedRouteChoice.isEmpty()&&!requestedRouteChoice.equals(route.hash))toastDialog("Rute diperbarui. Periksa ongkir terbaru.");
                     routeChoice.remember(requestedRouteKey,route);
                     quotedRoute = route;
+                    if(!isCatalogOrder()&&routeChoice.armLocalRecovery(requestedRouteKey,route))
+                        featureRuntime.postDelayed(mainHandler,()->{
+                            if(quantumQuoteOwner.matches(this)&&nearbyDriverScreenVisible&&!destroyed&&!ordering&&isShopQuoteCurrent(quoteTicket,quoteKey)
+                                &&quotedRoute==route&&routeChoice.beginLocalRecovery(requestedRouteKey,route)){
+                                nextShopFullSearch=true;requestPaymentQuote();
+                            }
+                        },8000L);
                     royaltyOriginalFare=original;
                     int voucherDiscount=jsonInt(res,"voucher_discount",Math.max(0,discount-jsonInt(res,"hemat_discount",0)));
                     shopVoucherLabel(voucherDiscount>0?"Hemat Rp"+formatMoney(voucherDiscount):(voucherInput.getText().toString().trim().isEmpty()?"Voucher":"Voucher dipilih"));

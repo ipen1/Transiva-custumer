@@ -37,6 +37,7 @@ final class SmartRoutingQuote {
         private String key="",hash="";
         private boolean explicit;
         private long validUntil;
+        private String recoveryKey="";
         String get(String current){
             if(!key.equals(current)||clock.now()>=validUntil)return "";
             return hash;
@@ -53,15 +54,24 @@ final class SmartRoutingQuote {
             key=current;hash=road.hash;explicit=false;
             // A detour without a connector or an unresolved local probe is
             // not silently pinned for the same duration as a good route.
-            long ttl=!road.localVerified&&(road.detour||road.localRetryPending)?20000L:180000L;
+            long ttl=!road.localVerified&&road.localRetryPending?5000L:!road.localVerified&&road.detour?20000L:180000L;
             validUntil=clock.now()+ttl;
+        }
+        // One automatic local-route retry for the current exact pin sequence.
+        boolean armLocalRecovery(String current,SmartRoutingQuote road){
+            if(road==null||road.localVerified||!road.localRetryPending||explicit||!current.equals(key)||!road.hash.equals(hash)||current.equals(recoveryKey))return false;
+            recoveryKey=current;return true;
+        }
+        boolean beginLocalRecovery(String current,SmartRoutingQuote road){
+            if(road==null||explicit||!current.equals(recoveryKey)||!current.equals(key)||!road.hash.equals(hash))return false;
+            clear();return true;
         }
         void clear(){key="";hash="";explicit=false;validUntil=0;}
     }
     interface Selection {void selected(String hash);}
     String suffix() {
         if(localVerified)return (localRecovery?" · Jalan lokal terverifikasi":" · Jalan pintas")+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
-        if(localRetryPending)return " · Jalur lokal belum terhubung";
+        if(localRetryPending)return " · Jalur lokal sedang diperiksa";
         if("google_routes".equals(providerEngine))return " · Google Maps"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
         if(detour)return " · Periksa rute";
         if(etaUncertain)return " · ETA perkiraan";

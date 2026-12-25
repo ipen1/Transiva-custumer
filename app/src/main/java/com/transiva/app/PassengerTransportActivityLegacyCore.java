@@ -3453,6 +3453,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     if(actualCoins>=0)premiumPointBalance=actualCoins;
                     premiumPointsApplied="hemat".equals(priceMode);
                     SmartRidePremiumUi.points(premiumPointsButton,premiumPointBalance,premiumPointsApplied);
+                    if(routeChoice.armLocalRecovery(requestedRouteKey,road))
+                        featureRuntime.postDelayed(mainHandler,()->{
+                            if(quantumQuoteOwner.matches(this)&&!destroyed&&screenLocationActive&&!ordering&&!editingCheckoutPoint&&!quoteLoading
+                                &&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&pricedRoad==road
+                                &&routeChoice.beginLocalRecovery(requestedRouteKey,road)){
+                                fareInputKey="";forceFullRoute=true;requestPaymentQuote();
+                            }
+                        },8000L);
                     final long refreshDelay=Math.max(1000L,quoteValidUntil-android.os.SystemClock.elapsedRealtime()-15000L);
                     featureRuntime.postDelayed(mainHandler,()->{if(!destroyed&&screenLocationActive&&!ordering&&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&quoteCoordinatesReady()){fareInputKey="";requestPaymentQuote();}},refreshDelay);
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));

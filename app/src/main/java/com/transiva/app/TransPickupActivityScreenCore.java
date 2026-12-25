@@ -1031,6 +1031,14 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                             +" · ±"+Math.max(1,res.optInt("duration_minutes",1))+" menit"+road.suffix());
                     SmartRidePremiumUi.verifiedPrice(priceText,rupiah(deliveryFee));
                     updateCheckoutButton();
+                    if(routeChoice.armLocalRecovery(requestedRouteKey,road))
+                        mainHandler.postDelayed(()->{
+                            if(quoteOwner.matches(this)&&quantumScreenActive&&!pickupScreenClosed&&!submittingOrder&&isCheckout()
+                                &&isPickupQuoteCurrent(quoteTicket,quoteKey)&&pricedRoad==road
+                                &&routeChoice.beginLocalRecovery(requestedRouteKey,road)){
+                                nextSendFullSearch=true;calculateOngkir();
+                            }
+                        },8000L);
                 });
             }catch(Exception e){networkScope.post(mainHandler,()->{
                 if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;

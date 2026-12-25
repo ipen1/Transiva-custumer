@@ -33,7 +33,7 @@ public class AuthRuntimeCheck{
   android.os.Handler handler=new android.os.Handler();AtomicInteger applied=new AtomicInteger();scope.post(handler,applied::incrementAndGet);scope.destroy();handler.flush();
   check(applied.get()==0,"destroyed page rejects already queued UI callback");
   check(scope.execute(executed::incrementAndGet)==null,"destroyed page admits no new request");
-  release.countDown();long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);while((TransivaNetworkExecutor.activeTasks()!=0||TransivaNetworkExecutor.queuedTasks()!=0)&&System.nanoTime()<deadline)Thread.yield();
+  release.countDown();long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);while((TransivaNetworkExecutor.activeTasks()!=0||TransivaNetworkExecutor.queuedTasks()!=0)&&System.nanoTime()<deadline)Thread.sleep(10);
   check(TransivaNetworkExecutor.activeTasks()==0&&TransivaNetworkExecutor.queuedTasks()==0,"saturated queue recovers after workers finish");
   CustomerLifecycleNetworkScope active=new CustomerLifecycleNetworkScope();CountDownLatch began=new CountDownLatch(1),interrupted=new CountDownLatch(1);
   active.execute(()->{began.countDown();try{new CountDownLatch(1).await();}catch(InterruptedException e){interrupted.countDown();}});

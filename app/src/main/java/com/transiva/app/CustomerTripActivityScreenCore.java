@@ -759,7 +759,13 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         tripDeliveryLabel = firstNonEmpty(order.optString("delivery_name"), order.optString("delivery_address"),
                 order.optString("destination_address"), res.optString("delivery_address"), "Tujuan");
         agreedServerRoute=order.optJSONObject("server_route");
-        liveServerRoute=order.optJSONObject("live_server_route");liveRouteReceivedAt=android.os.SystemClock.elapsedRealtime();
+        JSONObject incomingRoute=order.optJSONObject("live_server_route");
+        String incomingRevision=incomingRoute==null?"":incomingRoute.optString("revision","");
+        String oldRevision=liveServerRoute==null?"":liveServerRoute.optString("revision","");
+        if(incomingRoute==null || incomingRevision.isEmpty() || oldRevision.isEmpty()
+                || incomingRevision.compareTo(oldRevision)>=0){
+            liveServerRoute=incomingRoute;liveRouteReceivedAt=android.os.SystemClock.elapsedRealtime();
+        }
         updatePaymentControls(order, status);
         String assignedDriver = firstNonEmpty(order.optString("driver"), order.optString("driver_username"), driver.optString("username"));
         boolean canReport = !trackingOnly && !assignedDriver.isEmpty() && res.optBoolean("offline_report_available");
@@ -975,7 +981,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     private boolean drawSharedDriverRoute(double toLat,double toLng){
         if(mapView==null||!mapReady||liveServerRoute==null||"legacy".equals(activeRouteProfile)
                 ||android.os.SystemClock.elapsedRealtime()-liveRouteReceivedAt>30000
-                ||!activeRouteProfile.equals(liveServerRoute.optString("profile"))||liveServerRoute.optInt("age_seconds",999)>600)return false;
+                ||!activeRouteProfile.equals(liveServerRoute.optString("profile"))||liveServerRoute.optInt("age_seconds",999)+(android.os.SystemClock.elapsedRealtime()-liveRouteReceivedAt)/1000L>600)return false;
         JSONObject target=liveServerRoute.optJSONObject("target");if(target==null)return false;
         double x=toLat,y=toLng;String mode=liveServerRoute.optString("mode");
         if(CustomerOrderState.targetsDelivery(lastStatus)){

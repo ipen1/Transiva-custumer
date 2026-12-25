@@ -2739,7 +2739,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             if (mapView != null) mapView.setDelivery(deliveryLat, deliveryLng, address);
         }
         renderCheckoutRoute();
-        if (validCoordinate(pickupLat, pickupLng) && validCoordinate(deliveryLat, deliveryLng)) requestPaymentQuote();
+        if (quoteCoordinatesReady() && !activeFareValid() && !quoteLoading) requestPaymentQuote();
     }
 
 

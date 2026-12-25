@@ -10,12 +10,42 @@ public final class CustomerGeocodingRepository {
     private final Context context;
     public CustomerGeocodingRepository(Context context) { this.context = context.getApplicationContext(); }
 
-    public String reverse(double lat, double lng) {
+    private static final class Entry {
+        final String value; final long until;
+        Entry(String value,long until){this.value=value;this.until=until;}
+    }
+    private final java.util.LinkedHashMap<String,Entry> cache=new java.util.LinkedHashMap<>(32,0.75f,true);
+    private final java.util.HashMap<String,java.util.concurrent.FutureTask<String>> pending=new java.util.HashMap<>();
+    public String reverse(double lat,double lng) {
+        if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return "";
+        String key=String.format(java.util.Locale.US,"%.5f,%.5f",lat,lng);
+        long now=android.os.SystemClock.elapsedRealtime();
+        final java.util.concurrent.FutureTask<String> task; final boolean leader;
+        synchronized(cache){
+            Entry e=cache.get(key);if(e!=null&&e.until>now)return e.value;
+            java.util.concurrent.FutureTask<String> current=pending.get(key);
+            leader=current==null;
+            if(leader){if(pending.size()>=16)return "";current=new java.util.concurrent.FutureTask<>(()->fetch(lat,lng));pending.put(key,current);}
+            task=current;
+        }
+        if(leader)task.run();
+        String value;
+        try{value=task.get(7,java.util.concurrent.TimeUnit.SECONDS);}
+        catch(InterruptedException interrupted){Thread.currentThread().interrupt();return "";}
+        catch(Exception ignored){return "";}
+        finally{if(leader)synchronized(cache){if(pending.get(key)==task)pending.remove(key);}}
+        synchronized(cache){
+            cache.put(key,new Entry(value,android.os.SystemClock.elapsedRealtime()+(value.isEmpty()?3000L:300000L)));
+            while(cache.size()>64)cache.remove(cache.keySet().iterator().next());
+        }
+        return value;
+    }
+    private String fetch(double lat, double lng) {
         try {
             String endpoint = CustomerResourceConfig.geocodeEndpoint(context)
                     + "?lat=" + URLEncoder.encode(String.valueOf(lat), StandardCharsets.UTF_8.name())
                     + "&lng=" + URLEncoder.encode(String.valueOf(lng), StandardCharsets.UTF_8.name());
-            JSONObject json = TransivaHttpRepository.getJson(context, endpoint, 12000);
+            JSONObject json = TransivaHttpRepository.getJsonWithin(context, endpoint, 6500);
             if (!json.optBoolean("success", false)) return "";
             String address = json.optString("address", "").trim();
             if (!address.isEmpty()) return address;

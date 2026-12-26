@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Wait for the peer's Package Manager and install both release APKs."""
+"""Wait for peer package, radio and Wi-Fi readiness for the real paired test."""
 import argparse
+import re
 import subprocess
 import sys
 import time
@@ -65,6 +66,73 @@ def install(serial, apk, test_only=False):
         time.sleep(3 * attempt)
 
 
+def network_snapshot(serial):
+    # On a freshly booted API 36 Google APIs image, boot_completed and a
+    # connected Wi-Fi alone do not guarantee the telephony country update
+    # has completed. Android may disconnect Wi-Fi to apply it much later.
+    def read(*command):
+        result = adb(serial, *command, timeout=8)
+        return result.stdout.strip() if result.returncode == 0 else None
+
+    raw_country = read('shell', 'getprop', 'gsm.operator.iso-country')
+    country = (raw_country or '').split(',')[0].strip().upper()
+    if not re.fullmatch(r'[A-Z]{2}', country):
+        return None, 'cellular operator country not ready'
+
+    # Prefer the newest actual regulatory event on this emulator boot, rather
+    # than just a requested country. Fall back to the current driver field
+    # when the log entry has rolled out of logcat.
+    history = read('logcat', '-d', '-s', 'WifiCountryCode')
+    events = re.findall(r'(?m)Receive on(?:SetCountryCodeSucceeded|DriverCountryCodeChanged)\s+([A-Za-z0-9]{2})\b', history or '')
+    if events:
+        applied = events[-1].upper()
+    else:
+        dump = read('shell', 'dumpsys', 'wifi')
+        match = re.search(r'(?m)^\s*m(?:Current)?DriverCountryCode\s*[:=]\s*([A-Za-z0-9]{2})\s*$', dump or '')
+        applied = match.group(1).upper() if match else ''
+    if applied != country:
+        return None, 'Wi-Fi country update not confirmed'
+
+    status = read('shell', 'cmd', 'wifi', 'status')
+    if not re.search(r'(?im)^\s*Wifi is connected to\b', status or ''):
+        return None, 'Wi-Fi not connected'
+    ip = read('shell', 'ip', '-4', 'addr', 'show', 'dev', 'wlan0')
+    match = re.search(r'\binet\s+(\d+\.\d+\.\d+\.\d+)/\d+[^\n]*\bscope global\b', ip or '')
+    if not match or match.group(1).startswith(('0.', '169.254.', '127.')):
+        return None, 'Wi-Fi IPv4 address not ready'
+    return (country, match.group(1)), 'radio and Wi-Fi ready'
+
+
+def wait_for_network(serial, timeout=150, stable_seconds=20):
+    """Require a continuous, bounded readiness window before locking the peer."""
+    deadline = time.monotonic() + timeout
+    stable_since = None
+    previous = None
+    last = 'no sample'
+    next_wake = 0
+    while time.monotonic() < deadline:
+        now = time.monotonic()
+        if now >= next_wake:
+            # Setup only: keep the disposable peer awake until it has a
+            # working Wi-Fi connection. The paired test still locks it.
+            for command in (('input', 'keyevent', '224'), ('wm', 'dismiss-keyguard')):
+                adb(serial, 'shell', *command, timeout=8)
+            next_wake = now + 10
+        snapshot, last = network_snapshot(serial)
+        now = time.monotonic()
+        if now >= deadline:
+            break
+        if snapshot is None:
+            previous = None
+            stable_since = None
+        elif snapshot != previous:
+            previous, stable_since = snapshot, now
+        elif now - stable_since >= stable_seconds:
+            print(f'{serial}: operator country applied; Wi-Fi stable for {stable_seconds}s', flush=True)
+            return
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
+    raise RuntimeError(f'{serial}: radio/Wi-Fi did not become stable within {timeout}s ({last})')
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('serial')
@@ -83,6 +151,7 @@ def main(argv=None):
             result = adb(args.serial, 'shell', *command)
             if result.returncode != 0:
                 raise RuntimeError(f'{args.serial}: {output(result)}')
+        wait_for_network(args.serial)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         diagnostic = adb(args.serial, 'logcat', '-d', '-t', '120', timeout=15)

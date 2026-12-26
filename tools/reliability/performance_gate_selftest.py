@@ -250,6 +250,82 @@ class PeerEmulatorTest(unittest.TestCase):
                 peer.install('emulator-5556', 'test.apk', test_only=True)
         self.assertEqual(3, adb.call_count)
 
+    def network_probe(self, country='us', history='Receive onSetCountryCodeSucceeded US',
+                      wifi='Wifi is connected to "AndroidWifi"', ip='inet 10.0.2.16/24 scope global wlan0',
+                      dump=''):
+        responses = {
+            ('shell','getprop','gsm.operator.iso-country'): country,
+            ('logcat','-d','-s','WifiCountryCode'): history,
+            ('shell','dumpsys','wifi'): dump,
+            ('shell','cmd','wifi','status'): wifi,
+            ('shell','ip','-4','addr','show','dev','wlan0'): ip,
+        }
+        def mocked(serial,*args,**kwargs):
+            self.assertEqual('emulator-5556',serial)
+            return self.result(stdout=responses[args])
+        with patch.object(peer,'adb',side_effect=mocked):
+            return peer.network_snapshot('emulator-5556')
+
+    def test_operator_country_must_exist_before_wifi_is_ready(self):
+        snapshot,reason=self.network_probe(country='')
+        self.assertIsNone(snapshot);self.assertIn('operator country',reason)
+
+    def test_fresh_wifi_before_country_update_is_not_ready(self):
+        snapshot,reason=self.network_probe(history='Receive onDriverCountryCodeChanged 00')
+        self.assertIsNone(snapshot);self.assertIn('country update',reason)
+
+    def test_matching_regulatory_event_then_real_wifi_address_is_ready(self):
+        snapshot,_=self.network_probe(history=(
+            '12-26 00:21:48.341 I WifiCountryCode: Receive onDriverCountryCodeChanged 00\n'
+            '12-26 00:21:48.737 I WifiCountryCode: Receive onSetCountryCodeSucceeded US'))
+        self.assertEqual(('US','10.0.2.16'),snapshot)
+        snapshot,_=self.network_probe(history='',dump='  mDriverCountryCode: US')
+        self.assertEqual(('US','10.0.2.16'),snapshot)
+
+    def test_later_regulatory_change_invalidates_older_success(self):
+        snapshot,_=self.network_probe(history='Receive onSetCountryCodeSucceeded US\nReceive onDriverCountryCodeChanged 00')
+        self.assertIsNone(snapshot)
+
+    def test_wait_for_wifi_reassociation_and_ipv4_after_country_update(self):
+        for args in ({'wifi':'Wifi is not connected'}, {'ip':''}, {'ip':'inet 169.254.1.2/16 scope global wlan0'}):
+            snapshot,reason=self.network_probe(**args)
+            self.assertIsNone(snapshot)
+            self.assertIn('Wi-Fi',reason)
+
+    def test_stability_window_resets_on_regulatory_disconnect_and_ip_change(self):
+        clock=[0]
+        def sleep(seconds):clock[0]+=seconds
+        wifi=('US','10.0.2.16')
+        new=('US','10.0.2.17')
+        def probe(serial):
+            if clock[0]<4:return None,'country update pending'
+            if clock[0]<12:return wifi,'ready'
+            if clock[0]<16:return None,'disconnected'
+            if clock[0]<20:return wifi,'ready'
+            return new,'ready'
+        with patch.object(peer,'network_snapshot',side_effect=probe),patch.object(peer,'adb',return_value=self.result()), \
+                patch.object(peer.time,'monotonic',side_effect=lambda:clock[0]),patch.object(peer.time,'sleep',side_effect=sleep), \
+                contextlib.redirect_stdout(io.StringIO()):
+            peer.wait_for_network('emulator-5556',timeout=60,stable_seconds=20)
+        self.assertEqual(40,clock[0])
+
+    def test_network_readiness_timeout_fails_instead_of_skipping_gate(self):
+        clock=[0]
+        with patch.object(peer,'network_snapshot',return_value=(None,'country update pending')), \
+                patch.object(peer,'adb',return_value=self.result()), \
+                patch.object(peer.time,'monotonic',side_effect=lambda:clock[0]), \
+                patch.object(peer.time,'sleep',side_effect=lambda seconds:clock.__setitem__(0,clock[0]+seconds)):
+            with self.assertRaisesRegex(RuntimeError,'did not become stable within 10s'):
+                peer.wait_for_network('emulator-5556',timeout=10,stable_seconds=6)
+        self.assertEqual(10,clock[0])
+
+    def test_peer_setup_cli_checks_network_after_install_and_wake(self):
+        with patch.object(peer,'install') as install,patch.object(peer,'adb',return_value=self.result()), \
+                patch.object(peer,'wait_for_network') as network:
+            self.assertEqual(0,peer.main(['emulator-5556','--app-apk','app.apk','--test-apk','test.apk']))
+        self.assertEqual(2,install.call_count);network.assert_called_once_with('emulator-5556')
+
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

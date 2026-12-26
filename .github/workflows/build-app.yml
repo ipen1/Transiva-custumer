@@ -169,6 +169,8 @@ jobs:
           set -euo pipefail
           find server -type f -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > server-php-lint.log
           php tools/reliability/release_transpay_checkout_test.php
+          php server/tests/smart_ecosystem_v120_regression.php
+          php server/tests/smart_routing_v60_regression.php
           python3 tools/reliability/verify_release_trip_contract.py server release-driver
           php server/maintenance/tests/release_tariffs_test.php
           php server/maintenance/tests/release_waiting_and_pos_test.php --database

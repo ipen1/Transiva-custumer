@@ -39,16 +39,16 @@ public class SmartRoutingQuoteTest {
         choice.set("pins","");
         assertEquals("",choice.get("pins"));
     }
-    @Test public void provisionalDetourExpiresWithoutExtendingSameHash() throws Exception {
+    @Test public void pendingLocalProbeExpiresAtFiveSecondsWithoutExtendingSameHash() throws Exception {
         long[] now={1000L};
         SmartRoutingQuote.Choice choice=new SmartRoutingQuote.Choice(()->now[0]);
         SmartRoutingQuote q=SmartRoutingQuote.parse(fixture().put("route_local_retry_pending",true),"motor",1);
         assertNotNull(q);
         choice.remember("pins",q);
-        now[0]+=19000L;
+        now[0]+=4999L;
         choice.remember("pins",q);
         assertEquals(q.hash,choice.get("pins"));
-        now[0]+=1000L;
+        now[0]++;
         assertEquals("",choice.get("pins"));
         choice.set("pins",q.hash);
         now[0]+=30000L;
@@ -56,5 +56,62 @@ public class SmartRoutingQuoteTest {
         assertEquals(q.hash,choice.get("pins"));
         now[0]+=270000L;
         assertEquals("",choice.get("pins"));
+    }
+    @Test public void ordinaryDetourStillExpiresAtTwentySeconds() throws Exception {
+        long[] now={1000L};
+        SmartRoutingQuote.Choice choice=new SmartRoutingQuote.Choice(()->now[0]);
+        SmartRoutingQuote q=SmartRoutingQuote.parse(fixture().put("route_detour_detected",true),"motor",1);
+        assertNotNull(q);
+        choice.remember("pins",q);
+        now[0]+=19999L;
+        choice.remember("pins",q);
+        assertEquals(q.hash,choice.get("pins"));
+        now[0]++;
+        assertEquals("",choice.get("pins"));
+    }
+    @Test public void verifiedLocalRouteRetainsNormalThreeMinuteTtl() throws Exception {
+        long[] now={1000L};
+        SmartRoutingQuote.Choice choice=new SmartRoutingQuote.Choice(()->now[0]);
+        SmartRoutingQuote q=SmartRoutingQuote.parse(fixture().put("route_local_verified",true)
+                .put("route_local_retry_pending",true).put("route_detour_detected",true),"motor",1);
+        assertNotNull(q);
+        choice.remember("pins",q);
+        assertFalse(choice.armLocalRecovery("pins",q));
+        now[0]+=179999L;
+        choice.remember("pins",q);
+        assertEquals(q.hash,choice.get("pins"));
+        now[0]++;
+        assertEquals("",choice.get("pins"));
+    }
+    @Test public void automaticRecoveryRunsOnceForCurrentPinsAfterCacheExpiry() throws Exception {
+        long[] now={1000L};
+        SmartRoutingQuote.Choice choice=new SmartRoutingQuote.Choice(()->now[0]);
+        SmartRoutingQuote q=SmartRoutingQuote.parse(fixture().put("route_local_retry_pending",true),"motor",1);
+        assertNotNull(q);
+        choice.remember("pins",q);
+        assertTrue(choice.armLocalRecovery("pins",q));
+        assertFalse(choice.armLocalRecovery("pins",q));
+        now[0]+=8000L;
+        assertEquals("",choice.get("pins"));
+        assertFalse(choice.beginLocalRecovery("different-pins",q));
+        assertTrue(choice.beginLocalRecovery("pins",q));
+        assertFalse(choice.beginLocalRecovery("pins",q));
+        choice.remember("pins",q);
+        assertFalse(choice.armLocalRecovery("pins",q));
+        choice.remember("different-pins",q);
+        assertTrue(choice.armLocalRecovery("different-pins",q));
+    }
+    @Test public void manualChoiceCannotBeOverriddenByScheduledRecovery() throws Exception {
+        long[] now={1000L};
+        SmartRoutingQuote.Choice choice=new SmartRoutingQuote.Choice(()->now[0]);
+        SmartRoutingQuote q=SmartRoutingQuote.parse(fixture().put("route_local_retry_pending",true),"motor",1);
+        assertNotNull(q);
+        choice.remember("pins",q);
+        assertTrue(choice.armLocalRecovery("pins",q));
+        choice.set("pins",q.hash);
+        now[0]+=8000L;
+        assertFalse(choice.beginLocalRecovery("pins",q));
+        assertFalse(choice.armLocalRecovery("pins",q));
+        assertEquals(q.hash,choice.get("pins"));
     }
 }

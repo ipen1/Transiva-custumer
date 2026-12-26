@@ -725,7 +725,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
         String orderType = firstNonEmpty(order.optString("order_type", ""), res.optString("order_type", "")).trim().toLowerCase(Locale.US);
         String merchantStatus = firstNonEmpty(order.optString("merchant_status", ""), res.optString("merchant_status", "")).trim().toLowerCase(Locale.US);
-        boolean transport=orderSource.contains("pickup")||java.util.Arrays.asList("transride","transbike","transcar","ride","bike","motor","car","transshop","transtitip","shop","titip","transsend","pickup").contains(orderType);
+        boolean transport=CustomerTripRoutePolicy.usesSharedProfile(orderSource,orderType);
         activeRouteProfile=transport?("car".equals(activeDriverType)?"car":"motor"):"legacy";
         if(mapView!=null)mapView.setLocalRoadProfile(transport?activeRouteProfile:"");
         if (mapView != null) mapView.setMerchantPickupService(orderType);
@@ -987,7 +987,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         if(CustomerOrderState.targetsDelivery(lastStatus)){
             for(int i=0;i<destinationRouteStops.length();i++){
                 JSONObject stop=destinationRouteStops.optJSONObject(i);
-                if(stop==null||java.util.Arrays.asList("arrived","cancelled","canceled","skipped").contains(stop.optString("status")))continue;
+                if(stop==null||!CustomerTripRoutePolicy.pendingStop(stop.optString("status")))continue;
                 double a=stop.optDouble("latitude"),b=stop.optDouble("longitude");if(validCoord(a,b)){x=a;y=b;break;}
             }
             if("pickup".equals(mode))return false;
@@ -1019,20 +1019,20 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         final String status=lastStatus;
         final long generation = routeGeneration.get();
         final String targetKey = requestKey;
-        final String routeProfile=activeRouteProfile;
+        final String routeProfile=CustomerTripRoutePolicy.visualProfile(activeRouteProfile,activeDriverType);
         final boolean extensionRoute=CustomerOrderState.targetsDelivery(lastStatus) && (destinationRouteActive || destinationRouteStops.length()>0);
         final org.json.JSONArray stops=destinationRouteStops;final double finalLat=deliveryLat,finalLng=deliveryLng;
         featureRuntime.execute(() -> {
             try{
                 org.json.JSONArray points=new org.json.JSONArray();double meters=0,seconds=0,a=fromLat,b=fromLng;
                 if(extensionRoute){for(int i=0;i<stops.length();i++){
-                    JSONObject stop=stops.optJSONObject(i);if(stop==null||"arrived".equals(stop.optString("status")))continue;
+                    JSONObject stop=stops.optJSONObject(i);if(stop==null||!CustomerTripRoutePolicy.pendingStop(stop.optString("status")))continue;
                     double x=stop.optDouble("latitude"),y=stop.optDouble("longitude");if(!validCoord(x,y))continue;
-                    StableRouteEngine.Result leg=StableRouteEngine.fetchVehicle(a,b,x,y,routeProfile);
+                    StableRouteEngine.Result leg=StableRouteEngine.fetchVehicle(a,b,x,y,routeProfile,force);
                     for(int n=0;n<leg.latLngPoints.length();n++)points.put(leg.latLngPoints.opt(n));
                     meters+=leg.distanceMeters;seconds+=leg.durationSeconds;a=x;b=y;
                 }}
-                StableRouteEngine.Result r=StableRouteEngine.fetchVehicle(a,b,extensionRoute?finalLat:toLat,extensionRoute?finalLng:toLng,routeProfile);
+                StableRouteEngine.Result r=StableRouteEngine.fetchVehicle(a,b,extensionRoute?finalLat:toLat,extensionRoute?finalLng:toLng,routeProfile,force);
                 for(int n=0;n<r.latLngPoints.length();n++)points.put(r.latLngPoints.opt(n));meters+=r.distanceMeters;seconds+=r.durationSeconds;
                 final double distance = meters, duration = seconds;
                 featureRuntime.post(mainHandler, () -> {
@@ -1056,7 +1056,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private String routeTargetKey() {
-        return lastStatus + "|" + pickupLat + "," + pickupLng + "|" + deliveryLat + "," + deliveryLng
+        return activeDriverType+"|"+activeRouteProfile+"|"+lastStatus + "|" + pickupLat + "," + pickupLng + "|" + deliveryLat + "," + deliveryLng
                 + "|" + destinationRouteActive + "|" + String.valueOf(destinationRouteStops) + "|" + String.valueOf(agreedServerRoute);
     }
 

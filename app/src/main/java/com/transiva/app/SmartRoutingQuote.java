@@ -48,6 +48,7 @@ final class SmartRoutingQuote {
             validUntil=clock.now()+300000L;
         }
         void remember(String current,SmartRoutingQuote road){
+            if(!current.equals(recoveryKey))recoveryKey="";
             boolean preserve=current.equals(key)&&road.hash.equals(hash)
                     &&clock.now()<validUntil;
             if(preserve)return;

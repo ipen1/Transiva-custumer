@@ -18,30 +18,28 @@ import java.util.Locale;
 public final class StableRouteEngine {
     private static final int CONNECT_TIMEOUT_MS = 3000;
     private static final int READ_TIMEOUT_MS = 18000;
-    private static final long CACHE_TTL_MS = 180000L;
-    private static volatile Result cacheResult;
-    private static volatile double cacheFromLat, cacheFromLng, cacheToLat, cacheToLng;
-    private static volatile long cacheAt;
-    // Ride/Car visual-only cache: atomic keys use the same coordinate precision
-    // as the HTTP request. The legacy navigation/fare cache is left untouched.
+    private static final long CACHE_TTL_MS = 15000L;
     private static final java.util.LinkedHashMap<String,PreviewCache> ridePreviewCache=
             new java.util.LinkedHashMap<String,PreviewCache>(8,.75f,true){
                 @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,PreviewCache> entry){return size()>8;}
             };
     private static final class PreviewCache{
-        final Result result;final long at;
-        PreviewCache(Result result){this.result=result;this.at=android.os.SystemClock.elapsedRealtime();}
+        final Result result; final long expiresAt; final CustomerTransportSession owner;
+        PreviewCache(Result result,long ttl,CustomerTransportSession owner){this.result=result;this.owner=owner;expiresAt=android.os.SystemClock.elapsedRealtime()+ttl;}
     }
     private static String previewKey(double a,double b,double c,double d){
         return String.format(Locale.US,"%.7f,%.7f>%.7f,%.7f",a,b,c,d);
     }
-    private static synchronized Result previewCached(String key){
+    private static synchronized Result previewCached(String key,android.content.Context app){
         PreviewCache entry=ridePreviewCache.get(key);
         if(entry==null)return null;
-        if(android.os.SystemClock.elapsedRealtime()-entry.at>CACHE_TTL_MS){ridePreviewCache.remove(key);return null;}
+        if(!entry.owner.matches(app)||android.os.SystemClock.elapsedRealtime()>=entry.expiresAt){ridePreviewCache.remove(key);return null;}
         return entry.result;
     }
-    private static synchronized void putPreview(String key,Result result){ridePreviewCache.put(key,new PreviewCache(result));}
+    private static synchronized void putPreview(String key,Result result,long ttl,CustomerTransportSession owner){
+        if(ttl>0)ridePreviewCache.put(key,new PreviewCache(result,ttl,owner));
+    }
+    static synchronized void clearVisualCache(){ridePreviewCache.clear();}
 
     private StableRouteEngine() {}
 
@@ -51,6 +49,7 @@ public final class StableRouteEngine {
         public final double durationSeconds;
         public final JSONArray maneuvers;
         public final boolean approximate;
+        public String routeHash=""; public boolean localVerified,localRetryPending;
 
         Result(JSONArray latLngPoints, double distanceMeters, double durationSeconds,
                JSONArray maneuvers) {
@@ -79,29 +78,44 @@ public final class StableRouteEngine {
 
     static Result fetchVehicle(double fromLat,double fromLng,double toLat,double toLng,String profile)throws Exception{
         if("legacy".equals(profile))return fetch(fromLat,fromLng,toLat,toLng);
-        return fetchInternal(fromLat,fromLng,toLat,toLng,true,"car".equals(profile)?"car":"motor");
+        return fetchVehicle(fromLat,fromLng,toLat,toLng,profile,false);
+    }
+    static Result fetchVehicle(double fromLat,double fromLng,double toLat,double toLng,String profile,boolean force)throws Exception{
+        if("legacy".equals(profile))return fetch(fromLat,fromLng,toLat,toLng);
+        return fetchInternal(fromLat,fromLng,toLat,toLng,true,"car".equals(profile)?"car":"motor",force);
     }
     private static Result fetchInternal(double fromLat,double fromLng,double toLat,double toLng,boolean ridePreview,String profile)throws Exception{
+        return fetchInternal(fromLat,fromLng,toLat,toLng,ridePreview,profile,false);
+    }
+    private static Result fetchInternal(double fromLat,double fromLng,double toLat,double toLng,boolean ridePreview,String profile,boolean force)throws Exception{
         if (!valid(fromLat, fromLng) || !valid(toLat, toLng)) {
             throw new IllegalArgumentException("Invalid route coordinates");
         }
 
-        String previewKey=ridePreview?profile+"|"+previewKey(fromLat,fromLng,toLat,toLng):null;
-        Result cached=ridePreview?previewCached(previewKey):getCached(fromLat,fromLng,toLat,toLng);
+        android.content.Context app=TransivaCustomerApplication.appContext();
+        if(app==null)throw new java.io.IOException("Route context unavailable");
+        CustomerTransportSession owner=CustomerTransportSession.capture(app);
+        owner.check(app);
+        String previewKey=profile+"|"+previewKey(fromLat,fromLng,toLat,toLng);
+        Result cached=force?null:previewCached(previewKey,app);
         if (cached != null) return cached;
 
         Exception last = null;
         for (int attempt = 0; attempt < 2; attempt++) {
+            if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Route cancelled");
             HttpURLConnection connection = null;
             try {
-                android.content.Context app = TransivaCustomerApplication.appContext();
-                String base = "https://transiva.my.id/server/customer_route_proxy.php";
+                owner.check(app);
+                String base = ApiConfig.server("customer_route_proxy.php");
                 String endpoint = base + "?from_lat=" + String.format(Locale.US, "%.7f", fromLat)
                         + "&from_lng=" + String.format(Locale.US, "%.7f", fromLng)
                         + "&to_lat=" + String.format(Locale.US, "%.7f", toLat)
                         + "&to_lng=" + String.format(Locale.US, "%.7f", toLng)
-                        + "&profile=" + profile;
+                        + "&profile=" + profile+(force?"&refresh=1":"");
                 connection = CustomerApiClient.open(app, endpoint);
+                owner.pin(app,connection);
+                CustomerRequestCancellation.attach(connection);
+                CustomerLoadingCoordinator.attach(connection);
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
                 connection.setReadTimeout(READ_TIMEOUT_MS);
@@ -113,12 +127,16 @@ public final class StableRouteEngine {
                 InputStream stream = code >= 200 && code < 300
                         ? connection.getInputStream() : connection.getErrorStream();
                 String raw = readAll(stream);
+                owner.check(app);
+                if(code==401||code==403){CustomerApiClient.handleSessionResponse(app,code,raw);throw new java.io.InterruptedIOException("Route authorization failed");}
+                if(code==429||code==422)throw new java.io.InterruptedIOException("Route HTTP "+code);
                 if (code < 200 || code >= 300) {
                     throw new IllegalStateException("Route HTTP " + code);
                 }
 
                 JSONObject root = new JSONObject(raw);
-                if(!"legacy".equals(profile)){JSONObject meta=root.optJSONObject("transiva");
+                JSONObject meta=root.optJSONObject("transiva");
+                if(!"legacy".equals(profile)){
                     if(meta==null||!profile.equals(meta.optString("used_profile")))throw new IllegalStateException("Profile route mismatch");}
                 JSONArray routes = root.optJSONArray("routes");
                 if (routes == null || routes.length() == 0) {
@@ -137,7 +155,7 @@ public final class StableRouteEngine {
                     if (lngLat == null || lngLat.length() < 2) continue;
                     double lng = lngLat.optDouble(0, Double.NaN);
                     double lat = lngLat.optDouble(1, Double.NaN);
-                    if (Double.isNaN(lat) || Double.isNaN(lng)) continue;
+                    if (!valid(lat,lng)) throw new java.io.IOException("Invalid route geometry");
                     JSONArray latLng = new JSONArray();
                     latLng.put(lat);
                     latLng.put(lng);
@@ -150,16 +168,24 @@ public final class StableRouteEngine {
                         route.optDouble("distance", 0d),
                         route.optDouble("duration", 0d),
                         maneuvers);
-                if(ridePreview)putPreview(previewKey,result);
-                else{
-                    cacheResult = result;
-                    cacheFromLat = fromLat; cacheFromLng = fromLng;
-                    cacheToLat = toLat; cacheToLng = toLng;
-                    cacheAt = System.currentTimeMillis();
+                if(!Double.isFinite(result.distanceMeters)||!Double.isFinite(result.durationSeconds)||result.distanceMeters<0||result.durationSeconds<0)
+                    throw new java.io.IOException("Invalid route metrics");
+                long ttl=CACHE_TTL_MS;
+                if(meta!=null){
+                    result.routeHash=meta.optString("route_hash");
+                    JSONArray connectors=meta.optJSONArray("connector_ids");
+                    result.localVerified=connectors!=null&&connectors.length()>0;
+                    result.localRetryPending=meta.optBoolean("local_retry_pending");
+                    ttl=Math.min(ttl,Math.max(0,meta.optLong("visual_cache_ttl_seconds",15))*1000L);
+                    if(result.localRetryPending||meta.optBoolean("stale_recovery"))ttl=0;
+                    else if(meta.optBoolean("detour_detected")&&!result.localVerified)ttl=Math.min(ttl,5000L);
                 }
+                owner.check(app);
+                putPreview(previewKey,result,ttl,owner);
                 return result;
             } catch (Exception e) {
                 last = e;
+                if(e instanceof java.io.InterruptedIOException||e instanceof InterruptedException||Thread.currentThread().isInterrupted())throw e;
                 if (attempt < 1) {
                     try { Thread.sleep(180L); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
@@ -167,7 +193,7 @@ public final class StableRouteEngine {
                     }
                 }
             } finally {
-                if (connection != null) connection.disconnect();
+                if (connection != null) { CustomerLoadingCoordinator.detach(connection);CustomerRequestCancellation.detach(connection);connection.disconnect(); }
             }
         }
         if(!"legacy".equals(profile))throw last==null?new IllegalStateException("Rute belum tersedia"):last;
@@ -231,14 +257,6 @@ public final class StableRouteEngine {
         return out;
     }
 
-    private static Result getCached(double fromLat, double fromLng, double toLat, double toLng) {
-        Result r = cacheResult;
-        if (r == null || System.currentTimeMillis() - cacheAt > CACHE_TTL_MS) return null;
-        if (meters(fromLat, fromLng, cacheFromLat, cacheFromLng) > 80d) return null;
-        if (meters(toLat, toLng, cacheToLat, cacheToLng) > 30d) return null;
-        return r;
-    }
-
     private static double meters(double lat1, double lng1, double lat2, double lng2) {
         double r = 6371000d;
         double p1 = Math.toRadians(lat1), p2 = Math.toRadians(lat2);
@@ -253,8 +271,11 @@ public final class StableRouteEngine {
         BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
         StringBuilder out = new StringBuilder();
         String line;
-        while ((line = reader.readLine()) != null) out.append(line);
-        reader.close();
+        try { while ((line = reader.readLine()) != null) {
+            if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Route cancelled");
+            if(out.length()+line.length()>8388608)throw new java.io.IOException("Route response too large");
+            out.append(line);
+        } } finally { reader.close(); }
         return out.toString();
     }
 

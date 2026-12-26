@@ -34,9 +34,9 @@ public final class TransivaFreshLocation {
 
         LocationListener listener = new LocationListener() {
             @Override public void onLocationChanged(Location location) {
-                if (location == null || done[0]) return;
+                if (!usable(location) || done[0]) return;
                 if (better(location, best[0])) best[0] = location;
-                long age = Math.max(0L, System.currentTimeMillis() - location.getTime());
+                long age = ageMs(location);
                 if (age <= 15000L && location.hasAccuracy() && location.getAccuracy() <= GOOD_ACCURACY_M) {
                     done[0] = true;
                     try { manager.removeUpdates(this); } catch (Exception ignored) {}
@@ -49,16 +49,18 @@ public final class TransivaFreshLocation {
         };
         listenerRef[0] = listener;
 
-        if (gps) manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper());
+        try { if (gps) manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper());
         if (net) manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener, Looper.getMainLooper());
+        } catch(SecurityException e){try{manager.removeUpdates(listener);}catch(Exception ignored){} throw e;}
 
         handler.postDelayed(() -> {
             if (done[0]) return;
             done[0] = true;
             try { manager.removeUpdates(listenerRef[0]); } catch (Exception ignored) {}
             if (best[0] != null) {
-                long age = Math.max(0L, System.currentTimeMillis() - best[0].getTime());
-                callback.onLocation(best[0], age <= MAX_CACHE_AGE_MS);
+                long age = ageMs(best[0]);
+                if(age<=MAX_CACHE_AGE_MS)callback.onLocation(best[0], age<=15000L&&best[0].getAccuracy()<=GOOD_ACCURACY_M);
+                else callback.onFailure("Lokasi sudah tidak aktual. Coba lagi.");
             } else callback.onFailure("Lokasi belum ditemukan. Coba di area yang lebih terbuka.");
         }, SEARCH_TIMEOUT_MS);
     }
@@ -70,18 +72,28 @@ public final class TransivaFreshLocation {
             try{
                 if(!m.isProviderEnabled(p)) continue;
                 Location x=m.getLastKnownLocation(p);
-                if(x==null) continue;
-                long age=Math.max(0L,System.currentTimeMillis()-x.getTime());
+                if(!usable(x)) continue;
+                long age=ageMs(x);
                 if(age>MAX_CACHE_AGE_MS) continue;
                 if(better(x,best)) best=x;
             }catch(Exception ignored){}
         }
         return best;
     }
+    private static long ageMs(Location x){
+        long delta=android.os.SystemClock.elapsedRealtimeNanos()-x.getElapsedRealtimeNanos();
+        return x.getElapsedRealtimeNanos()<=0||delta<0?Long.MAX_VALUE:delta/1000000L;
+    }
+    private static boolean usable(Location x){
+        return x!=null&&Double.isFinite(x.getLatitude())&&Double.isFinite(x.getLongitude())
+            &&Math.abs(x.getLatitude())<=90&&Math.abs(x.getLongitude())<=180
+            &&x.hasAccuracy()&&Float.isFinite(x.getAccuracy())&&x.getAccuracy()>0
+            &&ageMs(x)<=MAX_CACHE_AGE_MS;
+    }
     private static boolean better(Location a,Location b){
-        if(a==null)return false; if(b==null)return true;
-        long aa=Math.max(0L,System.currentTimeMillis()-a.getTime());
-        long ba=Math.max(0L,System.currentTimeMillis()-b.getTime());
+        if(!usable(a))return false; if(!usable(b))return true;
+        long aa=ageMs(a);
+        long ba=ageMs(b);
         float ac=a.hasAccuracy()?a.getAccuracy():9999f, bc=b.hasAccuracy()?b.getAccuracy():9999f;
         if(aa+30000L<ba)return true; if(ba+30000L<aa)return false;
         return ac<bc;

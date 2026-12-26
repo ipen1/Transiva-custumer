@@ -28,6 +28,7 @@ public final class CustomerRealtimeCoordinator {
             return base;
         }
         // Background work yields aggressively while a realtime screen is active.
+        if (!TransivaNetworkMonitor.isOnline()) return Math.max(base,15000L);
         if (realtimeHeavy) return Math.max(base + 4000L, Math.round(base * 2.20));
         if (CustomerPerformanceManager.isConstrained(c)) return Math.max(base + 2500L, Math.round(base * 1.70));
         return Math.max(base, Math.round(base * 1.25));

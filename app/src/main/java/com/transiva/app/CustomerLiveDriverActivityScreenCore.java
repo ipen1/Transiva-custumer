@@ -479,6 +479,7 @@ class CustomerLiveDriverActivityScreenCore extends CustomerAdaptiveActivity {
 
         final long generation=lifecycleGeneration;
         final String routeStatus=status;
+        final String profile="car".equalsIgnoreCase(driverType)?"car":"motor";
         final double fromLat = driverLat;
         final double fromLng = driverLng;
         final double toLat = target[0];
@@ -487,16 +488,16 @@ class CustomerLiveDriverActivityScreenCore extends CustomerAdaptiveActivity {
         featureRuntime.execute(() -> {
             try {
                 StableRouteEngine.Result result =
-                        StableRouteEngine.fetch(
+                        StableRouteEngine.fetchVehicle(
                                 fromLat,
                                 fromLng,
                                 toLat,
-                                toLng
+                                toLng, profile
                         );
 
                 featureRuntime.post(handler, () -> {
                     double[] currentTarget=target();
-                    if(generation!=lifecycleGeneration || !routeStatus.equals(status) || distance(toLat,toLng,currentTarget[0],currentTarget[1])>10f || isFinishing() || isDestroyed())return;
+                    if(generation!=lifecycleGeneration || !routeStatus.equals(status) || !profile.equals("car".equalsIgnoreCase(driverType)?"car":"motor") || distance(toLat,toLng,currentTarget[0],currentTarget[1])>10f || isFinishing() || isDestroyed())return;
                     lastRouteAt=System.currentTimeMillis(); lastRouteState=routeStatus;
                     lastRouteFromLat=fromLat; lastRouteFromLng=fromLng; lastRouteToLat=toLat; lastRouteToLng=toLng;
                     if (mapView != null && mapReady) mapView.drawOsrmRoute(result.latLngPoints, routeStatus);

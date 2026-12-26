@@ -51,6 +51,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private JSONObject pickup, delivery, restaurant, foodQuote, routeQuote;
     private String receiverName="", receiverPhone="";
     private long quotedAt;
+    private String routeQuoteKey="";
+    private String routeQuoteKey(){return kind+"|"+driver+"|"+lat+"|"+lng+"|"+String.valueOf(pickup)+"|"+String.valueOf(delivery)+"|"+String.valueOf(stops);}
     private int driver, nextOffset;
     private double lat,lng;
     private String driverName;
@@ -425,7 +427,11 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 if ("food".equals(kind) && foodQuote==null) addStyledAction("Hitung subtotal dan ongkir",TivaActionStyle.Role.REVIEW,this::quoteFood);
                 else if (requiresRouteReview() && routeQuote==null) addStyledAction("Hitung estimasi ongkir",TivaActionStyle.Role.REVIEW,this::quoteRoute);
                 else if ("send".equals(kind) && receiverPhone.isEmpty()) addPrimary("Isi penerima paket",this::askRecipient);
-                else addStyledAction("Kirim ke "+driverName,TivaActionStyle.Role.SEND,this::submit);
+                else {
+                    if(routeQuote!=null&&routeQuote.optBoolean("route_local_retry_pending"))
+                        addStyledAction("Periksa ulang jalur lokal",TivaActionStyle.Role.REVIEW,this::quoteRoute);
+                    addStyledAction("Kirim ke "+driverName,TivaActionStyle.Role.SEND,this::submit);
+                }
                 addServiceBack();
             }
             if (acceptedContact!=null) addStyledAction("Buka chat driver",TivaActionStyle.Role.CHAT,this::openDriverChat);
@@ -752,6 +758,8 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
     private void quoteRoute() {
         if (!requiresRouteReview() || pickup==null || delivery==null || loading || !contact.isEmpty()) return;
         routeQuote=null;
+        routeQuoteKey="";
+        final String requestedKey=routeQuoteKey();
         status="Aku hitung estimasi ongkirnya dulu, ya.";
         if ("send".equals(kind)) {
             perform(()->{
@@ -759,7 +767,9 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                 return result.put("quote",new JSONObject().put("total",result.optLong("price")));
             },response->{
                 status="";
+                if(!requestedKey.equals(routeQuoteKey()))return;
                 routeQuote=response.optJSONObject("quote");
+                routeQuoteKey=requestedKey;
                 quotedAt=android.os.SystemClock.elapsedRealtime();
             },true);
             return;
@@ -772,7 +782,9 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
                         .put("origin",new JSONObject().put("lat",lat).put("lng",lng))
                         .put("pickup",quotedPickup).put("delivery",quotedDelivery).put("stops",quotedStops),14000),response->{
             status="";
+            if(!requestedKey.equals(routeQuoteKey()))return;
             routeQuote=response.optJSONObject("quote");
+            routeQuoteKey=requestedKey;
             if ("ride".equals(quotedKind) && routeQuote!=null) stopPricing=routeQuote.optJSONObject("stop_pricing");
             quotedAt=android.os.SystemClock.elapsedRealtime();
             if (routeQuote==null) problem="Estimasi ongkir belum tersedia. Coba lagi.";
@@ -1477,7 +1489,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
             quoteFood();
             return;
         }
-        if (requiresRouteReview() && (routeQuote==null || android.os.SystemClock.elapsedRealtime()-quotedAt>120000L)) {
+        if (requiresRouteReview() && (routeQuote==null || !routeQuoteKey.equals(routeQuoteKey()) || android.os.SystemClock.elapsedRealtime()-quotedAt>120000L)) {
             quoteRoute();
             return;
         }
@@ -1583,7 +1595,7 @@ public final class TivaSimpelActivity extends CustomerAdaptiveActivity {
         if (!error.isEmpty() && redraw) {problem=error;if (contact.isEmpty()) status="";}
         if (redraw || !before.equals(contactState)) render();
         main.removeCallbacks(poll);
-        if (visible && !contact.isEmpty() && !terminal() && !opened) main.postDelayed(poll,2500);
+        if (visible && !contact.isEmpty() && !terminal() && !opened) main.postDelayed(poll,TransivaNetworkMonitor.isOnline()?2500L:10000L);
     }
 
     private void bubble(String copy,boolean mine) {

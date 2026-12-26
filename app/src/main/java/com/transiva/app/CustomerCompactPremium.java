@@ -9,6 +9,6 @@ final class CustomerCompactPremium {
         return c.getResources().getConfiguration().fontScale > 1.25f ? 70 : 58;
     }
     static int controlHeight(Context c) {
-        return c.getResources().getConfiguration().fontScale > 1.25f ? 54 : 44;
+        return c.getResources().getConfiguration().fontScale > 1.25f ? 56 : 48;
     }
 }

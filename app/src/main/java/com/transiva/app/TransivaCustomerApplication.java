@@ -31,6 +31,7 @@ public class TransivaCustomerApplication extends Application implements Applicat
         CustomerAppSettings.install(this);
         CustomerPerformanceMetrics.install();
         CustomerStartupManager.installCritical(this);
+        TransivaNetworkMonitor.addListener(state->StableRouteEngine.clearVisualCache());
         TransivaCrashReporter.user(this);
         registerActivityLifecycleCallbacks(this);
         CustomerStartupManager.deferNonCritical(this);
@@ -128,6 +129,7 @@ public class TransivaCustomerApplication extends Application implements Applicat
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
                 || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
             ImageMemoryDiskCache.clearMemory();
+            StableRouteEngine.clearVisualCache();
         } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             ImageMemoryDiskCache.trimMemory();
         }

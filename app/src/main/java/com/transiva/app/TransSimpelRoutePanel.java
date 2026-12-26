@@ -60,6 +60,8 @@ final class TransSimpelRoutePanel {
     private final Button refit;
     private org.json.JSONArray liveRoutePoints;
     private long lastLiveRouteRequest;
+    private boolean localRetryPending;
+    private JSONObject sharedLiveRoute;
     private String liveRouteTarget = "";
     private final TextView pickupAddress;
     private final TextView stopAddress;
@@ -320,6 +322,9 @@ final class TransSimpelRoutePanel {
         JSONObject from=route.optJSONObject("pickup"), to=route.optJSONObject("delivery");
         if (from==null || to==null) return;
         map.setMerchantPickupService(kind());
+        JSONObject vehiclePosition=route.optJSONObject("driver_position");
+        String vehicle=vehiclePosition==null?route.optString("driver_type"):vehiclePosition.optString("vehicle");
+        map.setLocalRoadProfile("car".equalsIgnoreCase(vehicle)||"mobil".equalsIgnoreCase(vehicle)?"car":"motor");
         map.setPickup(from.optDouble("lat"),from.optDouble("lng"),from.optString("address"));
         map.setDelivery(to.optDouble("lat"),to.optDouble("lng"),to.optString("address"));
         JSONObject ecosystem=route.optJSONObject("ecosystem");
@@ -346,7 +351,12 @@ final class TransSimpelRoutePanel {
                 } catch (org.json.JSONException invalidStop) { continue; }
             }
         }
-        if (driver!=null) requestLiveRoute(driver,target);
+        if (driver!=null) {
+            if(!drawSharedLiveRoute(driver,target)){
+                if(liveRouteTarget.startsWith("shared:")){liveRouteTarget="";liveRoutePoints=null;map.clearRoute();}
+                requestLiveRoute(driver,target);
+            }
+        }
         else if (liveRoutePoints!=null) {
             liveRouteTarget="";
             liveRoutePoints=null;
@@ -360,29 +370,54 @@ final class TransSimpelRoutePanel {
         }
     }
 
+    private boolean drawSharedLiveRoute(JSONObject driver,JSONObject target){
+        JSONObject snapshot=sharedLiveRoute;
+        if(snapshot==null||snapshot.optInt("age_seconds",999)>600)return false;
+        JSONObject point=snapshot.optJSONObject("target");
+        if(point==null)return false;
+        double x=point.optDouble("latitude"),y=point.optDouble("longitude");
+        if(CustomerGeoMath.distanceMetersOrFar(x,y,target.optDouble("lat"),target.optDouble("lng"))>15)return false;
+        String mode=snapshot.optString("mode");
+        if(CustomerOrderState.targetsDelivery(route.optString("order_status"))=="pickup".equals(mode))return false;
+        String vehicle=driver.optString("vehicle");
+        String profile="car".equalsIgnoreCase(vehicle)||"mobil".equalsIgnoreCase(vehicle)?"car":"motor";
+        if(!profile.equals(snapshot.optString("profile")))return false;
+        SharedDriverRouteV42.Remaining remaining=SharedDriverRouteV42.remaining(snapshot.optJSONObject("route"),driver.optDouble("lat"),driver.optDouble("lng"));
+        if(remaining==null)return false;
+        // Invalidate any in-flight independent visual request; the assigned driver's route wins.
+        liveRouteTarget="shared:"+snapshot.optString("revision");
+        localRetryPending=false;
+        liveRoutePoints=remaining.points;
+        return true;
+    }
+
     private void requestLiveRoute(JSONObject driver, JSONObject target) {
         final double fromLat=driver.optDouble("lat"), fromLng=driver.optDouble("lng");
         final double toLat=target.optDouble("lat"), toLng=target.optDouble("lng");
         if (!Double.isFinite(fromLat) || !Double.isFinite(fromLng)
                 || !Double.isFinite(toLat) || !Double.isFinite(toLng)) return;
-        final String targetKey=mapOrder+":"+toLat+":"+toLng;
+        final String profile="car".equalsIgnoreCase(driver.optString("vehicle"))||"mobil".equalsIgnoreCase(driver.optString("vehicle"))?"car":"motor";
+        final String targetKey=mapOrder+":"+route.optString("order_status")+":"+profile+":"+toLat+":"+toLng;
         boolean changed=!targetKey.equals(liveRouteTarget);
         if (changed) {
             liveRoutePoints=null;
             liveRouteTarget=targetKey;
+            localRetryPending=false;
         }
         long now=android.os.SystemClock.elapsedRealtime();
-        if (liveRouteRunning || (!changed && now-lastLiveRouteRequest<25000)) return;
+        if (liveRouteRunning || (!changed && now-lastLiveRouteRequest<(localRetryPending?8000:25000))) return;
         liveRouteRunning=true;
+        final boolean refreshLocal=localRetryPending;
         lastLiveRouteRequest=now;
         if (!submit(()->{
             try {
-                StableRouteEngine.Result result=StableRouteEngine.fetch(fromLat,fromLng,toLat,toLng);
+                StableRouteEngine.Result result=StableRouteEngine.fetchVehicle(fromLat,fromLng,toLat,toLng,profile,refreshLocal);
                 post(()->{
                     liveRouteRunning=false;
                     if (!targetKey.equals(liveRouteTarget) || routeMap==null || route==null
                             || route.optJSONObject("driver_position")==null) return;
                     if (result.latLngPoints.length()>1) {
+                        localRetryPending=result.localRetryPending;
                         liveRoutePoints=result.latLngPoints;
                         routeMap.drawOsrmRoute(liveRoutePoints,route.optString("order_status"));
                     }
@@ -514,6 +549,7 @@ final class TransSimpelRoutePanel {
         JSONObject request=null;
         if (route==null || "waiting_driver".equals(route.optString("state")) || "ordered".equals(route.optString("state"))) {
             try { request=new JSONObject().put("map_live",mapExpanded).put("map",mapExpanded && (mapPoints==null || mapPoints.length()<2))
+                    .put("known_live_route_revision",sharedLiveRoute==null?"":sharedLiveRoute.optString("revision"))
                     .put("known_route_hash",route==null?"":route.optString("route_hash")).put("known_route_version",route==null?0:route.optLong("route_version")); }
             catch (org.json.JSONException ignored) { }
         }
@@ -525,6 +561,13 @@ final class TransSimpelRoutePanel {
         if (route!=null && update.optString("state").equals(route.optString("state"))
                 && revision<route.optInt("revision")) return;
         if (route!=null && !route.isNull("total") && update.isNull("total")) quotedRevision=-1;
+        if(update.has("live_driver_route")){
+            JSONObject next=update.optJSONObject("live_driver_route");
+            if(next!=null&&!next.has("route")&&sharedLiveRoute!=null&&next.optString("revision").equals(sharedLiveRoute.optString("revision"))){
+                try{next.put("route",sharedLiveRoute.optJSONObject("route"));}catch(org.json.JSONException ignored){}
+            }
+            sharedLiveRoute=next!=null&&next.optJSONObject("route")!=null?next:null;
+        }else sharedLiveRoute=null;
         route=update;
         String state=route.optString("state");
         boolean editable="accepted".equals(state) && !directCheckout();

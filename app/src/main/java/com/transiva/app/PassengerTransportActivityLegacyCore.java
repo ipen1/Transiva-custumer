@@ -87,11 +87,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private SmartRoutingQuote pricedRoad;
     private JSONObject pendingChoicePreview;
     private String pendingChoiceFareKey="";
-    private String warmEstimateKey="";
-    private double warmEstimateKm=Double.NaN;
-    private int warmEstimateMinutes;
-    private long warmEstimateUntil;
-    private boolean allowWarmEstimate;
+    private final RideFarePreviewEngineV83 farePreviewEngine=new RideFarePreviewEngineV83();
     private final SmartRoutingQuote.Choice routeChoice=new SmartRoutingQuote.Choice();
     private String routeKey(){return (isCarService()?"car|":"motor|")+SmartRoutingQuote.key(pickupLat,pickupLng,deliveryLat,deliveryLng,ecosystemFeatures.waypoints);}
     private void chooseRoad(){
@@ -3225,12 +3221,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
                         if(key.equals(warmKey)){
                             warmUntil=android.os.SystemClock.elapsedRealtime()+120000L;
-                            // An exact complete route only, never combine cached legs.
-                            if(!road.localRetryPending&&(road.localVerified||!road.detour)){
-                                warmEstimateKey=key;warmEstimateKm=r.optDouble("distance_km",Double.NaN);
-                                warmEstimateMinutes=r.optInt("duration_minutes",0);
-                                warmEstimateUntil=android.os.SystemClock.elapsedRealtime()+60000L;
-                            }
+                            farePreviewEngine.remember(key,road.hash,r.optDouble("distance_km",Double.NaN),
+                                    r.optInt("duration_minutes"),!road.localRetryPending&&(road.localVerified||!road.detour),
+                                    android.os.SystemClock.elapsedRealtime());
                         }
                         if(quoteLoading)showInstantEstimate();
                     });
@@ -3283,35 +3276,22 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         }));
     }
     private boolean showInstantEstimate(){
-        // Never price a straight-line or mixed cached legs. Use a server
-        // option preview or a fresh exact road snapshot and tariff policy.
         if(!quoteCoordinatesReady()||!quoteLoading||!fareInputKey.equals(fareKey()))return false;
-        boolean manual=pendingChoicePreview!=null&&pendingChoiceFareKey.equals(fareKey())
-                &&routeChoice.requestedChoice(routeKey()).equals(pendingChoicePreview.optString("route_hash"))
-                &&pendingChoicePreview.has("fare_preview");
-        double km;int minutes;long price;
-        if(manual){
-            price=pendingChoicePreview.optLong("fare_preview",-1);
-            km=pendingChoicePreview.optDouble("distance_km",Double.NaN);
-            minutes=pendingChoicePreview.optInt("duration_minutes");
-        }else{
-            if(!allowWarmEstimate||!routeChoice.requestedChoice(routeKey()).isEmpty()
-                    ||!warmEstimateKey.equals(routeKey())||android.os.SystemClock.elapsedRealtime()>=warmEstimateUntil
-                    ||!pricingUsable()||!"standard".equals(priceMode)
-                    ||(voucherInput!=null&&!voucherInput.getText().toString().trim().isEmpty())
-                    ||!Double.isFinite(warmEstimateKm)||warmEstimateKm<0)return false;
-            km=warmEstimateKm;minutes=warmEstimateMinutes;
-            price=InstantRideEstimate.estimate(instantPricing,km,ecosystemFeatures.waypoints.length());
-        }
-        if(price<0||price>Integer.MAX_VALUE)return false;
-        finalPriceText.setText("Est. Rp"+formatMoney((int)price));
-        finalPriceText.setContentDescription("Estimasi server untuk rute pilihan, menunggu verifikasi");
+        RideFarePreviewEngineV83.Preview preview=farePreviewEngine.preview(routeKey(),routeChoice.requestedChoice(routeKey()),
+                fareKey(),pendingChoicePreview,pendingChoiceFareKey,pricingUsable()?instantPricing:null,
+                InstantRideEstimate.directKm(pickupLat,pickupLng,deliveryLat,deliveryLng,ecosystemFeatures.waypoints),
+                ecosystemFeatures.waypoints.length(),android.os.SystemClock.elapsedRealtime());
+        if(preview==null)return false;
+        boolean direct=preview.source==RideFarePreviewEngineV83.Preview.DIRECT;
+        boolean option=preview.source==RideFarePreviewEngineV83.Preview.OPTION;
+        finalPriceText.setText("Est. Rp"+formatMoney((int)preview.amount));
+        finalPriceText.setContentDescription(direct?"Estimasi jarak langsung sebelum diskon, tarif jalan belum tersedia":
+                "Estimasi rute, menunggu verifikasi server");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
-
-        if(Double.isFinite(km)&&km>=0&&minutes>0)showTripEstimate(km,minutes);
-        else distanceInfoText.setText(serviceTitle()+" · Rute pilihan");
-        distanceInfoText.append(" · Memverifikasi");
-        paymentSummaryText.setText(manual?"Tarif rute pilihan sedang diverifikasi…":"Estimasi jalan terukur · memverifikasi tarif server…");
+        if(!direct&&preview.minutes>0){showTripEstimate(preview.km,preview.minutes);distanceInfoText.append(" · Memverifikasi");}
+        else distanceInfoText.setText(serviceTitle()+" · Estimasi awal");
+        paymentSummaryText.setText(direct?"Jarak langsung · sebelum diskon. Tarif jalan dapat berbeda.":
+                option?"Tarif rute pilihan sedang diverifikasi…":"Jarak jalan sebelumnya · sebelum diskon, memverifikasi…");
         paymentSummaryText.setVisibility(View.VISIBLE);
         paymentSummaryText.setOnClickListener(null);
         return true;
@@ -3319,6 +3299,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     private void requestPaymentQuote() {
         if (destroyed||ordering||editingCheckoutPoint) return;
+        prefetchInstantPricing();
         final String inputKey=fareKey();
         if(quoteCoordinatesReady()&&inputKey.equals(fareInputKey)&&(quoteLoading||activeFareValid())){
             updateWizardState();requestVisibleOsrmRoute();return;
@@ -3333,7 +3314,6 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         final String requestedRouteChoice=forceFullRoute?"":routeChoice.requestedChoice(requestedRouteKey);
         final boolean requestedCatalog=nextRouteCatalog;nextRouteCatalog=false;
         final boolean requestedGoogle=nextGoogleRoute&&requestedCatalog;nextGoogleRoute=false;
-        allowWarmEstimate=!forceFullRoute&&!requestedCatalog&&requestedRouteChoice.isEmpty();
         pricedRoad=null;
         if(paymentSummaryText!=null)paymentSummaryText.setVisibility(View.GONE);
         if(!quoteCoordinatesReady()) return;
@@ -3491,6 +3471,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                         routeChoice.clear();showQuoteRetry();return;
                     }
                     pendingChoicePreview=null;pendingChoiceFareKey="";
+                    farePreviewEngine.remember(requestedRouteKey,road.hash,distanceKm,(int)Math.max(1,durationMinutes),
+                            requestedRouteChoice.isEmpty()&&!road.localRetryPending&&(road.localVerified||!road.detour),
+                            android.os.SystemClock.elapsedRealtime());
                     routeChoice.remember(requestedRouteKey,road);
                     pricedRoad=road;
                     quoteValidUntil=android.os.SystemClock.elapsedRealtime()+1000L*Math.max(0,Math.min(270,res.optInt("quote_valid_for_seconds",300)-30));
@@ -3503,9 +3486,6 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     SmartRidePremiumUi.points(premiumPointsButton,premiumPointBalance,premiumPointsApplied);
                     // Keep the verified quote/map usable; never trigger background full
                     // provider searches merely because a local candidate timed out.
-                    if(requestedGoogle)featureRuntime.postDelayed(mainHandler,()->{
-                        if(!destroyed&&!ordering&&!editingCheckoutPoint&&quoteRequest==quoteVersion&&pricedRoad==road)chooseRoad();
-                    },150L);
                     final long refreshDelay=Math.max(1000L,quoteValidUntil-android.os.SystemClock.elapsedRealtime()-15000L);
                     featureRuntime.postDelayed(mainHandler,()->{if(!destroyed&&screenLocationActive&&!ordering&&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&quoteCoordinatesReady()){fareInputKey="";requestPaymentQuote();}},refreshDelay);
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));

@@ -13,7 +13,14 @@ import java.util.concurrent.TimeUnit;
 /** Bounded image download/decode, isolated from transactional API workers. */
 public final class RemoteImageLoader {
     private static final long MAX_DOWNLOAD = 20L * 1024L * 1024L;
+    // Weak keys; only identity tokens are read on workers, never Android view state.
+    private static final java.util.WeakHashMap<ImageView,Object> BINDINGS = new java.util.WeakHashMap<>();
     private RemoteImageLoader() { }
+    private static boolean stillBound(WeakReference<ImageView> target, Object binding) {
+        ImageView current = target.get();
+        if (current == null) return false;
+        synchronized (BINDINGS) { return BINDINGS.get(current) == binding; }
+    }
     public static void loadCenterCrop(ImageView view, String url, int fallback) { load(view, url, fallback, true); }
     public static void loadPreserveScale(ImageView view, String url, int fallback) { load(view, url, fallback, false); }
     private static void load(ImageView view, String url, int fallback, boolean crop) {
@@ -23,25 +30,27 @@ public final class RemoteImageLoader {
         CustomerSessionGuard session=CustomerSessionGuard.capture(app);
         boolean privateMedia=clean.contains("/view_chat_image.php")||clean.contains("/uploads/chat/");
         String namespace=AuthRequestJson.sha256(new SessionManager(app).getUserId()+":"+new SessionManager(app).getToken());
-        if(privateMedia && session.account.isEmpty()){view.setImageDrawable(null);return;}
         Object binding = new Object();
-        view.setTag(binding); // Also invalidate a previous request when the new URL is empty.
+        view.setTag(binding); // Invalidate previous work even for rejected private media.
+        synchronized (BINDINGS) { BINDINGS.put(view, binding); }
+        if(privateMedia && session.account.isEmpty()){view.setImageDrawable(null);return;}
         if (crop) view.setScaleType(ImageView.ScaleType.CENTER_CROP);
         if (fallback != 0) view.setImageResource(fallback); else view.setImageDrawable(null);
         if (clean.isEmpty()) return;
-        boolean smallHeap = Runtime.getRuntime().maxMemory() <= 128L * 1024L * 1024L;
-        int edge = crop ? (smallHeap ? 512 : 1024) : (smallHeap ? 1024 : 2048);
+        int edge = CustomerVisualPerformanceV90.imageEdge(view.getWidth(), view.getHeight(),
+                crop, Runtime.getRuntime().maxMemory());
         String cacheKey = namespace + ":" + clean + "#sample=" + edge;
         Bitmap memory = ImageMemoryDiskCache.getMemory(cacheKey);
         if (memory != null) { if(!privateMedia||session.matches(app))view.setImageBitmap(memory); return; }
         WeakReference<ImageView> target = new WeakReference<>(view);
         try {
             TransivaImageExecutor.execute(() -> {
-                if (target.get() == null) return;
+                if (!stillBound(target, binding)) return;
                 HttpURLConnection c = null; File temporary = null;
                 try {
                     Bitmap cached = ImageMemoryDiskCache.getDisk(app, cacheKey);
                     if (cached != null) { post(target, binding, cached, app, session, privateMedia); return; }
+                    if (!stillBound(target, binding)) return;
                     URL endpoint = new URL(clean);
                     if (!"https".equalsIgnoreCase(endpoint.getProtocol())) return;
                     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
@@ -72,10 +81,11 @@ public final class RemoteImageLoader {
                         while ((n = in.read(buffer)) != -1) {
                             total += n;
                             if (total > MAX_DOWNLOAD || Thread.currentThread().isInterrupted()
-                                    || System.nanoTime() > deadline || target.get() == null) return;
+                                    || System.nanoTime() > deadline || !stillBound(target, binding)) return;
                             out.write(buffer, 0, n);
                         }
                     }
+                    if (!stillBound(target, binding)) return;
                     BitmapFactory.Options options = new BitmapFactory.Options();
                     options.inJustDecodeBounds = true;
                     BitmapFactory.decodeFile(temporary.getAbsolutePath(), options);

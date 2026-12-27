@@ -46,7 +46,8 @@ public final class CustomerPerformanceManager {
         DeviceScore s = score(c);
         String mode = s.score < 42 ? MODE_ECO : (s.score >= 76 ? MODE_HIGH : MODE_NORMAL);
         if (s.powerSave || s.lowMemory || s.thermalStatus >= thermalSevere()) mode = MODE_ECO;
-        prefs(c).edit().putString(KEY_LAST_AUTO, mode).apply();
+        SharedPreferences store=prefs(c);
+        if (!mode.equals(store.getString(KEY_LAST_AUTO, ""))) store.edit().putString(KEY_LAST_AUTO, mode).apply();
         return mode;
     }
 

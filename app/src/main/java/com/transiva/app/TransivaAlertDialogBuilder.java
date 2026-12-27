@@ -61,7 +61,11 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
 
     static void applyFade(Dialog dialog) {
         Window window = dialog.getWindow();
-        if (window != null) window.setWindowAnimations(R.style.CustomerDialogFade);
+        if (window != null) {
+            boolean animate = android.os.Build.VERSION.SDK_INT < 26
+                    || android.animation.ValueAnimator.areAnimatorsEnabled();
+            window.setWindowAnimations(animate ? R.style.CustomerDialogFade : 0);
+        }
     }
 
     void applyTransivaStyle(AlertDialog dialog) {
@@ -83,7 +87,9 @@ public class TransivaAlertDialogBuilder extends AlertDialog.Builder {
                 int width=available.width()>0?available.width():context.getResources().getDisplayMetrics().widthPixels;
                 dialogWidth = Math.min(dp(480),Math.max(1,width-dp(24)));
                 window.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT);
-                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                int originalMode=window.getAttributes().softInputMode;
+                window.setSoftInputMode((originalMode & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
 
             int titleId = context.getResources().getIdentifier("alertTitle", "id", "android");

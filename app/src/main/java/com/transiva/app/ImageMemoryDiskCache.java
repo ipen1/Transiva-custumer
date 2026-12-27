@@ -11,12 +11,11 @@ import java.util.Arrays;
 
 /** Bounded render cache. No bitmap is recycled while a view may still own it. */
 public final class ImageMemoryDiskCache {
-    private static final int MEMORY_KB = (int) Math.max(4096L,
-            Math.min(24576L, Runtime.getRuntime().maxMemory() / 1024L / 16L));
+    private static final int MEMORY_KB = CustomerVisualPerformanceV90.cacheKilobytes(Runtime.getRuntime().maxMemory());
     private static final long DISK_BYTES = 48L * 1024L * 1024L;
     private static final long MAX_AGE_MS = 7L * 24L * 60L * 60L * 1000L;
     private static final LruCache<String, Bitmap> MEMORY = new LruCache<String, Bitmap>(MEMORY_KB) {
-        @Override protected int sizeOf(String key, Bitmap bitmap) { return Math.max(1, bitmap.getByteCount() / 1024); }
+        @Override protected int sizeOf(String key, Bitmap bitmap) { return Math.max(1, (int)((bitmap.getAllocationByteCount()+1023L)/1024L)); }
     };
     private ImageMemoryDiskCache() { }
     public static Bitmap getMemory(String key) {
@@ -25,7 +24,8 @@ public final class ImageMemoryDiskCache {
         return b != null && !b.isRecycled() ? b : null;
     }
     public static void clearMemory() { MEMORY.evictAll(); }
-    public static void trimMemory() { MEMORY.trimToSize(MEMORY_KB / 2); }
+    public static void trimMemory() { MEMORY.trimToSize(CustomerVisualPerformanceV90.retainedCacheKilobytes(MEMORY_KB,false)); }
+    static void trimHiddenMemory() { MEMORY.trimToSize(CustomerVisualPerformanceV90.retainedCacheKilobytes(MEMORY_KB,true)); }
     public static Bitmap getDisk(Context context, String key) {
         if (context == null || key == null) return null;
         Bitmap memory = getMemory(key); if (memory != null) return memory;

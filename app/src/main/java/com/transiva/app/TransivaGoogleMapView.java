@@ -202,7 +202,13 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         return floatingRideChrome ? CameraUpdateFactory.newLatLngBounds(bounds,padding)
                 : CameraUpdateFactory.newLatLngBounds(bounds,width,height,padding);
     }
-    private final Map<String, BitmapDescriptor> iconCache = new HashMap<>();
+    private final Map<String, BitmapDescriptor> iconCache =
+            new java.util.LinkedHashMap<String,BitmapDescriptor>(32,.75f,true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String,BitmapDescriptor> eldest) {
+                    return size()>CustomerVisualPerformanceV90.markerCacheLimit(Runtime.getRuntime().maxMemory());
+                }
+            };
+    private boolean mapDestroyed;
 
     private static final int PICKER_PIN_WIDTH_DP = 42;
     private static final int PICKER_PIN_HEIGHT_DP = 54;
@@ -352,6 +358,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     @Override
     public void onMapReady(GoogleMap map) {
+        if(mapDestroyed)return;
         googleMap = map;
         if(merchantClusters!=null)merchantClusters.close();
         merchantClusters=new MerchantMapClusters(this,map,this::icon);
@@ -649,7 +656,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         pinShadow.setAlpha(.75f);
 
         // Shop uses the same hover as Ride while its confirmation button stays inside the map.
-        if ((!externalPickerAction && shopDeliveryClick == null) || !pickerAnimationsEnabled()) return;
+        if ((!externalPickerAction && shopDeliveryClick == null) || !pickerAnimationsEnabled()
+                || CustomerPerformanceManager.isConstrained(getContext())) return;
         pinHover = ValueAnimator.ofFloat(0f, 1f);
         pinHover.setDuration(880);
         pinHover.setRepeatMode(ValueAnimator.REVERSE);
@@ -1832,11 +1840,13 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         if (deliveryMarker != null) deliveryMarker.setAnchor(markerAnchorX(true),markerAnchorY(true));
     }
 
-    public void onStartMap() { try { nativeMapView.onStart(); } catch (Exception ignored) {} }
-    public void onResumeMap() { pickerResumed = true; post(this::refreshCheckoutDirections); if(localRoadOverlay!=null)localRoadOverlay.active(true); refreshPinHover(); try { nativeMapView.onResume(); } catch (Exception ignored) {} }
-    public void onPauseMap() { pickerResumed = false; clearCheckoutDirections(); if(localRoadOverlay!=null)localRoadOverlay.active(false); cancelCheckoutAnimation(true); cancelPinMotion(); settleRideDriverMarkers(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
-    public void onStopMap() { try { nativeMapView.onStop(); } catch (Exception ignored) {} }
+    public void onStartMap() { if(mapDestroyed)return; try { nativeMapView.onStart(); } catch (Exception ignored) {} }
+    public void onResumeMap() { if(mapDestroyed)return; pickerResumed = true; post(this::refreshCheckoutDirections); if(localRoadOverlay!=null)localRoadOverlay.active(true); refreshPinHover(); try { nativeMapView.onResume(); } catch (Exception ignored) {} }
+    public void onPauseMap() { if(mapDestroyed)return; pickerResumed = false; clearCheckoutDirections(); if(localRoadOverlay!=null)localRoadOverlay.active(false); cancelCheckoutAnimation(true); cancelPinMotion(); settleRideDriverMarkers(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
+    public void onStopMap() { if(mapDestroyed)return; try { nativeMapView.onStop(); } catch (Exception ignored) {} }
     public void onDestroyMap() {
+        if(mapDestroyed)return;
+        mapDestroyed=true;
         if(localRoadOverlay!=null){localRoadOverlay.close();localRoadOverlay=null;}
         pickerResumed = false;
         cancelCheckoutAnimation(true);
@@ -1848,10 +1858,11 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         PremiumBuildingTiles.forget(googleMap);
         try { nativeMapView.onDestroy(); } catch (Exception ignored) {}
         googleMap = null;
+        iconCache.clear();
         floatingHeaderShade=null;
         ready = false;
     }
-    public void onLowMemoryMap() { try { nativeMapView.onLowMemory(); } catch (Exception ignored) {} }
+    public void onLowMemoryMap() { iconCache.clear(); if(!mapDestroyed)try { nativeMapView.onLowMemory(); } catch (Exception ignored) {} }
     public void onSaveInstanceStateMap(Bundle out) { try { nativeMapView.onSaveInstanceState(out); } catch (Exception ignored) {} }
 
     private BitmapDescriptor shopPin(int resId) {

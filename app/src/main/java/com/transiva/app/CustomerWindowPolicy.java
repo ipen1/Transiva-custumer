@@ -28,6 +28,7 @@ public final class CustomerWindowPolicy {
         Insets bars = Insets.NONE;
         boolean installed, pip, floatingRide, deliveryFloating;
         boolean imeVisible;
+        boolean floatingDispatchPending;
         Runnable floatingInsetsChanged;
         int left, top, right, bottom;
         final BarProtection protection = new BarProtection(this);
@@ -78,16 +79,25 @@ public final class CustomerWindowPolicy {
                         | WindowInsetsCompat.Type.displayCutout());
                 Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
                 state.bars = state.pip ? Insets.NONE : bars;
-                state.imeVisible=insets.isVisible(WindowInsetsCompat.Type.ime());
+                state.imeVisible=insets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom>bars.bottom;
                 int l = state.pip ? 0 : state.left + bars.left;
                 int t = state.pip ? 0 : state.top + (state.floatingRide?0:bars.top);
                 int r = state.pip ? 0 : state.right + bars.right;
-                int b = state.pip ? 0 : state.bottom + (state.floatingRide?ime.bottom:Math.max(bars.bottom, ime.bottom));
+                int b = state.pip ? 0 : state.bottom + CustomerVisualPerformanceV90.bottomInset(false,state.floatingRide,bars.bottom,ime.bottom);
                 if (v.getPaddingLeft()!=l || v.getPaddingTop()!=t || v.getPaddingRight()!=r || v.getPaddingBottom()!=b)
                     v.setPadding(l,t,r,b);
                 state.protection.setBounds(0,0,decor.getWidth(),decor.getHeight());
                 state.protection.invalidateSelf();
-                if(state.floatingRide && state.floatingInsetsChanged!=null) v.post(state.floatingInsetsChanged);
+                // Coalesce rapid IME/rotation inset events. Resolve the current listener
+                // when it runs, not the stale callback from a previous layout.
+                if(state.floatingRide && state.floatingInsetsChanged!=null && !state.floatingDispatchPending) {
+                    state.floatingDispatchPending=true;
+                    v.post(() -> {
+                        state.floatingDispatchPending=false;
+                        if(v.isAttachedToWindow() && state.floatingRide && state.floatingInsetsChanged!=null)
+                            state.floatingInsetsChanged.run();
+                    });
+                }
                 // Descendants receive zero consumed insets: no duplicate padding in old views.
                 return WindowInsetsCompat.CONSUMED;
             });

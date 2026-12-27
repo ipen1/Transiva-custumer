@@ -130,6 +130,8 @@ public class TransivaCustomerApplication extends Application implements Applicat
                 || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
             ImageMemoryDiskCache.clearMemory();
             StableRouteEngine.clearVisualCache();
+        } else if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            ImageMemoryDiskCache.trimHiddenMemory();
         } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             ImageMemoryDiskCache.trimMemory();
         }

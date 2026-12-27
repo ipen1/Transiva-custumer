@@ -17,7 +17,7 @@ public class StartupBenchmark {
     @Test public void coldStart(){
         rule.measureRepeated("com.transiva.customer",
                 Arrays.asList(new StartupTimingMetric(),new FrameTimingMetric()),
-                new CompilationMode.None(),StartupMode.COLD,5,
+                new CompilationMode.None(),StartupMode.COLD,15,
                 scope->{scope.pressHome(0L);return Unit.INSTANCE;},
                 scope->{scope.startActivityAndWait(intent->Unit.INSTANCE);return Unit.INSTANCE;});
     }

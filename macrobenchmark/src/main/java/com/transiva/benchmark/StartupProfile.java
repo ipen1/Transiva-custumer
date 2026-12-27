@@ -10,7 +10,7 @@ import org.junit.runner.RunWith;
 public class StartupProfile {
     @Rule public BaselineProfileRule rule=new BaselineProfileRule();
     @Test public void collect(){
-        rule.collect("com.transiva.customer",8,3,"transiva-v91",true,true,
+        rule.collect("com.transiva.customer",8,3,"transiva-v92",true,true,
                 ruleName->ruleName.contains("Lcom/transiva/app/"),
                 scope->{scope.pressHome(0L);scope.startActivityAndWait(intent->Unit.INSTANCE);return Unit.INSTANCE;});
     }

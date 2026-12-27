@@ -321,10 +321,11 @@ jobs:
       - name: Android API compatibility lint
         run: gradle :app:lintDirectDebug :app:lintPlayDebug
 
-      # testDebugUnitTest is ambiguous after flavors are enabled, therefore
-      # run both concrete variant tasks explicitly.
+      # AGP 9 creates unit-test components only for android.testBuildType.
+      # The Customer project selects release for the minified smoke suite;
+      # run BOTH release flavors, not obsolete Debug unit-test tasks.
       - name: Run Customer Regression Tests
-        run: gradle :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
+        run: gradle :app:testDirectReleaseUnitTest :app:testPlayReleaseUnitTest -PtransivaLocalVerification
 
       - name: Test chat callbacks, saturation recovery, durable sends, and wallet runtime
         shell: bash
@@ -353,8 +354,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          DIRECT_DIR="app/build/test-results/testDirectDebugUnitTest"
-          PLAY_DIR="app/build/test-results/testPlayDebugUnitTest"
+          DIRECT_DIR="app/build/test-results/testDirectReleaseUnitTest"
+          PLAY_DIR="app/build/test-results/testPlayReleaseUnitTest"
 
           test -d "$DIRECT_DIR"
           test -d "$PLAY_DIR"

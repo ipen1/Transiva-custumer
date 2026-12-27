@@ -148,6 +148,7 @@ jobs:
             app/build/outputs/androidTest-results/
             app/build/test-results/
             app/build/reports/lint-results-*.xml
+            app/build/outputs/mapping/playRelease/mapping.txt
             paired-release.json
             release-performance.json
             release-performance-v91-comparison.json

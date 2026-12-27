@@ -298,10 +298,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Gradle 8.13
+      - name: Setup Gradle 9.1.0
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.1.0"
+
+      - name: Install AGP 9 Android Build Tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Verify V9 protected routing, fare and order core
         run: python3 tools/reliability/verify_v90_protected_core.py
@@ -410,14 +413,16 @@ jobs:
           python3 tools/reliability/verify_webrtc_jni.py app/build/outputs/mapping/playRelease/mapping.txt
           python3 tools/reliability/verify_play_edge_to_edge.py \
             app/build/outputs/bundle/playRelease/*.aab \
-            app/build/outputs/mapping/playRelease/mapping.txt | tee play-edge-to-edge.txt
+            app/build/outputs/mapping/playRelease/mapping.txt --json play-edge-to-edge.json | tee play-edge-to-edge.txt
 
       - name: Upload Play edge-to-edge report
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: transiva-play-edge-to-edge
-          path: play-edge-to-edge.txt
+          path: |
+            play-edge-to-edge.txt
+            play-edge-to-edge.json
           if-no-files-found: ignore
 
       - name: Upload Direct Signed APK

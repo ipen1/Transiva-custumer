@@ -16,7 +16,10 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.1.0'
+      - name: Install AGP 9 Android Build Tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
       - name: Verify V9 protected routing, fare and order core
         run: python3 tools/reliability/verify_v90_protected_core.py
 
@@ -129,6 +132,12 @@ jobs:
             docker logs transiva-release-turn > turn-ci.log 2>&1 || true
             docker rm -f transiva-release-turn
           fi
+      - name: Compare with V9.0 performance baseline
+        if: always()
+        run: |
+          if [ -f release-performance.json ]; then
+            python3 tools/reliability/compare_v91_performance.py release-performance.json release-performance-v91-comparison.json
+          fi
       - name: Upload device and performance reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -141,6 +150,7 @@ jobs:
             app/build/reports/lint-results-*.xml
             paired-release.json
             release-performance.json
+            release-performance-v91-comparison.json
             peer-emulator.log
             turn-ci.log
             device-diagnostics/

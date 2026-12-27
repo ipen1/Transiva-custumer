@@ -252,7 +252,7 @@ class PeerEmulatorTest(unittest.TestCase):
 
     def network_probe(self, country='us', history='Receive onSetCountryCodeSucceeded US',
                       wifi='Wifi is connected to "AndroidWifi"', ip='inet 10.0.2.16/24 scope global wlan0',
-                      dump=''):
+                      dump='Wifi service dump (legacy format)'):
         responses = {
             ('shell','getprop','gsm.operator.iso-country'): country,
             ('logcat','-d','-s','WifiCountryCode'): history,
@@ -285,6 +285,53 @@ class PeerEmulatorTest(unittest.TestCase):
     def test_later_regulatory_change_invalidates_older_success(self):
         snapshot,_=self.network_probe(history='Receive onSetCountryCodeSucceeded US\nReceive onDriverCountryCodeChanged 00')
         self.assertIsNone(snapshot)
+
+    def test_current_driver_wins_over_stale_regulatory_log(self):
+        snapshot,_=self.network_probe(history='Receive onDriverCountryCodeChanged 00',
+                                      dump='  mDriverCountryCode: US')
+        self.assertEqual(('US','10.0.2.16'),snapshot)
+
+    def test_live_null_or_wrong_driver_does_not_accept_old_success(self):
+        for field in ('null','00','GB'):
+            snapshot,reason=self.network_probe(dump='mDriverCountryCode: '+field)
+            self.assertIsNone(snapshot)
+            self.assertIn('country update',reason)
+
+    def test_missing_driver_dump_is_not_proof(self):
+        snapshot,reason=self.network_probe(dump='')
+        self.assertIsNone(snapshot)
+        self.assertIn('dump unavailable',reason)
+
+    def test_legacy_null_event_invalidates_old_success(self):
+        snapshot,_=self.network_probe(history='Receive onSetCountryCodeSucceeded US\nReceive onDriverCountryCodeChanged null')
+        self.assertIsNone(snapshot)
+
+    def test_wrong_country_causes_one_reassociation_then_stable_window(self):
+        clock=[0]
+        def sleep(seconds):clock[0]+=seconds
+        def probe(serial):
+            if clock[0]<36:return None,'Wi-Fi country update not confirmed (operator=US, live driver=00)'
+            return ('US','10.0.2.16'),'ready'
+        with patch.object(peer,'network_snapshot',side_effect=probe), \
+                patch.object(peer,'adb',return_value=self.result()) as adb, \
+                patch.object(peer.time,'monotonic',side_effect=lambda:clock[0]), \
+                patch.object(peer.time,'sleep',side_effect=sleep),contextlib.redirect_stdout(io.StringIO()):
+            peer.wait_for_network('emulator-5556',timeout=100)
+        wifi_commands=[call.args for call in adb.call_args_list if 'svc' in call.args]
+        self.assertEqual([('emulator-5556','shell','svc','wifi','disable'),
+                          ('emulator-5556','shell','svc','wifi','enable')],wifi_commands)
+        self.assertGreaterEqual(clock[0],56)
+
+    def test_reassociation_does_not_pass_permanent_wrong_country(self):
+        clock=[0]
+        with patch.object(peer,'network_snapshot',return_value=(None,'Wi-Fi country update not confirmed')), \
+                patch.object(peer,'adb',return_value=self.result()) as adb, \
+                patch.object(peer.time,'monotonic',side_effect=lambda:clock[0]), \
+                patch.object(peer.time,'sleep',side_effect=lambda seconds:clock.__setitem__(0,clock[0]+seconds)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError,'did not become stable'):
+                peer.wait_for_network('emulator-5556',timeout=100)
+        self.assertEqual(2,len([call for call in adb.call_args_list if 'svc' in call.args]))
 
     def test_wait_for_wifi_reassociation_and_ipv4_after_country_update(self):
         for args in ({'wifi':'Wifi is not connected'}, {'ip':''}, {'ip':'inet 169.254.1.2/16 scope global wlan0'}):

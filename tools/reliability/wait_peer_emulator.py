@@ -79,19 +79,31 @@ def network_snapshot(serial):
     if not re.fullmatch(r'[A-Z]{2}', country):
         return None, 'cellular operator country not ready'
 
-    # Prefer the newest actual regulatory event on this emulator boot, rather
-    # than just a requested country. Fall back to the current driver field
-    # when the log entry has rolled out of logcat.
-    history = read('logcat', '-d', '-s', 'WifiCountryCode')
-    events = re.findall(r'(?m)Receive on(?:SetCountryCodeSucceeded|DriverCountryCodeChanged)\s+([A-Za-z0-9]{2})\b', history or '')
-    if events:
-        applied = events[-1].upper()
+    # The live driver field is authoritative. An old 00 event (or an old
+    # successful US request) can remain in logcat after the driver has
+    # already changed. Never use the requested/framework country as proof.
+    dump = read('shell', 'dumpsys', 'wifi')
+    fields = re.findall(
+        r'(?im)^[ \t]*m(?:Current)?DriverCountryCode[ \t]*[:=][ \t]*(\S*)[ \t]*$',
+        dump or '')
+    if fields:
+        codes = {field.upper() for field in fields}
+        applied = next(iter(codes)) if len(codes) == 1 else ''
+        source = 'live driver'
     else:
-        dump = read('shell', 'dumpsys', 'wifi')
-        match = re.search(r'(?m)^\s*m(?:Current)?DriverCountryCode\s*[:=]\s*([A-Za-z0-9]{2})\s*$', dump or '')
-        applied = match.group(1).upper() if match else ''
+        # Only a completed dump with no driver field permits the legacy
+        # event fallback. A failed ADB read is not evidence of readiness.
+        if dump is None or not dump:
+            return None, 'Wi-Fi country update not confirmed (driver dump unavailable)'
+        history = read('logcat', '-d', '-s', 'WifiCountryCode')
+        events = re.findall(
+            r'(?im)Receive on(?:SetCountryCodeSucceeded|DriverCountryCodeChanged)'
+            r'\s+(?:to\s+)?([A-Za-z0-9]+)\b', history or '')
+        applied = events[-1].upper() if events else ''
+        source = 'regulatory log'
     if applied != country:
-        return None, 'Wi-Fi country update not confirmed'
+        return None, ('Wi-Fi country update not confirmed '
+                      f'(operator={country}, {source}={applied or "unknown"})')
 
     status = read('shell', 'cmd', 'wifi', 'status')
     if not re.search(r'(?im)^\s*Wifi is connected to\b', status or ''):
@@ -103,13 +115,16 @@ def network_snapshot(serial):
     return (country, match.group(1)), 'radio and Wi-Fi ready'
 
 
-def wait_for_network(serial, timeout=150, stable_seconds=20):
+def wait_for_network(serial, timeout=240, stable_seconds=20):
     """Require a continuous, bounded readiness window before locking the peer."""
     deadline = time.monotonic() + timeout
     stable_since = None
     previous = None
     last = 'no sample'
     next_wake = 0
+    mismatch_since = None
+    recovered = False
+    last_reported = None
     while time.monotonic() < deadline:
         now = time.monotonic()
         if now >= next_wake:
@@ -122,6 +137,28 @@ def wait_for_network(serial, timeout=150, stable_seconds=20):
         now = time.monotonic()
         if now >= deadline:
             break
+        if last != last_reported:
+            print(f'{serial}: {last}', flush=True)
+            last_reported = last
+        if snapshot is None and last.startswith('Wi-Fi country update not confirmed'):
+            if mismatch_since is None:
+                mismatch_since = now
+            # A fresh emulator can associate before the radio country becomes
+            # available. Reassociate ONCE so Android can apply it naturally.
+            # This is setup, not the actual paired network interruption test.
+            if (not recovered and now - mismatch_since >= 30
+                    and deadline - now >= stable_seconds + 25):
+                recovered = True
+                print(f'{serial}: restarting peer Wi-Fi once to apply operator country', flush=True)
+                off = adb(serial, 'shell', 'svc', 'wifi', 'disable', timeout=8)
+                time.sleep(4)
+                on = adb(serial, 'shell', 'svc', 'wifi', 'enable', timeout=8)
+                if off.returncode or on.returncode:
+                    print(f'{serial}: Wi-Fi recovery command failed: {output(off)} {output(on)}', flush=True)
+                previous = stable_since = mismatch_since = None
+                continue
+        else:
+            mismatch_since = None
         if snapshot is None:
             previous = None
             stable_since = None
@@ -154,6 +191,19 @@ def main(argv=None):
         wait_for_network(args.serial)
     except RuntimeError as error:
         print(error, file=sys.stderr)
+        # Capture the evidence that was missing from run #1613 without
+        # dumping unrelated Wi-Fi configuration or changing any test result.
+        for command in (('shell', 'getprop', 'gsm.operator.iso-country'),
+                        ('shell', 'dumpsys', 'wifi'),
+                        ('logcat', '-d', '-s', 'WifiCountryCode'),
+                        ('shell', 'cmd', 'wifi', 'status'),
+                        ('shell', 'ip', '-4', 'addr', 'show', 'dev', 'wlan0')):
+            result = adb(args.serial, *command, timeout=15)
+            detail = output(result)
+            if command == ('shell', 'dumpsys', 'wifi'):
+                detail = '\n'.join(line for line in detail.splitlines()
+                                   if re.match(r'^\s*m(?:Current)?(?:Driver|Telephony|Framework|Override)CountryCode\s*[:=]', line))
+            print(f'{args.serial}: {" ".join(command)}: {detail[-3000:] or "(no output)"}', file=sys.stderr)
         diagnostic = adb(args.serial, 'logcat', '-d', '-t', '120', timeout=15)
         if output(diagnostic):
             print(output(diagnostic), file=sys.stderr)

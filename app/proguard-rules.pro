@@ -96,6 +96,20 @@
 # to com.transiva.app.IncomingCallNotifier.channels/build by their Java names.
 -keep class com.transiva.app.IncomingCallNotifier { *; }
 
+# V9.1.3 / build #1660: AGP 9 strict R8 no longer implicitly retains
+# a no-argument constructor for class-only keep rules. Room computes the
+# generated implementation name and creates it reflectively during Startup.
+# Keep explicit constructors and names, not all of Room/WorkManager.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase { *; }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+# Startup, workers and input mergers are also constructed by name.
+-keep class * implements androidx.startup.Initializer { public <init>(); }
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.work.InputMerger { public <init>(); }
+
 # WorkManager creates this worker reflectively after process restart.
 -keep class com.transiva.app.FcmRegistrationWorker { public <init>(android.content.Context, androidx.work.WorkerParameters); }
 

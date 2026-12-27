@@ -30,7 +30,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.1.0'
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: bash tools/reliability/ensure_android_sdk_v91.sh
       - run: python3 tools/reliability/verify_v90_protected_core.py
       - run: keytool -genkeypair -keystore app/transiva-release.jks -storetype PKCS12 -storepass smoke-test-only -keypass smoke-test-only -alias smoke -keyalg RSA -validity 2 -dname 'CN=Runtime Test Only'
       - name: Build minified app and unit tests

@@ -304,7 +304,7 @@ jobs:
           gradle-version: "9.1.0"
 
       - name: Install AGP 9 Android Build Tools
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: bash tools/reliability/ensure_android_sdk_v91.sh
 
       - name: Verify V9 protected routing, fare and order core
         run: python3 tools/reliability/verify_v90_protected_core.py

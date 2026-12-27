@@ -13,6 +13,7 @@ import zipfile
 TRACE = 'Landroidx/tracing/Trace;'
 RUNNER = 'Landroidx/test/runner/AndroidJUnitRunner;'
 FUTURE = 'Landroidx/concurrent/futures/CallbackToFutureAdapter;'
+CANCELLABLE = 'Lkotlinx/coroutines/CancellableContinuation;'
 
 
 def require(condition, message):
@@ -177,11 +178,17 @@ def main():
     references = validate(app, tests)
     print(f'PASS release runner linkage: {len(references)} shared method references checked through DEX hierarchy; shared fields checked (platform inheritance deferred to device gate)')
     if args.self_test:
-        for label, member_set, remove in [
+        fixtures = [
                 ('Trace startup method', 'definitions', lambda m:m[0] == TRACE and m[1] == 'forceEnableAppTracing'),
                 ('Kotlin inherited lazy', 'definitions', lambda m:m[0].startswith('Lkotlin/LazyKt') and m[1] == 'lazy'),
                 ('Kotlin field', 'field_definitions', lambda m:m[0] == 'Lkotlin/jvm/internal/StringCompanionObject;' and m[1] == 'INSTANCE'),
-                ('Coroutine constructor', 'definitions', lambda m:m[0] == 'Lkotlin/coroutines/jvm/internal/SuspendLambda;' and m[1] == '<init>')]:
+                ('Coroutine constructor', 'definitions', lambda m:m[0] == 'Lkotlin/coroutines/jvm/internal/SuspendLambda;' and m[1] == '<init>')]
+        # The actual #1656 failing descriptor. Run a negative control when this
+        # legacy overload is referenced by the installed runner dependency.
+        legacy_resume = (CANCELLABLE, 'resume', '(Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V')
+        if legacy_resume in references:
+            fixtures.append(('Coroutine interface resume', 'definitions', lambda m: m == legacy_resume))
+        for label, member_set, remove in fixtures:
             altered = [copy.copy(dex) for dex in app]
             removed = 0
             for dex in altered:

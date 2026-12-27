@@ -24,8 +24,9 @@ public final class ImageMemoryDiskCache {
         return b != null && !b.isRecycled() ? b : null;
     }
     public static void clearMemory() { MEMORY.evictAll(); }
-    public static void trimMemory() { MEMORY.trimToSize(CustomerVisualPerformanceV90.retainedCacheKilobytes(MEMORY_KB,false)); }
-    static void trimHiddenMemory() { MEMORY.trimToSize(CustomerVisualPerformanceV90.retainedCacheKilobytes(MEMORY_KB,true)); }
+    public static synchronized void trimMemory() { MEMORY.resize(Math.min(MEMORY.maxSize(),CustomerVisualPerformanceV90.retainedCacheKilobytes(MEMORY_KB,false))); }
+    static synchronized void trimHiddenMemory() { MEMORY.resize(CustomerVisualPerformanceV90.retainedCacheKilobytes(MEMORY_KB,true)); }
+    static synchronized void restoreForegroundBudget() { if(MEMORY.maxSize()!=MEMORY_KB) MEMORY.resize(MEMORY_KB); }
     public static Bitmap getDisk(Context context, String key) {
         if (context == null || key == null) return null;
         Bitmap memory = getMemory(key); if (memory != null) return memory;

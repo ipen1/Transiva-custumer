@@ -27,19 +27,7 @@ public final class TransivaImageExecutor {
             2, 2, 20L, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(40),
             FACTORY,
-            (task, executor) -> {
-                if (executor.isShutdown()) {
-                    throw new RejectedExecutionException("Transiva image pool is shutdown");
-                }
-                Runnable dropped = executor.getQueue().poll();
-                if (dropped instanceof Future<?>) {
-                    try { ((Future<?>) dropped).cancel(true); } catch (Throwable ignored) {}
-                }
-                // Prefer the newest/bound-to-current-screen image. Never run on the UI caller.
-                if (!executor.getQueue().offer(task)) {
-                    throw new RejectedExecutionException("Transiva image queue saturated");
-                }
-            });
+            new ThreadPoolExecutor.AbortPolicy());
 
     static { POOL.allowCoreThreadTimeOut(true); }
 

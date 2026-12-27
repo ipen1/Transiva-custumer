@@ -162,6 +162,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         applyFloatingRideInsets();
     }
 
+    private int appliedPaddingLeft=-1, appliedPaddingTop=-1, appliedPaddingBottom=-1;
+
     private void applyFloatingRideInsets() {
         if (!floatingRideChrome || getWidth()<=0 || getHeight()<=0) return;
         // IME and split screen can transiently make the viewport very short.
@@ -181,7 +183,10 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
             if(landingRing!=null){landingRing.setTranslationX(nextX);landingRing.setTranslationY(nextY);}
             refreshPinHover();
         }
-        if(googleMap!=null) googleMap.setPadding(left,top,0,bottom);
+        if(googleMap!=null && (appliedPaddingLeft!=left || appliedPaddingTop!=top || appliedPaddingBottom!=bottom)) {
+            googleMap.setPadding(left,top,0,bottom);
+            appliedPaddingLeft=left; appliedPaddingTop=top; appliedPaddingBottom=bottom;
+        }
         TransivaMapLayers.positionFloatingRide(this,top);
         LayoutParams badge=(LayoutParams)networkBadge.getLayoutParams();
         int badgeTop=top+dp(6);
@@ -360,6 +365,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     public void onMapReady(GoogleMap map) {
         if(mapDestroyed)return;
         googleMap = map;
+        appliedPaddingLeft=appliedPaddingTop=appliedPaddingBottom=-1;
         if(merchantClusters!=null)merchantClusters.close();
         merchantClusters=new MerchantMapClusters(this,map,this::icon);
         if(localRoadOverlay!=null)localRoadOverlay.close();

@@ -40,6 +40,8 @@ public class TransivaCustomerApplication extends Application implements Applicat
     @Override public void onActivityResumed(Activity activity) {
         FcmReadinessBanner.attach(activity);
         currentActivity = new WeakReference<>(activity);
+        ImageMemoryDiskCache.restoreForegroundBudget();
+        VisualFrameMetricsV91.resume(activity);
         CustomerPerformanceMetrics.resumed(activity);
         TransivaCrashReporter.screen(activity);
         CustomerAnalytics.screen(activity, activity.getClass().getSimpleName());
@@ -48,6 +50,7 @@ public class TransivaCustomerApplication extends Application implements Applicat
         AppUpdateRuntimeGate.onActivityResumed(activity);
         NetworkStatusBanner.attach(activity);
         if (activity instanceof SplashActivity || activity instanceof UpdateDownloadActivity) return;
+        VisualFrameMetricsV91.warmOnce();
         SessionManager chatSession = new SessionManager(this);
         if (chatSession.isLoggedIn() && "customer".equalsIgnoreCase(chatSession.getRole())) {
             try { CustomerChatNotificationPoller.start(this, Integer.parseInt(chatSession.getUserId())); }
@@ -114,6 +117,7 @@ public class TransivaCustomerApplication extends Application implements Applicat
     @Override public void onActivityCreated(Activity activity, Bundle state) { RupiahGoldText.install(activity); }
     @Override public void onActivityStarted(Activity activity) { }
     @Override public void onActivityPaused(Activity activity) {
+        VisualFrameMetricsV91.pause(activity);
         FcmReadinessBanner.detach(activity);
         NetworkStatusBanner.detach(activity);
         Activity current = currentActivity.get();
@@ -128,6 +132,7 @@ public class TransivaCustomerApplication extends Application implements Applicat
         super.onTrimMemory(level);
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
                 || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            ImageMemoryDiskCache.trimHiddenMemory();
             ImageMemoryDiskCache.clearMemory();
             StableRouteEngine.clearVisualCache();
         } else if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {

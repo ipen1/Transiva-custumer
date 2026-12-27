@@ -15,6 +15,22 @@ public final class RemoteImageLoader {
     private static final long MAX_DOWNLOAD = 20L * 1024L * 1024L;
     // Weak keys; only identity tokens are read on workers, never Android view state.
     private static final java.util.WeakHashMap<ImageView,Object> BINDINGS = new java.util.WeakHashMap<>();
+    private static final ImageRequestFanoutV91<Subscriber> REQUESTS=new ImageRequestFanoutV91<>(42,64);
+    private static final class Subscriber {
+        final WeakReference<ImageView> target;
+        final Object binding;
+        final Context app;
+        final CustomerSessionGuard session;
+        final boolean privateMedia;
+        Subscriber(ImageView view,Object binding,Context app,CustomerSessionGuard session,boolean privateMedia){
+            this.target=new WeakReference<>(view);this.binding=binding;this.app=app;this.session=session;this.privateMedia=privateMedia;
+        }
+        boolean live(){return stillBound(target,binding);}
+        void deliver(Bitmap bitmap){post(target,binding,bitmap,app,session,privateMedia);}
+    }
+    private static void deliver(ImageRequestFanoutV91.Group<Subscriber> group,Bitmap bitmap){
+        for(Subscriber subscriber:REQUESTS.finish(group))if(subscriber.live())subscriber.deliver(bitmap);
+    }
     private RemoteImageLoader() { }
     private static boolean stillBound(WeakReference<ImageView> target, Object binding) {
         ImageView current = target.get();
@@ -42,15 +58,19 @@ public final class RemoteImageLoader {
         String cacheKey = namespace + ":" + clean + "#sample=" + edge;
         Bitmap memory = ImageMemoryDiskCache.getMemory(cacheKey);
         if (memory != null) { if(!privateMedia||session.matches(app))view.setImageBitmap(memory); return; }
-        WeakReference<ImageView> target = new WeakReference<>(view);
+        Subscriber subscriber=new Subscriber(view,binding,app,session,privateMedia);
+        ImageRequestFanoutV91.Join<Subscriber> joined=REQUESTS.join(cacheKey,subscriber,Subscriber::live);
+        if(joined==null||!joined.leader)return;
+        ImageRequestFanoutV91.Group<Subscriber> group=joined.group;
         try {
             TransivaImageExecutor.execute(() -> {
-                if (!stillBound(target, binding)) return;
                 HttpURLConnection c = null; File temporary = null;
                 try {
+                    if(!REQUESTS.hasLive(group,Subscriber::live))return;
+                    if(privateMedia&&!session.matches(app))return;
                     Bitmap cached = ImageMemoryDiskCache.getDisk(app, cacheKey);
-                    if (cached != null) { post(target, binding, cached, app, session, privateMedia); return; }
-                    if (!stillBound(target, binding)) return;
+                    if (cached != null) { deliver(group,cached); return; }
+                    if (!REQUESTS.hasLive(group,Subscriber::live)) return;
                     URL endpoint = new URL(clean);
                     if (!"https".equalsIgnoreCase(endpoint.getProtocol())) return;
                     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
@@ -81,11 +101,11 @@ public final class RemoteImageLoader {
                         while ((n = in.read(buffer)) != -1) {
                             total += n;
                             if (total > MAX_DOWNLOAD || Thread.currentThread().isInterrupted()
-                                    || System.nanoTime() > deadline || !stillBound(target, binding)) return;
+                                    || System.nanoTime() > deadline || !REQUESTS.hasLive(group,Subscriber::live)) return;
                             out.write(buffer, 0, n);
                         }
                     }
-                    if (!stillBound(target, binding)) return;
+                    if (!REQUESTS.hasLive(group,Subscriber::live)) return;
                     BitmapFactory.Options options = new BitmapFactory.Options();
                     options.inJustDecodeBounds = true;
                     BitmapFactory.decodeFile(temporary.getAbsolutePath(), options);
@@ -97,16 +117,17 @@ public final class RemoteImageLoader {
                     if (bitmap == null) return;
                     if(privateMedia&&!session.matches(app))return;
                     ImageMemoryDiskCache.put(app, cacheKey, bitmap);
-                    post(target, binding, bitmap, app, session, privateMedia);
+                    deliver(group,bitmap);
                 } catch (Exception ignored) {
                 } catch (OutOfMemoryError lowMemory) {
                     ImageMemoryDiskCache.clearMemory();
                 } finally {
                     if (c != null) c.disconnect();
                     if (temporary != null) temporary.delete();
+                    REQUESTS.finish(group); // Removes failed/abandoned groups; never removes a newer leader.
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException busy) { /* Keep placeholder. */ }
+        } catch (java.util.concurrent.RejectedExecutionException busy) { REQUESTS.finish(group); /* Keep placeholder. */ }
     }
     private static void post(WeakReference<ImageView> target, Object binding, Bitmap bitmap, Context app, CustomerSessionGuard session, boolean privateMedia) {
         ImageView view = target.get();

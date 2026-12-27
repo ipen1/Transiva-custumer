@@ -36,11 +36,11 @@ public class WalletRuntimeCheck {
   CustomerServerConnectionMonitor monitor=CustomerServerConnectionMonitor.shared();String[] first={""},second={""};
   CustomerServerConnectionMonitor.Listener l1=(c,m)->first[0]=c,l2=(c,m)->second[0]=c;
   monitor.subscribe(context,l1);monitor.subscribe(context,l2);check(TransivaNetworkExecutor.submissions==1,"two visible indicators share one probe");
-  TransivaNetworkExecutor.reject();check("#EF4444".equals(first[0])&&first[0].equals(second[0]),"probe result broadcasts consistently");
+  TransivaNetworkExecutor.reject();check("#FBBF24".equals(first[0])&&first[0].equals(second[0]),"single transient failure remains degraded, broadcasts consistently");
   monitor.unsubscribe(l1);monitor.unsubscribe(l2);monitor.subscribe(context,l1);
-  check(TransivaNetworkExecutor.submissions==1&&"#EF4444".equals(first[0]),"tab switch reuses fresh server snapshot");
+  check(TransivaNetworkExecutor.submissions==1&&"#FBBF24".equals(first[0]),"tab switch reuses fresh server snapshot");
   monitor.refresh();check(TransivaNetworkExecutor.submissions==2,"manual refresh starts only one new probe");
-  android.os.Handler.advance(12000);check(TransivaNetworkExecutor.pending.isCancelled()&&"#EF4444".equals(first[0]),"probe deadline cancels queued work and marks disconnected");
+  android.os.Handler.advance(16000);check(TransivaNetworkExecutor.pending.isCancelled()&&"#FBBF24".equals(first[0]),"probe deadline cancels queued work; repeated failure remains degraded");
   TransivaNetworkMonitor.update(TransivaNetworkMonitor.State.OFFLINE);int before=TransivaNetworkExecutor.submissions;monitor.refresh();check(before==TransivaNetworkExecutor.submissions,"offline status does not enqueue network probe");
   monitor.unsubscribe(l1);check(TransivaNetworkMonitor.listeners.isEmpty(),"hidden indicators release network subscription");
   System.out.println("PASS "+checks+" wallet/connection fixture scenarios");

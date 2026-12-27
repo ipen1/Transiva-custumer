@@ -6,6 +6,7 @@ class SessionManager {
 }
 class TransivaNetworkExecutor {
  static int submissions;static Runnable rejected;static FutureTask<?> pending;
+ static Future<?> executeHealth(Runnable work,Runnable rejection){return execute(work,rejection);}
  static Future<?> execute(Runnable work,Runnable rejection){submissions++;rejected=rejection;pending=new FutureTask<>(work,null);return pending;}
  static void reject(){rejected.run();}
 }

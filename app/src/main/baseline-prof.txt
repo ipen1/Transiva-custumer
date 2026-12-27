@@ -1,0 +1,6 @@
+HSPLcom/transiva/app/TransivaCustomerApplication;->onCreate()V
+HSPLcom/transiva/app/CustomerStartupManager;->installCritical(Landroid/app/Application;)V
+HSPLcom/transiva/app/CustomerAdaptiveActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/transiva/app/SplashActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/transiva/app/CustomerWindowPolicy;->install(Landroid/app/Activity;)V
+HSPLcom/transiva/app/CustomerWindowPolicy;->state(Landroid/view/Window;)Lcom/transiva/app/CustomerWindowPolicy$State;

@@ -1,0 +1,34 @@
+plugins { id 'com.android.test' }
+
+android {
+    namespace 'com.transiva.benchmark'
+    compileSdk 36
+    defaultConfig {
+        minSdk 28
+        targetSdk 36
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    targetProjectPath ':app'
+    flavorDimensions 'distribution'
+    productFlavors {
+        play { dimension 'distribution' }
+    }
+    buildTypes {
+        benchmark { debuggable true }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    experimentalProperties["android.experimental.self-instrumenting"] = true
+}
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        variant.enable = variant.buildType == 'benchmark'
+    }
+}
+dependencies {
+    implementation 'androidx.test:runner:1.6.2'
+    implementation 'androidx.test.ext:junit:1.2.1'
+    implementation 'androidx.benchmark:benchmark-macro-junit4:1.3.4'
+}

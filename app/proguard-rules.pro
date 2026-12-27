@@ -96,6 +96,17 @@
 # to com.transiva.app.IncomingCallNotifier.channels/build by their Java names.
 -keep class com.transiva.app.IncomingCallNotifier { *; }
 
+# V9.1.4 / build #1664: Firebase discovers registrars listed in manifest
+# metadata by Class.forName + getDeclaredConstructor(). Preserve the name,
+# no-arg constructor and interface dispatch. Never suppress missing Firebase
+# in the release smoke test: Crashlytics and Messaging must still initialize.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+    public java.util.List getComponents();
+}
+-keep class com.google.firebase.crashlytics.CrashlyticsRegistrar { *; }
+-keep class com.google.firebase.components.ComponentDiscoveryService { <init>(); }
+
 # V9.1.3 / build #1660: AGP 9 strict R8 no longer implicitly retains
 # a no-argument constructor for class-only keep rules. Room computes the
 # generated implementation name and creates it reflectively during Startup.

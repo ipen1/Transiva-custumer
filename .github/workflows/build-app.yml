@@ -307,7 +307,9 @@ jobs:
         run: bash tools/reliability/ensure_android_sdk_v91.sh
 
       - name: Verify V9 protected routing, fare and order core
-        run: python3 tools/reliability/verify_v90_protected_core.py
+        run: |
+          python3 tools/reliability/verify_v90_protected_core.py
+          python3 tools/reliability/verify_v92_handoff.py
 
       - name: Decode Keystore
         shell: bash

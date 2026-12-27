@@ -19,7 +19,7 @@
   "app/src/main/java/com/transiva/app/CustomerQueuedOrderActivity.java": "8bfa0997cc0b2171a01a69f914f41e2ffc96040af190942634ac9babdeecb029",
   "app/src/main/java/com/transiva/app/CustomerStopPricing.java": "2ea6fe796726f5f7de4cb4fe0e214bbc9e15460008ef375e879ed5ef6994f1da",
   "app/src/main/java/com/transiva/app/CustomerTripActivity.java": "c861709bae4bc0c0782be9844448e771816a592df1189aaf555bf9b883efa5dc",
-  "app/src/main/java/com/transiva/app/CustomerTripActivityScreenCore.java": "8eb5eae1a64ce35e7658872ac9061574f56af45036f46a9b8c8449609af3b22b",
+  "app/src/main/java/com/transiva/app/CustomerTripActivityScreenCore.java": "4fc9a4cf4ebbedd3740b30a5ee29fabb0fb1c82e412e40a5fac71d120d15cd9a",
   "app/src/main/java/com/transiva/app/CustomerTripAppreciation.java": "25f76f3cebe01c7fbc09f600d4325c603e82a43a1c958520ed1e8a66dc184f09",
   "app/src/main/java/com/transiva/app/CustomerTripRoutePolicy.java": "59d3a14497dcdba72a950f90eed88bf95addd3f4f7a9dfecf9c5a2cdb437ea17",
   "app/src/main/java/com/transiva/app/CustomerWalletCoordinator.java": "795b4c69d4f3aa69e166f9e17780cb4f67e5ced5d5a020845306ef48638416a2",

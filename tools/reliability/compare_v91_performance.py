@@ -10,7 +10,9 @@ def compare(current):
     for key,old in BASELINE.items():
         value=current.get(key)
         if isinstance(value,(float,int)) and value>=0:
-            metrics[key]={"v90":old,"v91":value,"change_percent":round((value-old)*100/old,2)}
+            prior={"cold_launch_p50_ms":1180,"cold_launch_p95_ms":1465,"process_pss_kb":46407}[key]
+            metrics[key]={"v90":old,"v915":prior,"current":value,"change_percent":round((value-old)*100/old,2),
+                          "change_vs_v915_percent":round((value-prior)*100/prior,2)}
     return {"baseline":"V9.0 GitHub build #1636 API36","current_result":current.get("result"),"metrics":metrics,
             "note":"CI emulator variance; not a production measurement or proof of improvement."}
 if __name__=="__main__":

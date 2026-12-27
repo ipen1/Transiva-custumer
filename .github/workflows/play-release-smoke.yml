@@ -34,6 +34,7 @@ jobs:
           gradle :app:clean :app:assemblePlayRelease :app:assemblePlayReleaseAndroidTest :app:testPlayReleaseUnitTest :app:lintPlayRelease :app:lintDirectRelease -PtransivaLocalVerification
           python3 tools/reliability/verify_webrtc_jni.py app/build/outputs/mapping/playRelease/mapping.txt
           python3 tools/reliability/verify_release_runner.py app/build/outputs/apk/play/release/app-play-release.apk app/build/outputs/apk/androidTest/play/release/app-play-release-androidTest.apk --self-test
+          python3 tools/reliability/verify_workmanager_startup.py --self-test app/build/outputs/apk/play/release/app-play-release.apk
           JSON_JAR=$(find "$HOME/.gradle/caches" -path '*/org.json/json/20240303/*/json-20240303.jar' -print -quit)
           export JSON_JAR
           python3 tools/reliability/session_poller_regression.py

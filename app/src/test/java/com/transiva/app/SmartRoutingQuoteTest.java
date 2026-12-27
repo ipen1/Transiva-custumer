@@ -83,7 +83,7 @@ public class SmartRoutingQuoteTest {
         now[0]++;
         assertEquals("",choice.get("pins"));
     }
-    @Test public void automaticRecoveryRunsOnceForCurrentPinsAfterCacheExpiry() throws Exception {
+    @Test public void automaticRecoveryRunsTwiceForCurrentPinsAfterCacheExpiry() throws Exception {
         long[] now={1000L};
         SmartRoutingQuote.Choice choice=new SmartRoutingQuote.Choice(()->now[0]);
         SmartRoutingQuote q=SmartRoutingQuote.parse(fixture().put("route_local_retry_pending",true),"motor",1);
@@ -96,6 +96,10 @@ public class SmartRoutingQuoteTest {
         assertFalse(choice.beginLocalRecovery("different-pins",q));
         assertTrue(choice.beginLocalRecovery("pins",q));
         assertFalse(choice.beginLocalRecovery("pins",q));
+        choice.remember("pins",q);
+        assertTrue(choice.armLocalRecovery("pins",q));
+        assertEquals(18000L,choice.recoveryDelayMs());
+        assertTrue(choice.beginLocalRecovery("pins",q));
         choice.remember("pins",q);
         assertFalse(choice.armLocalRecovery("pins",q));
         choice.remember("different-pins",q);

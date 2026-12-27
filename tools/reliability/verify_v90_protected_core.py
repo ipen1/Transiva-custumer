@@ -2,6 +2,8 @@
 """V9 UI-only migration contract. Update the approved hashes only in a reviewed core release."""
 import hashlib
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,14 +28,15 @@ checks = {
     "play minSdk 24": "minSdk 24" in build,
     "R8 release minification": "minifyEnabled true" in build,
     "release resource shrinking": "shrinkResources true" in build,
-    "optimized shrinking on AGP 8.13": "android.r8.optimizedResourceShrinking=true" in properties,
+    "optimized shrinking on AGP 9": "version '9.0.1'" in (ROOT / "build.gradle").read_text() and "android.r8.optimizedResourceShrinking" not in properties,
     "dynamic Google login resource": "@string/google_web_client_id" in keep,
-    "dynamic map and service images": "@drawable/*" in keep and "@mipmap/*" in keep,
+    "dynamic map and service images": "@drawable/*" not in keep and "@mipmap/*" in keep and all("@drawable/"+name in keep for name in ("map_pickup_pin","map_destination_pin","map_motor_top","splash_screen","tier_gold","ts_48")),
     "unused Places widget removed": "com.google.android.libraries.places.widget.AutocompleteActivity" in manifest and 'tools:node="remove"' in manifest,
     "startup profile": (ROOT / "app/src/main/baseline-prof.txt").is_file(),
 }
 failed = [name for name, passed in checks.items() if not passed]
 if failed:
     raise SystemExit("V9 quality contracts failed: " + ", ".join(failed))
+subprocess.run([sys.executable, str(Path(__file__).with_name("verify_v91_resources.py"))], check=True)
 print(f"V9 quality contracts: {len(checks)} PASS")
 print(f"V9 protected core: {len(approved)} source/manifest hashes PASS")

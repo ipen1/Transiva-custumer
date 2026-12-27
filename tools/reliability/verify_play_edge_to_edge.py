@@ -2,6 +2,7 @@
 """Report deprecated bar setters and cutout writes in the minified Play AAB."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -94,6 +95,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("mapping", type=Path)
+    parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     callers = inspect(args.bundle, args.mapping)
     app_caller_found = False
@@ -103,6 +105,9 @@ def main():
         print(f"{'APP CLASS' if app_class else 'SDK CLASS'} {name} -> {api}")
     if not callers:
         print("No deprecated bar setters or cutout writes found in the bundle DEX.")
+    if args.json:
+        entries = [{"class": name, "api": api, "scope": "app" if name.startswith("com.transiva.app.") else "sdk"} for name, api in sorted(callers)]
+        args.json.write_text(json.dumps({"app_callers": sum(e["scope"] == "app" for e in entries), "sdk_callers": sum(e["scope"] == "sdk" for e in entries), "entries": entries, "note": "Cutout writes are detected regardless of assigned value; SDK callers require dependency review."}, indent=2)+"\n")
     return int(app_caller_found)
 
 

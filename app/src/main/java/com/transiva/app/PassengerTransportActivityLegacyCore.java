@@ -90,9 +90,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private void chooseRoad(){
         SmartRoutingQuote road=pricedRoad;
         if(road==null||!locationQuoteReady||ordering||editingCheckoutPoint)return;
-        String key=routeKey();road.choose(this,hash->{
+        String key=routeKey();
+        if(!road.catalogChecked){routeChoice.clear();fareInputKey="";forceFullRoute=true;nextRouteCatalog=true;requestPaymentQuote();return;}
+        road.chooseCatalog(this,hash->{
             if(road!=pricedRoad||!locationQuoteReady||ordering||!key.equals(routeKey()))return;
-            routeChoice.set(key,hash);fareInputKey="";forceFullRoute=hash==null||hash.isEmpty();requestPaymentQuote();
+            routeChoice.set(key,hash);fareInputKey="";forceFullRoute=hash==null||hash.isEmpty();nextRouteCatalog=forceFullRoute;requestPaymentQuote();
         });
     }
     private String freeStopTime() {
@@ -3170,6 +3172,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private String fareInputKey="";
     private long quoteValidUntil=0L;
     private boolean forceFullRoute;
+    private boolean nextRouteCatalog;
     private JSONObject instantPricing;
     private String instantPricingKey="",instantPricingPending="";
     private long instantPricingUntil=0L,instantPricingRetryAfter=0L;
@@ -3292,6 +3295,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         updateWizardState();
         final String requestedRouteKey=routeKey();
         final String requestedRouteChoice=forceFullRoute?"":routeChoice.requestedChoice(requestedRouteKey);
+        final boolean requestedCatalog=nextRouteCatalog;nextRouteCatalog=false;
         pricedRoad=null;
         if(paymentSummaryText!=null)paymentSummaryText.setVisibility(View.GONE);
         if(!quoteCoordinatesReady()) return;
@@ -3311,7 +3315,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        if (distanceInfoText != null) distanceInfoText.setText(serviceTitle() + " · Menghitung rute");
+        if (distanceInfoText != null) distanceInfoText.setText(requestedCatalog?"Mencari 3 rute…":serviceTitle() + " · Menghitung rute");
         finalPriceText.setContentDescription("Sedang menghitung tarif");
         finalPriceText.setText("Menghitung...");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
@@ -3354,6 +3358,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             payload.put("include_route_geometry", true);
             payload.put("quick_checkout",!forceFullRoute);
             payload.put("full_route_search",forceFullRoute);
+            payload.put("route_catalog",requestedCatalog);
             forceFullRoute=false;
             if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);
             payload.put("payment_method", paymentMethod);
@@ -3432,7 +3437,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     }
 
                     showTripEstimate(distanceKm,Math.max(1.0,durationMinutes));
-                    distanceInfoText.append(road.suffix());
+                    distanceInfoText.append(road.suffix().endsWith("▾")?" · Pilih rute ▾":road.suffix()+" · Pilih rute ▾");
 
                     if (!CustomerFinancialRules.validRideQuote(original, total) || !res.optString("quote_token","").matches("[a-f0-9]{64}")) {
                         paymentSummaryText.setText("Biaya belum tersedia");
@@ -3453,7 +3458,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     if(actualCoins>=0)premiumPointBalance=actualCoins;
                     premiumPointsApplied="hemat".equals(priceMode);
                     SmartRidePremiumUi.points(premiumPointsButton,premiumPointBalance,premiumPointsApplied);
-                    if(routeChoice.armLocalRecovery(requestedRouteKey,road))
+                    if(!requestedCatalog&&!road.catalogChecked&&routeChoice.armLocalRecovery(requestedRouteKey,road))
                         featureRuntime.postDelayed(mainHandler,()->{
                             if(quantumQuoteOwner.matches(this)&&!destroyed&&screenLocationActive&&!ordering&&!editingCheckoutPoint&&!quoteLoading
                                 &&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&pricedRoad==road
@@ -3504,11 +3509,15 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
                     if(res.optInt("stop_fee")>0)info+="\nTermasuk biaya singgah Rp"+formatMoney(res.optInt("stop_fee"))+" • waktu tunggu dihitung terpisah";
                     fareText.setText("Biaya perjalanan: Rp" + formatMoney(total));
-                    if(road.detour||road.etaUncertain||road.options.length()>1){
+                    if(road.detour||road.etaUncertain||road.options.length()>1||road.catalogChecked){
                         paymentSummaryText.setText(road.detour?"Rute memutar · Ketuk jarak untuk periksa pilihan":road.etaUncertain?"ETA berdasarkan model jalan · Ketuk jarak untuk alternatif":"Ketuk jarak untuk pilihan rute");
                         paymentSummaryText.setVisibility(View.VISIBLE);
                         paymentSummaryText.setOnClickListener(v->chooseRoad());
                     }else paymentSummaryText.setVisibility(View.GONE);
+                    if(requestedCatalog&&screenLocationActive&&!ordering&&!editingCheckoutPoint){
+                        if(road.catalogChecked)chooseRoad();
+                        else toastDialog("Server belum mendukung pilihan tiga rute. Periksa versi server.");
+                    }
                 });
             } catch (Exception e) {
                 featureRuntime.post(mainHandler, () -> {

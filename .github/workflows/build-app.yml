@@ -310,6 +310,7 @@ jobs:
         run: |
           python3 tools/reliability/verify_v90_protected_core.py
           python3 tools/reliability/verify_v92_handoff.py
+          python3 tools/reliability/e2ee_device_regression.py
 
       - name: Decode Keystore
         shell: bash

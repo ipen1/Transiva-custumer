@@ -38,17 +38,21 @@ final class SmartRoutingQuote {
         private boolean explicit;
         private long validUntil;
         private String recoveryKey="";
+        private int recoveryAttempts;
+        private boolean recoveryArmed;
+        String requestedChoice(String current){return explicit?get(current):"";}
         String get(String current){
             if(!key.equals(current)||clock.now()>=validUntil)return "";
             return hash;
         }
         void set(String current,String value){
             if(value==null||value.isEmpty()){clear();return;}
-            key=current;hash=value;explicit=true;
+            key=current;hash=value;explicit=true;recoveryArmed=false;
             validUntil=clock.now()+300000L;
         }
         void remember(String current,SmartRoutingQuote road){
-            if(!current.equals(recoveryKey))recoveryKey="";
+            if(!current.equals(recoveryKey)){recoveryKey=current;recoveryAttempts=0;recoveryArmed=false;}
+            recoveryArmed=false;
             boolean preserve=current.equals(key)&&road.hash.equals(hash)
                     &&clock.now()<validUntil;
             if(preserve)return;
@@ -58,16 +62,18 @@ final class SmartRoutingQuote {
             long ttl=!road.localVerified&&road.localRetryPending?5000L:!road.localVerified&&road.detour?20000L:180000L;
             validUntil=clock.now()+ttl;
         }
-        // One automatic local-route retry for the current exact pin sequence.
+        // Two bounded retries per ordered pin/profile key; never override manual choice.
         boolean armLocalRecovery(String current,SmartRoutingQuote road){
-            if(road==null||road.localVerified||!road.localRetryPending||explicit||!current.equals(key)||!road.hash.equals(hash)||current.equals(recoveryKey))return false;
-            recoveryKey=current;return true;
+            if(!current.equals(recoveryKey)){recoveryKey=current;recoveryAttempts=0;recoveryArmed=false;}
+            if(road==null||road.localVerified||!road.localRetryPending||explicit||!current.equals(key)||!road.hash.equals(hash)||recoveryArmed||recoveryAttempts>=2)return false;
+            recoveryArmed=true;return true;
         }
+        long recoveryDelayMs(){return recoveryAttempts==0?5000L:18000L;}
         boolean beginLocalRecovery(String current,SmartRoutingQuote road){
-            if(road==null||explicit||!current.equals(recoveryKey)||!current.equals(key)||!road.hash.equals(hash))return false;
-            clear();return true;
+            if(road==null||explicit||!recoveryArmed||recoveryAttempts>=2||!current.equals(recoveryKey)||!current.equals(key)||!road.hash.equals(hash))return false;
+            recoveryArmed=false;recoveryAttempts++;key="";hash="";explicit=false;validUntil=0;return true;
         }
-        void clear(){key="";hash="";explicit=false;validUntil=0;}
+        void clear(){key="";hash="";explicit=false;validUntil=0;recoveryArmed=false;}
     }
     interface Selection {void selected(String hash);}
     String suffix() {
@@ -88,7 +94,7 @@ final class SmartRoutingQuote {
             double km=option.optDouble("distance_km",Double.NaN);int minutes=option.optInt("duration_minutes",0);
             if(!h.matches("[a-f0-9]{64}")||!Double.isFinite(km)||km<0||minutes<=0||hashes.contains(h))continue;
             String label=option.optString("label","Alternatif");
-            if(!label.equals("Rute terbaik")&&!label.equals("Rute terpendek")&&!label.equals("Rute tercepat"))label="Alternatif";
+            if(!label.equals("Rute terbaik")&&!label.equals("Rute terpendek")&&!label.equals("Rute tercepat")&&!label.equals("Jalan lokal"))label="Alternatif";
             labels.add((hash.equals(h)?"✓ ":"")+label+" · "+String.format(id,"%.1f km · ±%d menit",km,minutes)
                     +(option.optBoolean("local_recovery")?" · Jalan lokal terverifikasi":option.optBoolean("local_verified")?" · Jalan pintas terverifikasi":"google_routes".equals(option.optString("provider_engine"))?" · Google Maps":option.optBoolean("paved_preference")?" · Prioritas aspal":"")
                     +(option.optBoolean("eta_low_confidence")?" (ETA perkiraan)":""));

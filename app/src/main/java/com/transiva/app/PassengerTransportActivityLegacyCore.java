@@ -86,7 +86,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private JSONObject finalFareQuote;
     private SmartRoutingQuote pricedRoad;
     private final SmartRoutingQuote.Choice routeChoice=new SmartRoutingQuote.Choice();
-    private String routeKey(){return SmartRoutingQuote.key(pickupLat,pickupLng,deliveryLat,deliveryLng,ecosystemFeatures.waypoints);}
+    private String routeKey(){return (isCarService()?"car|":"motor|")+SmartRoutingQuote.key(pickupLat,pickupLng,deliveryLat,deliveryLng,ecosystemFeatures.waypoints);}
     private void chooseRoad(){
         SmartRoutingQuote road=pricedRoad;
         if(road==null||!locationQuoteReady||ordering||editingCheckoutPoint)return;
@@ -3291,7 +3291,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         premiumPointsApplied=false;SmartRidePremiumUi.points(premiumPointsButton,premiumPointBalance,false);
         updateWizardState();
         final String requestedRouteKey=routeKey();
-        final String requestedRouteChoice=forceFullRoute?"":routeChoice.get(requestedRouteKey);
+        final String requestedRouteChoice=forceFullRoute?"":routeChoice.requestedChoice(requestedRouteKey);
         pricedRoad=null;
         if(paymentSummaryText!=null)paymentSummaryText.setVisibility(View.GONE);
         if(!quoteCoordinatesReady()) return;
@@ -3460,7 +3460,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                                 &&routeChoice.beginLocalRecovery(requestedRouteKey,road)){
                                 fareInputKey="";forceFullRoute=true;requestPaymentQuote();
                             }
-                        },8000L);
+                        },routeChoice.recoveryDelayMs());
                     final long refreshDelay=Math.max(1000L,quoteValidUntil-android.os.SystemClock.elapsedRealtime()-15000L);
                     featureRuntime.postDelayed(mainHandler,()->{if(!destroyed&&screenLocationActive&&!ordering&&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&quoteCoordinatesReady()){fareInputKey="";requestPaymentQuote();}},refreshDelay);
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));

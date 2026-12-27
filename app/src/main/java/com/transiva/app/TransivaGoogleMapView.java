@@ -1586,7 +1586,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     void drawCheckoutRoute(JSONArray geometry, List<Integer> legEnds, String selection) {
         if (!isReady() || pickerVisible || pickupMarker == null || deliveryMarker == null || geometry == null) return;
         String geometryKey = selection + '|' + geometry;
-        if (geometryKey.equals(checkoutGeometry)) return;
+        if (geometryKey.equals(checkoutGeometry) && routePolyline != null && checkoutCasing != null) {applyCheckoutRouteColors();return;}
         List<LatLng> points = routePoints(geometry);
         if (points.size() < 2) return;
         if(floatingRideChrome && shopDeliveryClick!=null && !waypointMarkers.isEmpty()

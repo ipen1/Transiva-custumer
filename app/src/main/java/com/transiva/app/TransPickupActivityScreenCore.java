@@ -97,13 +97,13 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private final CustomerFareQuoteGate pickupFareGate=new CustomerFareQuoteGate();
     private SmartRoutingQuote pricedRoad;
     private final SmartRoutingQuote.Choice routeChoice=new SmartRoutingQuote.Choice();
-    private String routeKey(){return SmartRoutingQuote.key(pickupLat,pickupLng,deliveryLat,deliveryLng,waypoints);}
+    private String routeKey(){return vehicleType+"|"+SmartRoutingQuote.key(pickupLat,pickupLng,deliveryLat,deliveryLng,waypoints);}
     private void chooseRoad(){
         SmartRoutingQuote road=pricedRoad;
         if(road==null||submittingOrder||!pickupFareGate.hasQuote(currentPickupQuoteKey()))return;
         String key=routeKey();road.choose(this,hash->{
             if(road!=pricedRoad||submittingOrder||!key.equals(routeKey()))return;
-            routeChoice.set(key,hash);calculateOngkir();
+            routeChoice.set(key,hash);nextSendFullSearch=hash==null||hash.isEmpty();calculateOngkir();
         });
     }
     private boolean pickupScreenClosed;
@@ -983,7 +983,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         final long quoteTicket=pickupFareGate.begin(quoteKey);
         final boolean fullSearch=nextSendFullSearch;nextSendFullSearch=false;
         final String requestedRouteKey=routeKey();
-        final String requestedRouteChoice=routeChoice.get(requestedRouteKey);
+        final String requestedRouteChoice=routeChoice.requestedChoice(requestedRouteKey);
         pricedRoad=null;
         deliveryFee=0;distanceKm=0;
         distanceText.setText("");
@@ -1038,7 +1038,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                                 &&routeChoice.beginLocalRecovery(requestedRouteKey,road)){
                                 nextSendFullSearch=true;calculateOngkir();
                             }
-                        },8000L);
+                        },routeChoice.recoveryDelayMs());
                 });
             }catch(Exception e){networkScope.post(mainHandler,()->{
                 if(!isPickupQuoteCurrent(quoteTicket,quoteKey))return;

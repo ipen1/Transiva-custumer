@@ -310,7 +310,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         if(road==null||ordering||!shopFareGate.hasQuote(currentShopQuoteKey()))return;
         String key=routeChoiceKey();road.choose(this,hash->{
             if(road!=quotedRoute||ordering||!key.equals(routeChoiceKey()))return;
-            routeChoice.set(key,hash);requestPaymentQuote();
+            routeChoice.set(key,hash);nextShopFullSearch=hash==null||hash.isEmpty();requestPaymentQuote();
         });
     }
 
@@ -1789,7 +1789,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         final double quoteDeliveryLat=deliveryLat, quoteDeliveryLng=deliveryLng;
         final JSONArray quoteStops=shopWaypoints();
         final String requestedRouteKey=routeChoiceKey();
-        final String requestedRouteChoice=routeChoice.get(requestedRouteKey);
+        final String requestedRouteChoice=routeChoice.requestedChoice(requestedRouteKey);
         final String quotePaymentMethod=paymentMethod;
         final String quoteVoucher=voucherInput==null?"":voucherInput.getText().toString().trim().toUpperCase(Locale.US);
         if (orderBtn != null) {
@@ -1911,7 +1911,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                                 &&quotedRoute==route&&routeChoice.beginLocalRecovery(requestedRouteKey,route)){
                                 nextShopFullSearch=true;requestPaymentQuote();
                             }
-                        },8000L);
+                        },routeChoice.recoveryDelayMs());
                     royaltyOriginalFare=original;
                     int voucherDiscount=jsonInt(res,"voucher_discount",Math.max(0,discount-jsonInt(res,"hemat_discount",0)));
                     shopVoucherLabel(voucherDiscount>0?"Hemat Rp"+formatMoney(voucherDiscount):(voucherInput.getText().toString().trim().isEmpty()?"Voucher":"Voucher dipilih"));

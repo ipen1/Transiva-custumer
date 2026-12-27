@@ -25,4 +25,6 @@ dependencyResolutionManagement {
 rootProject.name = "Transiva-Customer"
 include ':app'
 
-include ':antar-kilat-test'
+// The old antar-kilat-test directory is absent; Gradle 9 rejects it.
+if (file('antar-kilat-test/build.gradle').isFile()) include ':antar-kilat-test'
+if (providers.gradleProperty('transivaBenchmark').isPresent()) include ':macrobenchmark'

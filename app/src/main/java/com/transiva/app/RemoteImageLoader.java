@@ -39,7 +39,8 @@ public final class RemoteImageLoader {
     }
     public static void loadCenterCrop(ImageView view, String url, int fallback) { load(view, url, fallback, true); }
     public static void loadPreserveScale(ImageView view, String url, int fallback) { load(view, url, fallback, false); }
-    private static void load(ImageView view, String url, int fallback, boolean crop) {
+    private static void load(ImageView view, String url, int fallback, boolean crop) { load(view,url,fallback,crop,true); }
+    private static void load(ImageView view, String url, int fallback, boolean crop, boolean retry) {
         if (view == null) return;
         String clean = ImageUrlResolver.resolve(url);
         Context app = view.getContext().getApplicationContext();
@@ -60,7 +61,8 @@ public final class RemoteImageLoader {
         if (memory != null) { if(!privateMedia||session.matches(app))view.setImageBitmap(memory); return; }
         Subscriber subscriber=new Subscriber(view,binding,app,session,privateMedia);
         ImageRequestFanoutV91.Join<Subscriber> joined=REQUESTS.join(cacheKey,subscriber,Subscriber::live);
-        if(joined==null||!joined.leader)return;
+        if(joined==null){if(retry)retryVisible(subscriber,url,fallback,crop);return;}
+        if(!joined.leader)return;
         ImageRequestFanoutV91.Group<Subscriber> group=joined.group;
         try {
             TransivaImageExecutor.execute(() -> {
@@ -127,7 +129,14 @@ public final class RemoteImageLoader {
                     REQUESTS.finish(group); // Removes failed/abandoned groups; never removes a newer leader.
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException busy) { REQUESTS.finish(group); /* Keep placeholder. */ }
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            for(Subscriber waiting:REQUESTS.finish(group))if(retry)retryVisible(waiting,url,fallback,crop);
+        }
+    }
+    private static void retryVisible(Subscriber sub,String url,int fallback,boolean crop){
+        ImageView view=sub.target.get();if(view==null)return;
+        view.postDelayed(()->{ImageView current=sub.target.get();if(current!=null&&sub.live()&&current.isShown()&&current.isAttachedToWindow()&&sub.session.matches(sub.app))
+            load(current,url,fallback,crop,false);},450L);
     }
     private static void post(WeakReference<ImageView> target, Object binding, Bitmap bitmap, Context app, CustomerSessionGuard session, boolean privateMedia) {
         ImageView view = target.get();

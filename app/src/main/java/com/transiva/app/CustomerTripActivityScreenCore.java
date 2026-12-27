@@ -555,7 +555,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                 } else {
                     JSONObject payload = new JSONObject().put("order_id", orderId)
                             .put("include_terminal", true);
-                    res = postJson(CHECK_STATUS_URL, payload);
+                    res = TransivaHttpRepository.tripStatusRead(this, CHECK_STATUS_URL, payload, TIMEOUT_MS);
                 }
                 featureRuntime.post(mainHandler, () -> {
                     if (generation != trackingGeneration.get() || isFinishing() || isDestroyed()) return;
@@ -564,7 +564,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                         consecutiveTrackingFailures = 0;
                         handleStatusResponse(res);
                     } else if (statusText != null) {
-                        consecutiveTrackingFailures = 1;
+                        consecutiveTrackingFailures = Math.min(4,consecutiveTrackingFailures+1);
                         if (entertainment != null) entertainment.reconnecting();
                         statusText.setVisibility(View.VISIBLE);
                         String message = res.optString("message", "");
@@ -579,7 +579,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                 featureRuntime.post(mainHandler, () -> {
                     if (generation != trackingGeneration.get() || isFinishing() || isDestroyed()) return;
                     setLoading(false);
-                    consecutiveTrackingFailures = 1;
+                    consecutiveTrackingFailures = Math.min(4,consecutiveTrackingFailures+1);
                     if (entertainment != null) entertainment.reconnecting();
                     if (statusText != null) { statusText.setVisibility(View.VISIBLE); statusText.setText("Koneksi tracking belum stabil. Mencoba lagi..."); }
                 });
@@ -758,7 +758,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                 res.optString("pickup_address"), "Lokasi penjemputan");
         tripDeliveryLabel = firstNonEmpty(order.optString("delivery_name"), order.optString("delivery_address"),
                 order.optString("destination_address"), res.optString("delivery_address"), "Tujuan");
-        agreedServerRoute=order.optJSONObject("server_route");
+        if(order.has("server_route")) agreedServerRoute=order.optJSONObject("server_route");
         JSONObject incomingRoute=order.optJSONObject("live_server_route");
         String incomingRevision=incomingRoute==null?"":incomingRoute.optString("revision","");
         String oldRevision=liveServerRoute==null?"":liveServerRoute.optString("revision","");
@@ -872,7 +872,8 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         }
 
         if (!validCoord(lastDriverLat, lastDriverLng) && (validCoord(pickupLat, pickupLng) || validCoord(deliveryLat, deliveryLng))) {
-            tripInfoText.setText("Titik penjemputan dan pengantaran siap. Menunggu lokasi driver terbaru...");
+            if(!CustomerOrderState.targetsDelivery(lastStatus)||!drawAgreedServerRoute())
+                tripInfoText.setText("Titik penjemputan dan pengantaran siap. Menunggu lokasi driver terbaru...");
         }
     }
 
@@ -954,7 +955,15 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     protected boolean drawAgreedServerRoute(){
         JSONObject payload=agreedServerRoute==null?null:agreedServerRoute.optJSONObject("route");JSONArray routes=payload==null?null:payload.optJSONArray("routes");JSONObject route=routes==null?null:routes.optJSONObject(0);
         JSONObject geometry=route==null?null:route.optJSONObject("geometry");JSONArray coords=geometry==null?null:geometry.optJSONArray("coordinates");
-        if(mapView==null||!mapReady||coords==null||coords.length()<2)return false;
+        JSONObject meta=payload==null?null:payload.optJSONObject("transiva");
+        String hash=agreedServerRoute==null?"":agreedServerRoute.optString("route_hash");
+        if(!hash.matches("[a-f0-9]{64}")||meta==null||!hash.equals(meta.optString("route_hash")))return false;
+        if(mapView==null||!mapReady||coords==null||coords.length()<2||coords.length()>50000
+                ||agreedServerRoute.optBoolean("navigation_revoked"))return false;
+        JSONArray first=coords.optJSONArray(0),end=coords.optJSONArray(coords.length()-1);
+        if(first==null||end==null||!validCoord(pickupLat,pickupLng)||!validCoord(deliveryLat,deliveryLng)
+                ||distanceMeters(pickupLat,pickupLng,first.optDouble(1,Double.NaN),first.optDouble(0,Double.NaN))>150
+                ||distanceMeters(deliveryLat,deliveryLng,end.optDouble(1,Double.NaN),end.optDouble(0,Double.NaN))>150)return false;
         JSONArray points = new JSONArray();
         try {
             for (int i = 0; i < coords.length(); i++) {
@@ -1003,8 +1012,12 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         return true;
     }
     protected void requestStableRoute(double toLat,double toLng,boolean force){
+        // The checkout snapshot is the agreed route, not a fresh Valhalla estimate.
+        if(CustomerOrderState.targetsDelivery(lastStatus)&&drawAgreedServerRoute()){
+            if(routeRequestInFlight)routeGeneration.incrementAndGet();
+            return;
+        }
         if(drawSharedDriverRoute(toLat,toLng))return;
-        if("legacy".equals(activeRouteProfile)&&CustomerOrderState.targetsDelivery(lastStatus)&&drawAgreedServerRoute())return;
         if(mapView==null || !mapReady || !validCoord(lastDriverLat,lastDriverLng) || !validCoord(toLat,toLng)) return;
         if(routeRequestInFlight) return;
         long now=System.currentTimeMillis();

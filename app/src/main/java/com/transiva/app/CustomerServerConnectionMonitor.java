@@ -27,6 +27,8 @@ final class CustomerServerConnectionMonitor {
     private long completedAt;
     private boolean hasResult;
     private boolean healthy;
+    private int failures;
+
     private String color="#FBBF24", message="Menghubungkan ke server Transiva";
     private TransivaNetworkMonitor.State previous;
     private final Runnable poll=this::check;
@@ -50,9 +52,9 @@ final class CustomerServerConnectionMonitor {
             hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return;
         }
         long age=SystemClock.elapsedRealtime()-completedAt;
-        long ttl=healthy?30000L:15000L;
+        long ttl=healthy?30000L:Math.min(30000L,2000L*(1L<<failures));
         if (hasResult && age>=0 && age<ttl) {
-            publish(healthy?"#22C55E":"#EF4444",healthy?"Terhubung • pemeriksaan server/database terakhir berhasil":"Terputus • server belum dapat dihubungi");
+            publish(healthy?"#22C55E":failures<3?"#FBBF24":"#EF4444",healthy?"Terhubung • pemeriksaan server/database terakhir berhasil":failures<3?"Server sedang diperiksa • mencoba kembali":"Terputus • server belum dapat dihubungi");
             main.postDelayed(poll,ttl-age);
         }
         else check();
@@ -69,13 +71,13 @@ final class CustomerServerConnectionMonitor {
         main.removeCallbacks(poll);
         if (!TransivaNetworkMonitor.isOnline()) { hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return; }
         busy=true; final long token=++generation;
-        publish("#FBBF24", "Menghubungkan ke server Transiva");
-        main.postDelayed(deadline,12000L);
-        request=TransivaNetworkExecutor.execute(() -> {
+        if(!healthy)publish("#FBBF24", "Menghubungkan ke server Transiva");
+        main.postDelayed(deadline,16000L);
+        request=TransivaNetworkExecutor.executeHealth(() -> {
             boolean result=false; HttpURLConnection candidate=null;
             try {
                 candidate=(HttpURLConnection)new URL("https://transiva.my.id/server/customer_connection_status.php").openConnection();
-                candidate.setConnectTimeout(5000); candidate.setReadTimeout(5000);
+                candidate.setConnectTimeout(7000); candidate.setReadTimeout(7000);
                 candidate.setInstanceFollowRedirects(false); candidate.setUseCaches(false);
                 candidate.setRequestProperty("Accept","application/json"); candidate.setRequestProperty("Cache-Control","no-cache, no-store");
                 synchronized(lock) { if(!active||token!=generation)return; connection=candidate; }
@@ -92,8 +94,9 @@ final class CustomerServerConnectionMonitor {
         if(!active||token!=generation||(!busy&&!timedOut))return;
         busy=false; request=null; main.removeCallbacks(deadline);
         hasResult=true; healthy=result; completedAt=SystemClock.elapsedRealtime();
-        publish(result?"#22C55E":"#EF4444",result?"Terhubung • pemeriksaan server/database terakhir berhasil":"Terputus • server belum dapat dihubungi");
-        main.postDelayed(poll,result?30000L:15000L);
+        failures=result?0:Math.min(5,failures+1);
+        publish(result?"#22C55E":failures<3?"#FBBF24":"#EF4444",result?"Terhubung • pemeriksaan server/database terakhir berhasil":failures<3?"Server sedang diperiksa • mencoba kembali":"Terputus • server belum dapat dihubungi");
+        main.postDelayed(poll,result?30000L:Math.min(30000L,2000L*(1L<<failures)));
     }
     private void cancel() {
         ++generation; busy=false; main.removeCallbacks(deadline);

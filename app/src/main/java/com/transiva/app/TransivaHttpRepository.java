@@ -158,6 +158,14 @@ public final class TransivaHttpRepository {
         if(SystemClock.elapsedRealtime()+delay+1000>=limit.endAt)throw new java.net.SocketTimeoutException("Waktu permintaan tarif habis");
         Thread.sleep(delay);
     }
+    static JSONObject tripStatusRead(Context context,String url,JSONObject body,int timeoutMs)throws Exception {
+        if(!NetworkSafetyRules.maySendCredentials(url)||!"/server/check_order_status.php".equals(new java.net.URI(url).getPath()))
+            throw new IllegalArgumentException("Trip status endpoint required");
+        // This read endpoint can trigger server-owned dispatch housekeeping; do not replay the POST.
+        try(CustomerReadDeadline limit=new CustomerReadDeadline(Math.max(5000,Math.min(25000,timeoutMs)))){
+            return request(context,"POST",url,body,timeoutMs,0,null,CustomerTransportSession.capture(context),limit);
+        }
+    }
     public static JSONObject postJson(Context context, String url, JSONObject body, int timeoutMs) throws Exception {
         return request(context, "POST", url, body, timeoutMs, 0, null);
     }

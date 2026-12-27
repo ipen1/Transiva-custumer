@@ -18,7 +18,7 @@ final class VisualFrameMetricsV91 {
         if(warmed)return;
         warmed=true;
         Looper.myQueue().addIdleHandler(()->{
-            try{TransivaImageExecutor.execute(()->{});}catch(java.util.concurrent.RejectedExecutionException ignored){}
+            // Image workers are lazy; do not allocate a worker merely to warm startup.
             return false;
         });
     }
@@ -46,19 +46,23 @@ final class VisualFrameMetricsV91 {
             try{a.getWindow().removeOnFrameMetricsAvailableListener(s);}catch(RuntimeException ignored){}
             if(s.frames==0)return;
             Bundle b=new Bundle();
-            b.putLong("frames",s.frames);b.putLong("over_32ms",s.slow);
+            b.putLong("frames",s.frames);b.putLong("over_32ms",s.slow);b.putLong("over_frame_budget",s.overBudget);
             b.putLong("max_frame_ms",s.maxNs/1000000L);b.putLong("dropped_callbacks",s.dropped);
             CustomerAnalytics.event(a.getApplicationContext(),"customer_frame_sample",b);
         }
         private static final class Sample implements Window.OnFrameMetricsAvailableListener {
-            final Activity owner; long frames,slow,maxNs,dropped;
-            Sample(Activity a){owner=a;}
+            final Activity owner; long frames,slow,maxNs,dropped,overBudget;
+            final long budgetNs;
+            Sample(Activity a){owner=a;float rate=60f;
+                try{rate=a.getWindowManager().getDefaultDisplay().getRefreshRate();}catch(RuntimeException ignored){}
+                budgetNs=(long)(1_000_000_000d/Math.max(30f,Math.min(240f,rate)));
+            }
             @Override public void onFrameMetricsAvailable(Window w,FrameMetrics m,int n){
                 if(active.get(owner)!=this)return;
                 long duration=m.getMetric(FrameMetrics.TOTAL_DURATION);
                 dropped+=Math.max(0,n);
                 if(duration<=0)return;
-                ++frames;if(duration>32000000L)++slow;
+                ++frames;if(duration>32000000L)++slow;if(duration>budgetNs)++overBudget;
                 maxNs=Math.max(maxNs,duration);
                 if(frames>=120)pause(owner);
             }

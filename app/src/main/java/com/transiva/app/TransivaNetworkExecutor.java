@@ -28,6 +28,16 @@ public final class TransivaNetworkExecutor {
 
     static { POOL.allowCoreThreadTimeOut(true); }
 
+    private static final ThreadPoolExecutor HEALTH = new ThreadPoolExecutor(1,1,15L,TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(1),FACTORY,new ThreadPoolExecutor.AbortPolicy());
+    static { HEALTH.allowCoreThreadTimeOut(true); }
+    static Future<?> executeHealth(Runnable work,Runnable rejection){
+        java.util.concurrent.FutureTask<Void> f=new java.util.concurrent.FutureTask<Void>(work,null){
+            @Override protected void done(){if(isCancelled())HEALTH.remove(this);}
+        };
+        try{HEALTH.execute(f);}catch(RejectedExecutionException busy){f.cancel(false);if(rejection!=null)rejection.run();}
+        return f;
+    }
     private TransivaNetworkExecutor() {}
 
     public static Future<?> execute(Runnable task) {

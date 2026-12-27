@@ -22,7 +22,7 @@ final class CustomerVisualPerformanceV90 {
     }
 
     static int cacheKilobytes(long heapBytes) {
-        return (int)Math.max(2048L, Math.min(24576L, heapBytes / 1024L / 16L));
+        return (int)Math.max(2048L, Math.min(16384L, heapBytes / 1024L / 20L));
     }
 
     static int retainedCacheKilobytes(int normal, boolean hidden) {

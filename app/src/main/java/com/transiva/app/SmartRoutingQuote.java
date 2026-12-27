@@ -78,6 +78,7 @@ final class SmartRoutingQuote {
         }
         void clear(){key="";hash="";explicit=false;validUntil=0;recoveryArmed=false;}
     }
+    static final String REQUEST_GOOGLE="request_google_route";
     interface Selection {void selected(String hash);}
     String suffix() {
         if(localVerified)return (localRecovery?" · Jalan lokal terverifikasi":" · Jalan pintas")+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
@@ -153,6 +154,7 @@ final class SmartRoutingQuote {
         android.widget.LinearLayout group=new android.widget.LinearLayout(context);group.setOrientation(android.widget.LinearLayout.VERTICAL);
         group.setPadding(dp(context,18),dp(context,8),dp(context,18),dp(context,8));
         int[] selected={-1};
+        final android.app.AlertDialog[] activeDialog={null};
         for(int i=0;i<3;i++){
             JSONObject found=null;
             for(int j=0;j<options.length();j++){
@@ -162,7 +164,7 @@ final class SmartRoutingQuote {
             }
             String name=i==0?"Rute 1 · Default"+(found==null?"":" "+engineLabel(found.optString("provider_engine"))):i==1?"Rute 2 · Prioritas lokal":"Rute 3 · Smart Google Maps";
             String details;
-            if(found==null)details=i==0?defaultMessage():i==1?localMessage():"quota_or_ledger".equals(googleState)?"Kuota Google belum tersedia":"timeout".equals(googleState)?"Google tidak merespons":"Belum tersedia";
+            if(found==null)details=i==0?defaultMessage():i==1?localMessage():"quota_or_ledger".equals(googleState)?"Kuota Google belum tersedia":"timeout".equals(googleState)?"Google tidak merespons":"not_attempted".equals(googleState)?"Opsional · ketuk untuk mencari (kuota Google)":"Ketuk untuk mencoba Google";
             else{
                 hashes[i]=found.optString("route_hash");
                 details=String.format(new Locale("id","ID"),"%.1f km · ±%d menit",found.optDouble("distance_km"),found.optInt("duration_minutes"));
@@ -175,17 +177,18 @@ final class SmartRoutingQuote {
             button.setText(name+"\n"+details);button.setTextSize(14);button.setPadding(dp(context,10),dp(context,10),dp(context,10),dp(context,10));
             button.setButtonTintList(android.content.res.ColorStateList.valueOf(categoryColor(kinds[i])));
             android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xFFF3F7FC);bg.setCornerRadius(dp(context,13));bg.setStroke(dp(context,1),categoryColor(kinds[i]));button.setBackground(bg);
-            button.setTextColor(0xFF173153);button.setEnabled(found!=null);button.setAlpha(found==null?.65f:1f);
+            button.setTextColor(0xFF173153);button.setEnabled(found!=null||i==2);button.setAlpha(found==null&&i!=2?.65f:1f);
             android.widget.LinearLayout.LayoutParams lp=new android.widget.LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(context,8);group.addView(button,lp);
             if(hash.equals(hashes[i]))selected[0]=i;
-            final int index=i;button.setOnClickListener(v->{selected[0]=index;for(int k=0;k<3;k++)if(buttons[k]!=null)buttons[k].setChecked(k==index);});
+            final int index=i;button.setOnClickListener(v->{if(index==2&&hashes[index].isEmpty()){if(activeDialog[0]!=null)activeDialog[0].dismiss();onSelected.selected(REQUEST_GOOGLE);return;}selected[0]=index;for(int k=0;k<3;k++)if(buttons[k]!=null)buttons[k].setChecked(k==index);});
         }
         if(selected[0]>=0)buttons[selected[0]].setChecked(true);
         android.widget.ScrollView scroll=new android.widget.ScrollView(context);scroll.addView(group);
         android.app.AlertDialog dialog=new TransivaAlertDialogBuilder(context).setTitle("Pilih rute perjalanan").setView(scroll)
                 .setPositiveButton("Gunakan rute",(d,w)->{int i=selected[0];if(i>=0&&!hashes[i].isEmpty())onSelected.selected(hashes[i]);})
-                .setNeutralButton(catalogChecked?"Cari ulang":"Cari 3 rute",(d,w)->onSelected.selected(""))
+                .setNeutralButton(catalogChecked?"Cari ulang gratis":"Cari rute gratis",(d,w)->onSelected.selected(""))
                 .setNegativeButton("Tutup",null).create();
+        activeDialog[0]=dialog;
         dialog.setOnDismissListener(d->{if(map!=null)map.clearCatalogPreview();});
         if(map!=null)map.showCatalogPreview(options,hash);
         dialog.show();

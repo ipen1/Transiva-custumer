@@ -93,6 +93,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         String key=routeKey();
         road.chooseCatalog(this,mapView,hash->{
             if(road!=pricedRoad||!locationQuoteReady||ordering||!key.equals(routeKey()))return;
+            if(SmartRoutingQuote.REQUEST_GOOGLE.equals(hash)){nextGoogleRoute=true;hash="";}
             routeChoice.set(key,hash);fareInputKey="";forceFullRoute=hash==null||hash.isEmpty();nextRouteCatalog=forceFullRoute;requestPaymentQuote();
         });
     }
@@ -3172,6 +3173,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private long quoteValidUntil=0L;
     private boolean forceFullRoute;
     private boolean nextRouteCatalog;
+    private boolean nextGoogleRoute;
     private JSONObject instantPricing;
     private String instantPricingKey="",instantPricingPending="";
     private long instantPricingUntil=0L,instantPricingRetryAfter=0L;
@@ -3295,6 +3297,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         final String requestedRouteKey=routeKey();
         final String requestedRouteChoice=forceFullRoute?"":routeChoice.requestedChoice(requestedRouteKey);
         final boolean requestedCatalog=nextRouteCatalog;nextRouteCatalog=false;
+        final boolean requestedGoogle=nextGoogleRoute&&requestedCatalog;nextGoogleRoute=false;
         pricedRoad=null;
         if(paymentSummaryText!=null)paymentSummaryText.setVisibility(View.GONE);
         if(!quoteCoordinatesReady()) return;
@@ -3314,7 +3317,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        if (distanceInfoText != null) distanceInfoText.setText(requestedCatalog?"Mencari 3 rute…":serviceTitle() + " · Menghitung rute");
+        if (distanceInfoText != null) distanceInfoText.setText(requestedGoogle?"Mencari rute Google…":requestedCatalog?"Mencari rute gratis…":serviceTitle() + " · Menghitung rute");
         finalPriceText.setContentDescription("Sedang menghitung tarif");
         finalPriceText.setText("Menghitung...");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
@@ -3358,6 +3361,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             payload.put("quick_checkout",!forceFullRoute);
             payload.put("full_route_search",forceFullRoute);
             payload.put("route_catalog",requestedCatalog);
+            payload.put("route_google_requested",requestedGoogle);
             forceFullRoute=false;
             if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);
             payload.put("payment_method", paymentMethod);
@@ -3457,14 +3461,11 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                     if(actualCoins>=0)premiumPointBalance=actualCoins;
                     premiumPointsApplied="hemat".equals(priceMode);
                     SmartRidePremiumUi.points(premiumPointsButton,premiumPointBalance,premiumPointsApplied);
-                    if(!requestedCatalog&&!road.catalogChecked&&routeChoice.armLocalRecovery(requestedRouteKey,road))
-                        featureRuntime.postDelayed(mainHandler,()->{
-                            if(quantumQuoteOwner.matches(this)&&!destroyed&&screenLocationActive&&!ordering&&!editingCheckoutPoint&&!quoteLoading
-                                &&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&pricedRoad==road
-                                &&routeChoice.beginLocalRecovery(requestedRouteKey,road)){
-                                fareInputKey="";forceFullRoute=true;requestPaymentQuote();
-                            }
-                        },routeChoice.recoveryDelayMs());
+                    // Keep the verified quote/map usable; never trigger background full
+                    // provider searches merely because a local candidate timed out.
+                    if(requestedGoogle)featureRuntime.postDelayed(mainHandler,()->{
+                        if(!destroyed&&!ordering&&!editingCheckoutPoint&&quoteRequest==quoteVersion&&pricedRoad==road)chooseRoad();
+                    },150L);
                     final long refreshDelay=Math.max(1000L,quoteValidUntil-android.os.SystemClock.elapsedRealtime()-15000L);
                     featureRuntime.postDelayed(mainHandler,()->{if(!destroyed&&screenLocationActive&&!ordering&&quoteRequest==quoteVersion&&inputKey.equals(fareKey())&&quoteCoordinatesReady()){fareInputKey="";requestPaymentQuote();}},refreshDelay);
                     finalPriceText.setContentDescription("Tarif Rp " + formatMoney(total));

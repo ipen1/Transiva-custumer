@@ -57,6 +57,13 @@
 # Instrumentation's coroutine helpers use these shared APIs as well. Preserve
 # constructor parameter order and dispatcher accessors across the APK boundary.
 -keep class kotlinx.coroutines.Dispatchers { *; }
+# V9.1.2 / build #1656: the separately compiled instrumentation APK still
+# invokes CancellableContinuation.resume(Object, Function1). Keeping only
+# CancellableContinuationImpl is insufficient: R8 can remove/rename the
+# interface declaration while preserving the implementation. Preserve both
+# the interface ABI (including the legacy callback overload) and its bridges.
+-keep interface kotlinx.coroutines.CancellableContinuation { *; }
+-keep class kotlinx.coroutines.CancellableContinuation$DefaultImpls { *; }
 -keep class kotlinx.coroutines.CancellableContinuationImpl { *; }
 -keep class kotlinx.coroutines.BuildersKt** { *; }
 -keep class kotlinx.coroutines.ExecutorsKt { *; }

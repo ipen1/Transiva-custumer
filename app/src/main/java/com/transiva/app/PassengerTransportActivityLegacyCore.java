@@ -91,8 +91,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         SmartRoutingQuote road=pricedRoad;
         if(road==null||!locationQuoteReady||ordering||editingCheckoutPoint)return;
         String key=routeKey();
-        if(!road.catalogChecked){routeChoice.clear();fareInputKey="";forceFullRoute=true;nextRouteCatalog=true;requestPaymentQuote();return;}
-        road.chooseCatalog(this,hash->{
+        road.chooseCatalog(this,mapView,hash->{
             if(road!=pricedRoad||!locationQuoteReady||ordering||!key.equals(routeKey()))return;
             routeChoice.set(key,hash);fareInputKey="";forceFullRoute=hash==null||hash.isEmpty();nextRouteCatalog=forceFullRoute;requestPaymentQuote();
         });

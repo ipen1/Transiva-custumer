@@ -13,11 +13,12 @@ final class SmartRoutingQuote {
     final List<Integer> legEnds;
     final String hash;
     final boolean detour, etaUncertain, localVerified, localRetryPending, localRecovery;
-    final String providerEngine, localStatus, googleState;
+    final String providerEngine, localStatus, googleState, defaultStatus;
+    final boolean overshoot;
     final boolean catalogChecked;
     final JSONArray options;
-    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour,boolean etaUncertain,boolean localVerified,boolean localRetryPending,boolean localRecovery,String providerEngine,JSONArray options,boolean catalogChecked,String localStatus,String googleState) {
-        this.catalogChecked=catalogChecked;this.localStatus=localStatus;this.googleState=googleState;
+    private SmartRoutingQuote(JSONArray points,List<Integer> ends,String hash,boolean detour,boolean etaUncertain,boolean localVerified,boolean localRetryPending,boolean localRecovery,String providerEngine,JSONArray options,boolean catalogChecked,String localStatus,String googleState,String defaultStatus,boolean overshoot) {
+        this.defaultStatus=defaultStatus;this.overshoot=overshoot;this.catalogChecked=catalogChecked;this.localStatus=localStatus;this.googleState=googleState;
         this.points=points;this.legEnds=ends;this.hash=hash;this.detour=detour;
         this.etaUncertain=etaUncertain;this.localVerified=localVerified;this.localRetryPending=localRetryPending;this.localRecovery=localRecovery;this.providerEngine=providerEngine;this.options=options==null?new JSONArray():options;
     }
@@ -80,7 +81,8 @@ final class SmartRoutingQuote {
     interface Selection {void selected(String hash);}
     String suffix() {
         if(localVerified)return (localRecovery?" · Jalan lokal terverifikasi":" · Jalan pintas")+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
-        if(localRetryPending)return " · Periksa jalur lokal";
+        if(localRetryPending)return " · Lokal belum tersedia";
+        if(overshoot)return " · Periksa putar balik";
         if("google_routes".equals(providerEngine))return " · Google Maps"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
         if(detour)return " · Periksa rute";
         if(etaUncertain)return " · ETA perkiraan";
@@ -127,9 +129,30 @@ final class SmartRoutingQuote {
         if("graphhopper".equals(engine))return "GraphHopper";
         return "Provider jalan";
     }
-    void chooseCatalog(Context context,Selection onSelected){
+    static int categoryColor(String category){
+        return "local".equals(category)?0xFF16A34A:"google".equals(category)?0xFFD97706:0xFF1673D9;
+    }
+    String defaultMessage(){
+        if("not_configured".equals(defaultStatus))return "Provider motor/mobil belum dikonfigurasi";
+        if("timeout".equals(defaultStatus))return "Provider tidak merespons";
+        if("invalid_route".equals(defaultStatus))return "Respons belum lolos validasi";
+        if("no_route".equals(defaultStatus))return "Jalan tidak ditemukan";
+        return "Provider belum tersedia";
+    }
+    String localMessage(){
+        if("not_applicable".equals(localStatus))return "Tidak ada konektor relevan";
+        if("not_connected".equals(localStatus))return "Sambungan belum lolos validasi";
+        if("provider_unavailable".equals(localStatus))return "Provider sambungan tidak tersedia";
+        if("pending".equals(localStatus)||"incomplete".equals(localStatus))return "Pencarian terbatas · cari ulang";
+        return "Belum tersedia";
+    }
+    private int dp(Context ctx,int n){return Math.round(n*ctx.getResources().getDisplayMetrics().density);}
+    void chooseCatalog(Context context,TransivaGoogleMapView map,Selection onSelected){
         String[] kinds={"default","local","google"};
-        String[] labels=new String[3],hashes={"","",""};
+        String[] hashes={"","",""};android.widget.RadioButton[] buttons=new android.widget.RadioButton[3];
+        android.widget.LinearLayout group=new android.widget.LinearLayout(context);group.setOrientation(android.widget.LinearLayout.VERTICAL);
+        group.setPadding(dp(context,18),dp(context,8),dp(context,18),dp(context,8));
+        int[] selected={-1};
         for(int i=0;i<3;i++){
             JSONObject found=null;
             for(int j=0;j<options.length();j++){
@@ -138,25 +161,35 @@ final class SmartRoutingQuote {
                         &&Double.isFinite(o.optDouble("distance_km",Double.NaN))&&o.optDouble("distance_km")>=0&&o.optInt("duration_minutes")>0){found=o;break;}
             }
             String name=i==0?"Rute 1 · Default"+(found==null?"":" "+engineLabel(found.optString("provider_engine"))):i==1?"Rute 2 · Prioritas lokal":"Rute 3 · Smart Google Maps";
-            if(found==null){
-                String status;
-                if(i==0)status="Provider belum tersedia";
-                else if(i==1)status="not_applicable".equals(localStatus)?"Tidak ada jalur lokal yang relevan":"not_connected".equals(localStatus)?"Sambungan belum lolos validasi":"pending".equals(localStatus)?"Pemeriksaan belum selesai":"Belum tersedia";
-                else status="quota_or_ledger".equals(googleState)?"Kuota Google belum tersedia":"no_route".equals(googleState)||"invalid_route".equals(googleState)?"Rute Google belum lolos validasi":"timeout".equals(googleState)?"Google tidak merespons":"Belum tersedia";
-                labels[i]=name+"\n"+status;continue;
+            String details;
+            if(found==null)details=i==0?defaultMessage():i==1?localMessage():"quota_or_ledger".equals(googleState)?"Kuota Google belum tersedia":"timeout".equals(googleState)?"Google tidak merespons":"Belum tersedia";
+            else{
+                hashes[i]=found.optString("route_hash");
+                details=String.format(new Locale("id","ID"),"%.1f km · ±%d menit",found.optDouble("distance_km"),found.optInt("duration_minutes"));
+                if(found.has("fare_preview")&&!found.isNull("fare_preview"))details+=" · "+(found.optBoolean("fare_preview_verified")?"":"Est. ")+"Rp"+java.text.NumberFormat.getIntegerInstance(new Locale("id","ID")).format(found.optLong("fare_preview"));
+                else if(found.has("fare_before_discount"))details+=" · Rp"+java.text.NumberFormat.getIntegerInstance(new Locale("id","ID")).format(found.optLong("fare_before_discount"))+" sebelum diskon";
+                if(found.optBoolean("recommended"))details+=" · Disarankan";
+                if(found.optBoolean("eta_low_confidence"))details+=" · ETA perkiraan";
             }
-            hashes[i]=found.optString("route_hash");
-            labels[i]=(hash.equals(hashes[i])?"✓ ":"")+name+"\n"+
-                    String.format(new Locale("id","ID"),"%.1f km · ±%d menit",found.optDouble("distance_km"),found.optInt("duration_minutes"))+
-                    (found.optBoolean("recommended")?" · Disarankan":"")+(found.optBoolean("eta_low_confidence")?" · ETA perkiraan":"");
+            android.widget.RadioButton button=new android.widget.RadioButton(context);buttons[i]=button;
+            button.setText(name+"\n"+details);button.setTextSize(14);button.setPadding(dp(context,10),dp(context,10),dp(context,10),dp(context,10));
+            button.setButtonTintList(android.content.res.ColorStateList.valueOf(categoryColor(kinds[i])));
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xFFF3F7FC);bg.setCornerRadius(dp(context,13));bg.setStroke(dp(context,1),categoryColor(kinds[i]));button.setBackground(bg);
+            button.setTextColor(0xFF173153);button.setEnabled(found!=null);button.setAlpha(found==null?.65f:1f);
+            android.widget.LinearLayout.LayoutParams lp=new android.widget.LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(context,8);group.addView(button,lp);
+            if(hash.equals(hashes[i]))selected[0]=i;
+            final int index=i;button.setOnClickListener(v->{selected[0]=index;for(int k=0;k<3;k++)if(buttons[k]!=null)buttons[k].setChecked(k==index);});
         }
-        new TransivaAlertDialogBuilder(context).setTitle("Pilih rute perjalanan")
-                .setItems(labels,(d,i)->{
-                    if(!hashes[i].isEmpty())onSelected.selected(hashes[i]);
-                    else android.widget.Toast.makeText(context,"Rute belum tersedia. Ketuk Cari ulang untuk memeriksa kembali.",android.widget.Toast.LENGTH_LONG).show();
-                })
-                .setPositiveButton("Cari ulang 3 rute",(d,w)->onSelected.selected(""))
-                .setNegativeButton("Tutup",null).show();
+        if(selected[0]>=0)buttons[selected[0]].setChecked(true);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(context);scroll.addView(group);
+        android.app.AlertDialog dialog=new TransivaAlertDialogBuilder(context).setTitle("Pilih rute perjalanan").setView(scroll)
+                .setPositiveButton("Gunakan rute",(d,w)->{int i=selected[0];if(i>=0&&!hashes[i].isEmpty())onSelected.selected(hashes[i]);})
+                .setNeutralButton(catalogChecked?"Cari ulang":"Cari 3 rute",(d,w)->onSelected.selected(""))
+                .setNegativeButton("Tutup",null).create();
+        dialog.setOnDismissListener(d->{if(map!=null)map.clearCatalogPreview();});
+        if(map!=null)map.showCatalogPreview(options,hash);
+        dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setGravity(android.view.Gravity.BOTTOM);
     }
     static SmartRoutingQuote parse(JSONObject json,String expectedProfile,int stops) {
         if(json==null||!expectedProfile.equals(json.optString("route_profile")))return null;
@@ -181,7 +214,7 @@ final class SmartRoutingQuote {
                 if(end==previous||end==points.length()-1)distinct=false;
                 indices.add(end);previous=end;
             }
-            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"),json.optBoolean("route_eta_low_confidence"),json.optBoolean("route_local_verified"),json.optBoolean("route_local_retry_pending"),json.optBoolean("route_local_recovery"),json.optString("route_provider_engine",""),json.optJSONArray("route_options"),json.optBoolean("route_catalog_checked"),json.optString("route_local_status"),json.optString("route_google_state"));
+            return new SmartRoutingQuote(points,distinct?indices:null,hash,json.optBoolean("route_detour_detected"),json.optBoolean("route_eta_low_confidence"),json.optBoolean("route_local_verified"),json.optBoolean("route_local_retry_pending"),json.optBoolean("route_local_recovery"),json.optString("route_provider_engine",""),json.optJSONArray("route_options"),json.optBoolean("route_catalog_checked"),json.optString("route_local_status"),json.optString("route_google_state"),json.optString("route_default_status"),json.optBoolean("route_destination_overshoot"));
         } catch (Exception invalid) {return null;}
     }
 

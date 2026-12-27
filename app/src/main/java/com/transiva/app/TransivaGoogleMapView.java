@@ -105,6 +105,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private Marker deliveryMarker;
     private Marker tripDriverMarker;
     private Polyline routePolyline;
+    private final List<Polyline> catalogPreviewLines=new ArrayList<>();
     private CustomerMerchantPopup merchantPopup;
     private Polyline checkoutCasing;
     private CheckoutRouteAnimation checkoutAnimation;
@@ -798,7 +799,27 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         refreshNearbyPinCollisions();
     }
 
+    void clearCatalogPreview(){
+        for(Polyline line:catalogPreviewLines)try{line.remove();}catch(RuntimeException ignored){}
+        catalogPreviewLines.clear();
+    }
+    void showCatalogPreview(JSONArray options,String selected){
+        clearCatalogPreview();if(!isReady()||options==null)return;
+        for(int i=0;i<Math.min(3,options.length());i++){
+            JSONObject option=options.optJSONObject(i);if(option==null)continue;
+            JSONArray xy=option.optJSONArray("preview_geometry");if(xy==null||xy.length()<2||xy.length()>1800)continue;
+            ArrayList<LatLng> pts=new ArrayList<>();
+            for(int j=0;j<xy.length();j++){
+                JSONArray p=xy.optJSONArray(j);if(p==null){pts.clear();break;}
+                double lng=p.optDouble(0,Double.NaN),lat=p.optDouble(1,Double.NaN);
+                if(!Double.isFinite(lat)||!Double.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){pts.clear();break;}
+                pts.add(new LatLng(lat,lng));
+            }
+            if(pts.size()>1)catalogPreviewLines.add(googleMap.addPolyline(new PolylineOptions().addAll(pts).color(SmartRoutingQuote.categoryColor(option.optString("kind"))).width(dpF(selected.equals(option.optString("route_hash"))?7:5)).zIndex(selected.equals(option.optString("route_hash"))?3.2f:2.1f)));
+        }
+    }
     public void clearRoute() {
+        clearCatalogPreview();
         cancelCheckoutAnimation(true);
         checkoutGeometry = "";
         rideRouteKey="";
@@ -1584,6 +1605,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     void drawCheckoutRoute(JSONArray geometry, List<Integer> legEnds, String selection) {
+        if(!catalogPreviewLines.isEmpty())clearCatalogPreview();
         if (!isReady() || pickerVisible || pickupMarker == null || deliveryMarker == null || geometry == null) return;
         String geometryKey = selection + '|' + geometry;
         if (geometryKey.equals(checkoutGeometry) && routePolyline != null && checkoutCasing != null) {applyCheckoutRouteColors();return;}

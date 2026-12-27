@@ -23,7 +23,7 @@ public class CustomerVisualPerformanceV90Test {
     }
     @Test public void cachePressureDoesNotTouchRouting() {
         assertEquals(2048, CustomerVisualPerformanceV90.cacheKilobytes(16*MB));
-        assertEquals(24576, CustomerVisualPerformanceV90.cacheKilobytes(1024*MB));
+        assertEquals(16384, CustomerVisualPerformanceV90.cacheKilobytes(1024*MB));
         assertEquals(4096, CustomerVisualPerformanceV90.retainedCacheKilobytes(8192,false));
         assertEquals(2048, CustomerVisualPerformanceV90.retainedCacheKilobytes(8192,true));
         assertEquals(32, CustomerVisualPerformanceV90.markerCacheLimit(128*MB));

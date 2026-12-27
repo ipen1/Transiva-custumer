@@ -91,7 +91,7 @@ final class SmartRoutingQuote {
     static final String REQUEST_GOOGLE="request_google_route";
     interface Selection {void selected(String hash);}
     String suffix() {
-        if(localVerified)return (localRecovery?" · Jalan lokal terverifikasi":" · Jalan pintas")+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");
+        if(localVerified)return (localRecovery?" · Jalan lokal terverifikasi":" · Jalan pintas")+(overshoot?" · Periksa putar balik":etaUncertain?" · ETA perkiraan":"");
         if(localRetryPending)return " · Lokal belum tersedia";
         if(overshoot)return " · Periksa putar balik";
         if("google_routes".equals(providerEngine))return " · Google Maps"+(etaUncertain?" · ETA perkiraan":detour?" · Periksa rute":"");

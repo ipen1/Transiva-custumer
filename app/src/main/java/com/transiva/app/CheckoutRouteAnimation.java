@@ -46,6 +46,7 @@ final class CheckoutRouteAnimation {
     private final float density;
     private final CameraUpdate overview;
     private final boolean keepMarkersAnchored;
+    private final boolean quickFareReveal;
 
     private Polyline aura, trail, spark;
     private Circle head;
@@ -55,7 +56,8 @@ final class CheckoutRouteAnimation {
 
     CheckoutRouteAnimation(GoogleMap map, Polyline route, Polyline casing, List<LatLng> fullRoute,
                            List<Marker> markers, List<Integer> legEnds, float density, CameraUpdate overview,
-                           boolean keepMarkersAnchored) {
+                           boolean keepMarkersAnchored, boolean quickFareReveal) {
+        this.quickFareReveal=quickFareReveal;
         this.map = map;
         this.route = route;
         this.casing = casing;
@@ -93,6 +95,13 @@ final class CheckoutRouteAnimation {
     void start() {
         if (distance[distance.length - 1] < 1f) {
             cancel();
+            return;
+        }
+        if(quickFareReveal){
+            // Keep exact confirmed geometry visible while the camera settles. No second animation/orbit delay.
+            showFinalRoute();
+            active=false;
+            map.animateCamera(overview,320,null);
             return;
         }
         setLine(points.subList(0, 1));

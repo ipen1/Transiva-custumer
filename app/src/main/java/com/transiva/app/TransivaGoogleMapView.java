@@ -1441,10 +1441,16 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 .endCap(new com.google.android.gms.maps.model.RoundCap()));
     }
 
+    private String checkoutFareCategory="";
+    void setCheckoutFareCategory(String category){checkoutFareCategory=category==null?"":category;}
     private void applyCheckoutRouteColors() {
         boolean night = CustomerAppSettings.isDarkMode(getContext());
         boolean satellite=googleMap!=null && googleMap.getMapType()==GoogleMap.MAP_TYPE_HYBRID;
         int road=satellite?0xFF2388FF:night?0xFF66C7FF:0xFF0870ED;
+        if(floatingRideChrome){
+            if("local".equals(checkoutFareCategory))road=night||satellite?0xFF4ADE80:0xFF16A34A;
+            else if("google".equals(checkoutFareCategory))road=night||satellite?0xFFFBBF24:0xFFD97706;
+        }
         int casing=satellite?0xFFFFFFFF:night?0xFF11263D:0xFFFFFFFF;
         if(checkoutCasing!=null&&routePolyline!=null){routePolyline.setColor(road);checkoutCasing.setColor(casing);}
         for(Polyline line:rideExtraRoads)line.setColor(road);
@@ -1659,7 +1665,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         int padding = Math.min(dp(70), (Math.min(width, height) - dp(24)) / 2);
         CameraUpdate overview = transportBounds(bounds.build(), width, height, padding);
         checkoutAnimation = new CheckoutRouteAnimation(googleMap, routePolyline, checkoutCasing, points,
-                markers, legEnds, getResources().getDisplayMetrics().density, overview, floatingRideChrome);
+                markers, legEnds, getResources().getDisplayMetrics().density, overview, floatingRideChrome, !checkoutFareCategory.isEmpty());
         checkoutAnimation.start();
     }
 

@@ -16,7 +16,10 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '8.13'
+      - name: Verify V9 protected routing, fare and order core
+        run: python3 tools/reliability/verify_v90_protected_core.py
+
       - name: Create temporary test-only signing key
         run: keytool -genkeypair -keystore app/transiva-release.jks -storetype PKCS12 -storepass smoke-test-only -keypass smoke-test-only -alias smoke -keyalg RSA -validity 2 -dname 'CN=Release Smoke Only'
       - name: Build minified release and run JVM/API checks

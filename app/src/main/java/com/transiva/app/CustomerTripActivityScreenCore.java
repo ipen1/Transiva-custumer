@@ -57,7 +57,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
 
     protected static final int TIMEOUT_MS = 25000;
-    protected static final long TRACKING_MS = 3000;
+    protected static final long TRACKING_MS = 5000;
 
     protected final Handler mainHandler = new Handler(Looper.getMainLooper());
     protected final AtomicBoolean trackingRequestInFlight = new AtomicBoolean(false);
@@ -65,9 +65,9 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected final Runnable trackingRunnable = new Runnable() {
         @Override public void run() {
-            fetchDriverPosition();
+            if(SmartTrafficV103.remaining()==0)fetchDriverPosition();
             long interval = CustomerOrderState.hasDriver(lastStatus) ? TRACKING_MS : 7000L;
-            mainHandler.postDelayed(this, consecutiveTrackingFailures == 0 ? interval : Math.max(interval, 8000L));
+            mainHandler.postDelayed(this, SmartTrafficV103.interval(consecutiveTrackingFailures == 0 ? interval : Math.max(interval, 8000L)));
         }
     };
 

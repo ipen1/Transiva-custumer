@@ -124,7 +124,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     protected TextView orderHint;
     private SmartWaitingTextView dashboardWaiting;
     private boolean orderStatusVisible;
-    private final Runnable orderStatusRefresh=new Runnable(){public void run(){if(!orderStatusVisible)return;if(presenter!=null)presenter.pollOrder();refreshSimpelQueue();uiHandler.postDelayed(this,5000L);}};
+    private final Runnable orderStatusRefresh=new Runnable(){public void run(){if(!orderStatusVisible)return;if(SmartTrafficV103.remaining()==0){if(presenter!=null)presenter.pollOrder();refreshSimpelQueue();}uiHandler.postDelayed(this,SmartTrafficV103.interval(8000L));}};
     protected FrameLayout orderCard;
     protected JSONObject activeOrderJson;
     protected TextView loyaltyTierText;

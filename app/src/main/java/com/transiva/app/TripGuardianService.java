@@ -21,7 +21,7 @@ public class TripGuardianService extends Service {
     private int lastRisk;
     private Future<?> currentTask;
     private final Runnable poll = new Runnable() {
-        @Override public void run() { if (!stopped) { check(); handler.postDelayed(this, 20000L); } }
+        @Override public void run() { if (!stopped) { check(); handler.postDelayed(this, SmartTrafficV103.interval(25000L)); } }
     };
     @Override public void onCreate() { super.onCreate(); createChannels(); }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {

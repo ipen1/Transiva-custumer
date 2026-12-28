@@ -92,7 +92,7 @@ public final class CustomerChatNotificationPoller {
         synchronized(CustomerChatNotificationPoller.class){
             if(!running||appContext==null)return;
             checkNow();
-            if(running)HANDLER.postDelayed(this,INTERVAL_MS);
+            if(running)HANDLER.postDelayed(this,SmartTrafficV103.interval(INTERVAL_MS));
         }
     }};
     private static synchronized boolean current(long epoch,long request,Context context,CustomerTransportSession session){

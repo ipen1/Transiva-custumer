@@ -202,6 +202,8 @@ public final class TransivaHttpRepository {
             HttpURLConnection c = null;
             long started = SystemClock.elapsedRealtime();
             try {
+                if("GET".equals(method)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url)&&SmartTrafficV103.remaining()>0)
+                    throw new ServerResponseException("Server meminta jeda.",503,null,SmartTrafficV103.remaining());
                 c = CustomerApiClient.open(context, url);
                 if (limit != null) limit.attach(c);
                 owner.pin(context,c);
@@ -239,10 +241,11 @@ public final class TransivaHttpRepository {
                 JSONObject errorBody = null;
                 try { errorBody = new JSONObject(raw); message = errorBody.optString("message", message); } catch (Exception ignored) { }
                 long cooldown = code == 429 || code == 503 ? retryAfter(c, errorBody) : 0L;
+                if(NetworkSafetyRules.maySendCredentials(url))SmartTrafficV103.observe(c,code,errorBody==null?0:errorBody.optInt("retry_after",0));
                 throw new ServerResponseException(message, code, errorBody, cooldown);
             } catch (ServerResponseException error) {
                 // Do not let a generic catch accidentally retry 401/403/404/429.
-                if (attempt >= retries || !NetworkSafetyRules.retryableStatus(error.status)) {CustomerLoadingCoordinator.reportFailure();throw error;}
+                if (attempt >= retries || error.retryAfterMs>0 || !NetworkSafetyRules.retryableStatus(error.status)) {CustomerLoadingCoordinator.reportFailure();throw error;}
             } catch (IOException error) {
                 if (limit != null && SystemClock.elapsedRealtime() >= deadline)
                     throw new java.net.SocketTimeoutException("Waktu permintaan habis");

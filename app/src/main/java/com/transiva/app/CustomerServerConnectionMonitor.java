@@ -69,26 +69,38 @@ final class CustomerServerConnectionMonitor {
     private void check() {
         if (!active || busy) return;
         main.removeCallbacks(poll);
+        if(SmartTrafficV103.remaining()>0&&TransivaNetworkMonitor.isOnline()){publish("#FBBF24","Server sibuk • menunggu pemulihan");main.postDelayed(poll,SmartTrafficV103.interval(1000L));return;}
         if (!TransivaNetworkMonitor.isOnline()) { hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return; }
         busy=true; final long token=++generation;
         if(!healthy)publish("#FBBF24", "Menghubungkan ke server Transiva");
         main.postDelayed(deadline,16000L);
         request=TransivaNetworkExecutor.executeHealth(() -> {
-            boolean result=false; HttpURLConnection candidate=null;
+            boolean result=false; boolean overloaded=false; HttpURLConnection candidate=null;
             try {
                 candidate=(HttpURLConnection)new URL("https://transiva.my.id/server/customer_connection_status.php").openConnection();
                 candidate.setConnectTimeout(7000); candidate.setReadTimeout(7000);
                 candidate.setInstanceFollowRedirects(false); candidate.setUseCaches(false);
                 candidate.setRequestProperty("Accept","application/json"); candidate.setRequestProperty("Cache-Control","no-cache, no-store");
                 synchronized(lock) { if(!active||token!=generation)return; connection=candidate; }
-                if(candidate.getResponseCode()==200) {
+                int status=candidate.getResponseCode();
+                SmartTrafficV103.observe(candidate,status,0);
+                overloaded=(status==503||status==429);
+                if(status==200) {
                     JSONObject response=new JSONObject(BoundedResponseReader.read(candidate.getInputStream(),4096,5000));
                     result=response.optBoolean("success",false)&&"transiva-customer-connection".equals(response.optString("service"));
                 }
             } catch(Exception ignored) { }
             finally { if(candidate!=null)candidate.disconnect(); synchronized(lock){if(connection==candidate)connection=null;} }
-            final boolean value=result; main.post(() -> complete(token,value,false));
+            final boolean value=result,busyServer=overloaded; main.post(() -> {if(busyServer)completeBusy(token);else complete(token,value,false);});
         }, () -> main.post(() -> complete(token,false,false)));
+    }
+    private void completeBusy(long token) {
+        if(!active||token!=generation||!busy)return;
+        busy=false;request=null;main.removeCallbacks(deadline);
+        // Reachable HTTP server, but database/traffic unavailable; do not mark healthy.
+        hasResult=false;healthy=false;
+        publish("#FBBF24","Server sibuk • menunggu pemulihan");
+        main.postDelayed(poll,SmartTrafficV103.interval(5000L));
     }
     private void complete(long token, boolean result, boolean timedOut) {
         if(!active||token!=generation||(!busy&&!timedOut))return;

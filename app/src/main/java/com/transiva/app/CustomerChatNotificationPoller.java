@@ -91,8 +91,8 @@ public final class CustomerChatNotificationPoller {
     private static final Runnable checkRunnable=new Runnable(){public void run(){
         synchronized(CustomerChatNotificationPoller.class){
             if(!running||appContext==null)return;
-            checkNow();
-            if(running)HANDLER.postDelayed(this,SmartTrafficV103.interval(INTERVAL_MS));
+            if(SmartTrafficV103.remaining("get_customer_chat_updates.php")==0)checkNow();
+            if(running)HANDLER.postDelayed(this,SmartTrafficV103.interval("get_customer_chat_updates.php",INTERVAL_MS));
         }
     }};
     private static synchronized boolean current(long epoch,long request,Context context,CustomerTransportSession session){

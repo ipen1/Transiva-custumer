@@ -51,8 +51,8 @@ public final class CustomerRedispatchService extends Service {
                 stopSelfSafely();
                 return;
             }
-            pollOnce();
-            main.postDelayed(this, orders.size() > 1 ? 2000L : POLL_MS);
+            if(SmartTrafficV103.remaining("check_order_status.php")==0)pollOnce();
+            main.postDelayed(this, SmartTrafficV103.interval("check_order_status.php",POLL_MS));
         }
     };
 
@@ -150,6 +150,7 @@ public final class CustomerRedispatchService extends Service {
                 }
                 if (body.length() == 0) return;
                 JSONObject root = new JSONObject(body.toString());
+                SmartTrafficV103.observe(conn,httpCode,root.optInt("retry_after",0),root.optString("code",""),STATUS_URL);
                 if (!root.optBoolean("success", false)) {
                     String msg = root.optString("message", "").toLowerCase(Locale.US);
                     if (msg.contains("tidak ditemukan") || msg.contains("selesai") || msg.contains("dibatalkan")) {

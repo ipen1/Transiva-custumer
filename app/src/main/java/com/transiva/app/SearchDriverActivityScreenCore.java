@@ -126,8 +126,8 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
     protected final Runnable driverMatchRunnable = new Runnable() {
         @Override public void run() {
             if (!destroyed && !isCanceling && !driverFound) {
-                loadMatchingDrivers();
-                mainHandler.postDelayed(this, 8000);
+                if(SmartTrafficV103.remaining()==0)loadMatchingDrivers();
+                mainHandler.postDelayed(this, SmartTrafficV103.interval(8000L));
             }
         }
     };
@@ -135,8 +135,8 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
     protected final Runnable checkOrderRunnable = new Runnable() {
         @Override public void run() {
             if (!destroyed && !isCanceling && !driverFound) {
-                checkOrderStatus();
-                mainHandler.postDelayed(this, 3000);
+                if(SmartTrafficV103.remaining("check_order_status.php")==0)checkOrderStatus();
+                mainHandler.postDelayed(this, SmartTrafficV103.interval("check_order_status.php",3000L));
             }
         }
     };
@@ -1401,7 +1401,9 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             String body = readStream(is).trim();
             CustomerApiClient.handleSessionResponse(this, code, body);
             if (body.length() == 0) return new JSONObject();
-            return new JSONObject(body);
+            JSONObject result=new JSONObject(body);
+            SmartTrafficV103.observe(conn,code,result.optInt("retry_after",0),result.optString("code",""),urlText);
+            return result;
         } finally {
             if (conn != null) conn.disconnect();
         }

@@ -69,7 +69,7 @@ final class CustomerServerConnectionMonitor {
     private void check() {
         if (!active || busy) return;
         main.removeCallbacks(poll);
-        if(SmartTrafficV103.remaining()>0&&TransivaNetworkMonitor.isOnline()){publish("#FBBF24","Server sibuk • menunggu pemulihan");main.postDelayed(poll,SmartTrafficV103.interval(1000L));return;}
+        if(SmartTrafficV103.remaining("customer_connection_status.php")>0&&TransivaNetworkMonitor.isOnline()){publish("#FBBF24","Server sibuk • menunggu pemulihan");main.postDelayed(poll,SmartTrafficV103.interval("customer_connection_status.php",1000L));return;}
         if (!TransivaNetworkMonitor.isOnline()) { hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return; }
         busy=true; final long token=++generation;
         if(!healthy)publish("#FBBF24", "Menghubungkan ke server Transiva");
@@ -83,7 +83,7 @@ final class CustomerServerConnectionMonitor {
                 candidate.setRequestProperty("Accept","application/json"); candidate.setRequestProperty("Cache-Control","no-cache, no-store");
                 synchronized(lock) { if(!active||token!=generation)return; connection=candidate; }
                 int status=candidate.getResponseCode();
-                SmartTrafficV103.observe(candidate,status,0);
+                SmartTrafficV103.observe(candidate,status,0,"","customer_connection_status.php");
                 overloaded=(status==503||status==429);
                 if(status==200) {
                     JSONObject response=new JSONObject(BoundedResponseReader.read(candidate.getInputStream(),4096,5000));
@@ -100,7 +100,7 @@ final class CustomerServerConnectionMonitor {
         // Reachable HTTP server, but database/traffic unavailable; do not mark healthy.
         hasResult=false;healthy=false;
         publish("#FBBF24","Server sibuk • menunggu pemulihan");
-        main.postDelayed(poll,SmartTrafficV103.interval(5000L));
+        main.postDelayed(poll,SmartTrafficV103.interval("customer_connection_status.php",5000L));
     }
     private void complete(long token, boolean result, boolean timedOut) {
         if(!active||token!=generation||(!busy&&!timedOut))return;

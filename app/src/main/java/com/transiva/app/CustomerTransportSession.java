@@ -25,5 +25,6 @@ final class CustomerTransportSession {
             connection.setRequestProperty("Authorization",token.isEmpty()?"":"Bearer "+token);
         check(context);
     }
+    String pollKey(String url){return user+"\n"+token+"\n"+url;}
     private static String clean(String value){return value==null?"":value.trim();}
 }

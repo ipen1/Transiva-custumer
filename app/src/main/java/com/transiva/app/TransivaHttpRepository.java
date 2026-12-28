@@ -14,6 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /** Bounded JSON reads; mutations are never retried without explicit opt-in. */
 public final class TransivaHttpRepository {
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+    private static final java.util.Set<String> POLL_IN_FLIGHT=java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String,Boolean>());
     public static final class ServerResponseException extends Exception {
         public final int status;
         public final JSONObject response;
@@ -68,7 +69,11 @@ public final class TransivaHttpRepository {
             long ttl=CustomerReadCachePolicy.ttl(url);
             String cacheKey=ttl>0?OfflineJsonCache.scoped(context,"read:"+catalogCacheUrl(url)):null;
             if(ttl>0&&!fresh){JSONObject cached=OfflineJsonCache.getScoped(context,cacheKey,ttl,false);if(cached!=null){session.check(context);success=true;return cached;}}
-            JSONObject result=request(context,"GET",url,null,timeoutMs,retries,null,session);
+            String lease=SmartTrafficV103.poll(url)&&NetworkSafetyRules.maySendCredentials(url)?session.pollKey(url):null;
+            if(lease!=null&&!POLL_IN_FLIGHT.add(lease))throw new ServerResponseException("Pemeriksaan sedang berlangsung.",503,null,500L);
+            JSONObject result;
+            try{ result=request(context,"GET",url,null,timeoutMs,retries,null,session); }
+            finally{if(lease!=null)POLL_IN_FLIGHT.remove(lease);}
             session.check(context);
             if(ttl>0&&result.optBoolean("success",false))OfflineJsonCache.putScoped(context,cacheKey,result);
             success=result.optBoolean("success",true);return result;
@@ -202,8 +207,8 @@ public final class TransivaHttpRepository {
             HttpURLConnection c = null;
             long started = SystemClock.elapsedRealtime();
             try {
-                if("GET".equals(method)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url)&&SmartTrafficV103.remaining()>0)
-                    throw new ServerResponseException("Server meminta jeda.",503,null,SmartTrafficV103.remaining());
+                if("GET".equals(method)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url)&&SmartTrafficV103.remaining(url)>0)
+                    throw new ServerResponseException("Server meminta jeda.",503,null,SmartTrafficV103.remaining(url));
                 c = CustomerApiClient.open(context, url);
                 if (limit != null) limit.attach(c);
                 owner.pin(context,c);
@@ -241,7 +246,7 @@ public final class TransivaHttpRepository {
                 JSONObject errorBody = null;
                 try { errorBody = new JSONObject(raw); message = errorBody.optString("message", message); } catch (Exception ignored) { }
                 long cooldown = code == 429 || code == 503 ? retryAfter(c, errorBody) : 0L;
-                if(NetworkSafetyRules.maySendCredentials(url))SmartTrafficV103.observe(c,code,errorBody==null?0:errorBody.optInt("retry_after",0));
+                if(NetworkSafetyRules.maySendCredentials(url))SmartTrafficV103.observe(c,code,errorBody==null?0:errorBody.optInt("retry_after",0),errorBody==null?"":errorBody.optString("code",""),url);
                 throw new ServerResponseException(message, code, errorBody, cooldown);
             } catch (ServerResponseException error) {
                 // Do not let a generic catch accidentally retry 401/403/404/429.

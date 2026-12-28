@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 root = Path(__file__).resolve().parent
 production = root.parents[1] / 'app/src/main/java/com/transiva/app'
-names = ['CustomerWalletOperationJournal', 'CustomerServerConnectionMonitor', 'CustomerSessionGuard', 'CustomerReadSafetyRules', 'NetworkSafetyRules', 'BoundedResponseReader', 'CustomerWalletCoordinator', 'CustomerWalletTransport']
+names = ['CustomerWalletOperationJournal', 'CustomerServerConnectionMonitor', 'CustomerSessionGuard', 'CustomerReadSafetyRules', 'NetworkSafetyRules', 'BoundedResponseReader', 'CustomerWalletCoordinator', 'CustomerWalletTransport', 'SmartTrafficV103']
 json_jar = os.environ['JSON_JAR']
 with tempfile.TemporaryDirectory(prefix='transiva-wallet-runtime-') as directory:
     subprocess.run([os.environ.get('JAVAC_BIN', 'javac'), '-cp', json_jar, '-d', directory,

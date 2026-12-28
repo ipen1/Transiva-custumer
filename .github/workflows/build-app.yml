@@ -342,6 +342,7 @@ jobs:
           export JSON_JAR
           python3 tools/reliability/wallet_runtime_regression.py | tee wallet-runtime.log
           python3 tools/reliability/chat_runtime_regression.py | tee chat-runtime.log
+          python3 tools/reliability/traffic_v104_regression.py
           python3 tools/reliability/session_poller_regression.py | tee session-poller-runtime.log
           python3 tools/reliability/candidate_runtime_regression.py | tee candidate-runtime.log
           python3 tools/reliability/paired_gate_selftest.py

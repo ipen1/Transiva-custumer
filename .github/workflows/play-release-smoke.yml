@@ -38,6 +38,7 @@ jobs:
           python3 tools/reliability/verify_firebase_startup.py --self-test app/build/outputs/apk/play/release/app-play-release.apk
           JSON_JAR=$(find "$HOME/.gradle/caches" -path '*/org.json/json/20240303/*/json-20240303.jar' -print -quit)
           export JSON_JAR
+          python3 tools/reliability/traffic_v104_regression.py
           python3 tools/reliability/session_poller_regression.py
           python3 tools/reliability/quantum_presence_regression.py
           python3 tools/reliability/candidate_runtime_regression.py

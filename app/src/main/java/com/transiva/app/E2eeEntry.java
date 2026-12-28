@@ -50,11 +50,7 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
     private final Runnable tick = this::refresh;
     private final Runnable visibleRead = this::reportVisible;
     private final java.util.Set<String> queuedSeen = new java.util.HashSet<>();
-    private final android.view.ViewTreeObserver.OnScrollChangedListener earlierScroll = () -> {
-        loadEarlierOnScroll();
-        scheduleVisible();
-        chatControls.onScroll();
-    };
+    private final android.view.ViewTreeObserver.OnScrollChangedListener earlierScroll;
     private final android.view.ViewTreeObserver.OnWindowFocusChangeListener focusChanged = focused -> scheduleVisible();
     private volatile E2eeApi session;
     private volatile JSONObject route;
@@ -124,6 +120,11 @@ final class E2eeEntry implements View.OnAttachStateChangeListener {
         badge.setMargins(dp(10),dp(4),dp(10),dp(5));
         page.addView(banner, index < 0 ? Math.min(1, page.getChildCount()) : index,badge);
         chatControls=new E2eeChatControls(host,page,scroll,banner);
+        earlierScroll = () -> {
+            loadEarlierOnScroll();
+            scheduleVisible();
+            chatControls.onScroll();
+        };
         typing = new E2eeTyping(rows,scroll,input,() -> session,this::typingRoute,
                 this::canExchangeTyping);
         voiceDrafts=new E2eeVoiceDrafts(host,page,scroll,context,kind,this::enqueue,() -> {

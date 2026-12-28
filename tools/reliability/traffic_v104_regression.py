@@ -1,6 +1,9 @@
 import pathlib, tempfile, subprocess, os
 root=pathlib.Path(__file__).resolve().parents[2]
 source=root/'app/src/main/java/com/transiva/app/SmartTrafficV103.java'
+# Direct flavor minSdk is 23: keep the API-24-only map call out of production code.
+import re
+assert not re.search(r'\.computeIfAbsent\s*\(', source.read_text()), 'API 24 map call reintroduced'
 with tempfile.TemporaryDirectory() as tmp:
     d=pathlib.Path(tmp)
     clock=d/'android/os/SystemClock.java';clock.parent.mkdir(parents=True)
@@ -29,7 +32,23 @@ public class TrafficProbe {
  SystemClock.now+=4001;check(SmartTrafficV103.remaining(a)==0);
  check(SmartTrafficV103.retrySeconds(response(null,"100"),0)==60);
  check(SmartTrafficV103.interval(a,1000)>=1000);
- System.out.println("PASS scoped backoff, read-only policy, DB retry, expiry");
+ // A fresh endpoint must publish a single counter even during concurrent first access.
+ String race="getbalance.php";
+ HttpURLConnection low=response(null,"2"), high=response(null,"9");
+ java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(8);
+ java.util.concurrent.CountDownLatch start=new java.util.concurrent.CountDownLatch(1);
+ java.util.List<java.util.concurrent.Future<?>> pending=new java.util.ArrayList<>();
+ try {
+   for(int i=0;i<32;i++){
+     final HttpURLConnection connection=i==0?high:low;
+     pending.add(pool.submit(()->{start.await();SmartTrafficV103.observe(connection,429,0,"",race);return null;}));
+   }
+   start.countDown();
+   for(java.util.concurrent.Future<?> f:pending)f.get();
+   check(SmartTrafficV103.remaining(race)==9000);
+   check(SmartTrafficV103.remaining(a)==0);
+ } finally {pool.shutdownNow();}
+ System.out.println("PASS scoped backoff, read-only policy, DB retry, expiry, atomic concurrent first access, API 23 source guard");
  }}""")
     subprocess.run([os.environ.get('JAVAC_BIN','javac'),'-d',tmp,str(clock),str(probe),str(source)],check=True)
     subprocess.run(['java','-cp',tmp,'TrafficProbe'],check=True)

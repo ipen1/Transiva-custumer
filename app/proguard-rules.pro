@@ -185,10 +185,28 @@
     static com.google.crypto.tink.KeysetHandle newEncryptionKey();
     static byte[] encodeKey(com.google.crypto.tink.KeysetHandle);
     static java.lang.String b64(byte[]);
+    static byte[] unb64(java.lang.String);
     static java.lang.String fingerprint(org.json.JSONObject);
     static org.json.JSONObject seal(org.json.JSONObject, org.json.JSONObject, java.security.PrivateKey, byte[]);
     static byte[] open(org.json.JSONObject, org.json.JSONObject, com.google.crypto.tink.KeysetHandle);
 }
 -keep class com.google.crypto.tink.KeysetHandle {
     public com.google.crypto.tink.KeysetHandle getPublicKeysetHandle();
+}
+
+
+# Smart Secure Identity V10.0: separate release AndroidTest calls these exact
+# entry points across the APK boundary. Keep only the tested ABI, not all E2EE.
+-keep class com.transiva.app.E2eeRecovery {
+    static android.app.AlertDialog transferDialog(android.app.Activity, java.lang.Runnable, java.lang.Runnable);
+}
+-keep class com.transiva.app.E2eeLocalStore {
+    <init>(android.content.Context, java.lang.String);
+    org.json.JSONObject identity;
+    boolean adoptRegisteredIdentity(org.json.JSONObject);
+    boolean save(java.lang.String, java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject);
+    void confirm(java.lang.String, org.json.JSONObject);
+    org.json.JSONObject pin(java.lang.String);
+    java.util.List messages(java.lang.String, int);
+    public void close();
 }

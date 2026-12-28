@@ -221,6 +221,8 @@ jobs:
         run: python3 tools/reliability/auth_mysql_regression.py
       - name: Test chat failure and pagination fixtures
         run: php -n tools/reliability/chat_fixture_regression.php tools/reliability/chat-server
+      - name: Test V10 E2EE identity proof and continuity storage
+        run: php tools/reliability/e2ee-v10-server/tests/chat_e2ee_regression.php
       - name: Test deployed chat endpoints and pagination with real SQL
         env:
           TEST_DB_PASSWORD: integration-only
@@ -311,6 +313,7 @@ jobs:
           python3 tools/reliability/verify_v90_protected_core.py
           python3 tools/reliability/verify_v92_handoff.py
           python3 tools/reliability/e2ee_device_regression.py
+          python3 tools/reliability/e2ee_identity_v10_regression.py
 
       - name: Decode Keystore
         shell: bash

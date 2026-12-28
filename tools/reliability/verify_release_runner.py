@@ -165,6 +165,26 @@ def validate(app, tests):
     field_definitions = {f for dex in app + tests for f in dex.field_definitions}
     missing_fields = sorted(f for f in fields if not resolves(f,field_definitions) and not external_parent(f[0]))
     require(not missing_fields, 'Missing shared fields: ' + ', '.join(str(f) for f in missing_fields))
+    # These app-owned V10 methods/field cannot be inherited from Android/Java.
+    # In particular E2eeLocalStore implements AutoCloseable, so the general
+    # platform-parent exemption above must not hide a missing storage member.
+    e2ee_owner = 'Lcom/transiva/app/E2eeLocalStore;'
+    e2ee_methods = {
+        ('Lcom/transiva/app/E2eeProtocol;', 'unb64', '(Ljava/lang/String;)[B'),
+        ('Lcom/transiva/app/E2eeRecovery;', 'transferDialog', '(Landroid/app/Activity;Ljava/lang/Runnable;Ljava/lang/Runnable;)Landroid/app/AlertDialog;'),
+        (e2ee_owner, '<init>', '(Landroid/content/Context;Ljava/lang/String;)V'),
+        (e2ee_owner, 'adoptRegisteredIdentity', '(Lorg/json/JSONObject;)Z'),
+        (e2ee_owner, 'save', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/json/JSONObject;Lorg/json/JSONObject;)Z'),
+        (e2ee_owner, 'confirm', '(Ljava/lang/String;Lorg/json/JSONObject;)V'),
+        (e2ee_owner, 'pin', '(Ljava/lang/String;)Lorg/json/JSONObject;'),
+        (e2ee_owner, 'messages', '(Ljava/lang/String;I)Ljava/util/List;'),
+        (e2ee_owner, 'close', '()V'),
+    }
+    e2ee_fields = {(e2ee_owner, 'identity', 'Lorg/json/JSONObject;')}
+    require(e2ee_methods <= {m for dex in app for m in dex.definitions},
+            'Missing V10 release E2EE methods: ' + str(sorted(e2ee_methods - {m for dex in app for m in dex.definitions})))
+    require(e2ee_fields <= {f for dex in app for f in dex.field_definitions},
+            'Missing V10 release E2EE identity field')
     return references
 
 
@@ -182,7 +202,11 @@ def main():
                 ('Trace startup method', 'definitions', lambda m:m[0] == TRACE and m[1] == 'forceEnableAppTracing'),
                 ('Kotlin inherited lazy', 'definitions', lambda m:m[0].startswith('Lkotlin/LazyKt') and m[1] == 'lazy'),
                 ('Kotlin field', 'field_definitions', lambda m:m[0] == 'Lkotlin/jvm/internal/StringCompanionObject;' and m[1] == 'INSTANCE'),
-                ('Coroutine constructor', 'definitions', lambda m:m[0] == 'Lkotlin/coroutines/jvm/internal/SuspendLambda;' and m[1] == '<init>')]
+                ('Coroutine constructor', 'definitions', lambda m:m[0] == 'Lkotlin/coroutines/jvm/internal/SuspendLambda;' and m[1] == '<init>'),
+                ('V10 E2EE base64 decoder', 'definitions', lambda m:m == ('Lcom/transiva/app/E2eeProtocol;', 'unb64', '(Ljava/lang/String;)[B')),
+                ('V10 E2EE recovery dialog', 'definitions', lambda m:m == ('Lcom/transiva/app/E2eeRecovery;', 'transferDialog', '(Landroid/app/Activity;Ljava/lang/Runnable;Ljava/lang/Runnable;)Landroid/app/AlertDialog;')),
+                ('V10 encrypted store identity field', 'field_definitions', lambda f:f == ('Lcom/transiva/app/E2eeLocalStore;', 'identity', 'Lorg/json/JSONObject;')),
+                ('V10 identity continuity method', 'definitions', lambda m:m == ('Lcom/transiva/app/E2eeLocalStore;', 'adoptRegisteredIdentity', '(Lorg/json/JSONObject;)Z'))]
         # The actual #1656 failing descriptor. Run a negative control when this
         # legacy overload is referenced by the installed runner dependency.
         legacy_resume = (CANCELLABLE, 'resume', '(Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V')

@@ -35,11 +35,20 @@ public final class SmartTrafficV103 {
         if(seconds<=0)return;
         AtomicLong target;
         if(status==503&&databaseBusy(c,code))target=UNTIL;
-        else if(poll(endpoint))target=LOCAL.computeIfAbsent(path(endpoint),k->new AtomicLong());
+        else if(poll(endpoint))target=localDeadline(path(endpoint));
         else return;
         long until=SystemClock.elapsedRealtime()+seconds*1000L;
         long previous;
         do{previous=target.get();if(previous>=until)return;}while(!target.compareAndSet(previous,until));
+    }
+    // ConcurrentHashMap.computeIfAbsent requires Android API 24.
+    // get + putIfAbsent publishes exactly one shared counter on API 23 as well.
+    private static AtomicLong localDeadline(String key){
+        AtomicLong existing=LOCAL.get(key);
+        if(existing!=null)return existing;
+        AtomicLong candidate=new AtomicLong();
+        existing=LOCAL.putIfAbsent(key,candidate);
+        return existing==null?candidate:existing;
     }
     public static long interval(String endpoint,long base){
         long jitter=ThreadLocalRandom.current().nextLong(0,Math.max(2,base/10));

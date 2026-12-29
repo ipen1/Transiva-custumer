@@ -68,7 +68,8 @@ public final class CustomerDashboardPresenter {
         if (view == null || visibleRefresh) return;
         visibleRefresh = visible;
         lastRefreshAt = SystemClock.elapsedRealtime();
-        for (Section section : BASE_SECTIONS) start(section);
+        boolean paired=startCorePair();
+        for (Section section : BASE_SECTIONS) if(!paired||!isCore(section))start(section);
         // Referral may reconcile a reward. Its balance snapshot must follow the base balance read.
         referralAfterBalance = pending.containsKey(Section.BALANCE);
         if (!referralAfterBalance) start(Section.REFERRAL);
@@ -79,7 +80,8 @@ public final class CustomerDashboardPresenter {
 
     public void pollOrder() {
         if (activeOrder != null && SystemClock.elapsedRealtime() - lastOrderAt >= MIN_REFRESH_MS
-                && TransivaNetworkMonitor.isOnline()) start(Section.ORDER);
+                && TransivaNetworkMonitor.isOnline()
+                && com.transiva.app.SmartTrafficV103.remaining("customer_get_active_orders.php")==0) start(Section.ORDER);
     }
 
     public void refreshAfterCancellation() {
@@ -120,6 +122,49 @@ public final class CustomerDashboardPresenter {
         if (earliest != Long.MAX_VALUE) main.postDelayed(retry, earliest);
     }
 
+    // Both core sections share one authenticated response only on a paired refresh.
+    // Each callback retains its own generation; cancelling an order cannot cancel balance.
+    private boolean startCorePair(){
+        long now=SystemClock.elapsedRealtime();
+        if(!repository.supportsCoreRead()||!TransivaNetworkMonitor.isOnline()
+            ||pending.containsKey(Section.ORDER)||pending.containsKey(Section.BALANCE)
+            ||retryRemaining(Section.ORDER,now)>0||retryRemaining(Section.BALANCE,now)>0)return false;
+        final Load orderLoad=new Load(),balanceLoad=new Load();
+        pending.put(Section.ORDER,orderLoad);pending.put(Section.BALANCE,balanceLoad);
+        lastOrderAt=now;
+        final long deadline=now+REQUEST_MS+500L;
+        // Separate watchdog callbacks: cancelled sections cannot remove the other deadline.
+        orderLoad.timeout=()->complete(Section.ORDER,orderLoad,null,new TimeoutException());
+        balanceLoad.timeout=()->complete(Section.BALANCE,balanceLoad,null,new TimeoutException());
+        main.postDelayed(orderLoad.timeout,REQUEST_MS+500L);
+        main.postDelayed(balanceLoad.timeout,REQUEST_MS+500L);
+        try {
+            Future<?> task=DashboardReadExecutor.submitCritical(()->{
+                try {
+                    int remaining=(int)Math.min(REQUEST_MS,deadline-SystemClock.elapsedRealtime());
+                    if(remaining<=0)throw new TimeoutException();
+                    CustomerDashboardRepository.CoreResult result=repository.loadCore(userId,remaining);
+                    main.post(()->{
+                        complete(Section.ORDER,orderLoad,result.order,null);
+                        complete(Section.BALANCE,balanceLoad,result.balance,result.balanceError);
+                    });
+                }catch(Exception failure){
+                    main.post(()->{
+                        complete(Section.ORDER,orderLoad,null,failure);
+                        complete(Section.BALANCE,balanceLoad,null,failure);
+                    });
+                }
+                return null;
+            });
+            orderLoad.work=task;balanceLoad.work=task;
+        }catch(RejectedExecutionException busy){
+            main.post(()->{
+                complete(Section.ORDER,orderLoad,null,busy);
+                complete(Section.BALANCE,balanceLoad,null,busy);
+            });
+        }
+        return true;
+    }
     private void start(Section section) {
         if (view == null || pending.containsKey(section)) return;
         long now = SystemClock.elapsedRealtime();
@@ -231,7 +276,11 @@ public final class CustomerDashboardPresenter {
         Load load = pending.remove(section);
         if (load == null) return;
         if (load.timeout != null) main.removeCallbacks(load.timeout);
-        if (load.work != null) load.work.cancel(true);
+        if (load.work != null) {
+            boolean shared=false;
+            for(Load other:pending.values())if(other.work==load.work){shared=true;break;}
+            if(!shared)load.work.cancel(true);
+        }
     }
 
     public void cancelLoad() {

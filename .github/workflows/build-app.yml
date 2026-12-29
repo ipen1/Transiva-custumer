@@ -168,6 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           find server -type f -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > server-php-lint.log
+          php server/maintenance/test_traffic_v105.php
           php tools/reliability/release_transpay_checkout_test.php
           php server/tests/smart_ecosystem_v120_regression.php
           php server/tests/smart_routing_v60_regression.php

@@ -167,7 +167,7 @@ public final class TransivaHttpRepository {
         if(!NetworkSafetyRules.maySendCredentials(url)||!"/server/check_order_status.php".equals(new java.net.URI(url).getPath()))
             throw new IllegalArgumentException("Trip status endpoint required");
         // This read endpoint can trigger server-owned dispatch housekeeping; do not replay the POST.
-        long cooldown=SmartTrafficV103.remaining(url);
+        long cooldown=SmartTrafficV103.endpointRemaining(url);
         if(cooldown>0)throw new ServerResponseException("Server meminta jeda.",503,null,cooldown);
         try(CustomerReadDeadline limit=new CustomerReadDeadline(Math.max(5000,Math.min(25000,timeoutMs)))){
             return request(context,"POST",url,body,timeoutMs,0,null,CustomerTransportSession.capture(context),limit);
@@ -209,8 +209,8 @@ public final class TransivaHttpRepository {
             HttpURLConnection c = null;
             long started = SystemClock.elapsedRealtime();
             try {
-                if("GET".equals(method)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url)&&SmartTrafficV103.remaining(url)>0)
-                    throw new ServerResponseException("Server meminta jeda.",503,null,SmartTrafficV103.remaining(url));
+                if("GET".equals(method)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url)&&SmartTrafficV103.endpointRemaining(url)>0)
+                    throw new ServerResponseException("Server meminta jeda.",503,null,SmartTrafficV103.endpointRemaining(url));
                 c = CustomerApiClient.open(context, url);
                 if (limit != null) limit.attach(c);
                 owner.pin(context,c);
@@ -243,7 +243,7 @@ public final class TransivaHttpRepository {
                     });
                 }
                 owner.check(context);
-                if (code >= 200 && code < 300) {JSONObject response=new JSONObject(raw.isEmpty()?"{}":raw);if(!response.optBoolean("success",true))CustomerLoadingCoordinator.reportFailure();return response;}
+                if (code >= 200 && code < 300) {JSONObject response=new JSONObject(raw.isEmpty()?"{}":raw);if(response.optBoolean("success",true)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url))SmartTrafficV103.recovered(url);if(!response.optBoolean("success",true))CustomerLoadingCoordinator.reportFailure();return response;}
                 String message = "Server belum dapat memproses permintaan (" + code + ").";
                 JSONObject errorBody = null;
                 try { errorBody = new JSONObject(raw); message = errorBody.optString("message", message); } catch (Exception ignored) { }

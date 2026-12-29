@@ -1097,7 +1097,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         pickupFareGate.invalidate();
         updateCheckoutButton();
         setLoading(true);
-        networkScope.newThread(() -> {
+        networkScope.executeOrder(() -> {
             try {
                 JSONObject p = new JSONObject();
                 p.put("user_id", userId); p.put("username", username);
@@ -1152,7 +1152,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     }
                 });
             }
-        }).start();
+        },()->networkScope.post(mainHandler,()->{submittingOrder=false;setLoading(false);updateCheckoutButton();showInfo("Pengiriman","Antrean order sibuk. Coba kembali.");}));
     }
 
     private void showRecovery(boolean retry) {

@@ -2907,7 +2907,7 @@ class TransFoodActivityScreenCore extends CustomerAdaptiveActivity {
 
     private void submitConfirmedFood(JSONObject payload) {
         setLoading(true);
-        featureRuntime.execute(() -> {
+        featureRuntime.executeOrder(() -> {
             try {
                 String checkoutUrl = BASE_URL + "server/create_food_order.php";
                 JSONObject response = DuitkuSandboxCheckout.METHOD.equals(payload.optString("payment_method"))

@@ -20,6 +20,7 @@ public final class CustomerFeatureRuntimeController {
     public void onPause() { CustomerRealtimeCoordinator.leave(role); }
     public Future<?> execute(Runnable task) { return execute(task,null); }
     public Future<?> execute(Runnable task,Runnable rejected) { return loading.execute(null, CustomerLoadingCoordinator.CONTENT, owned(task), rejected); }
+    public Future<?> executeOrder(Runnable task,Runnable rejected){return loading.execute(null,CustomerLoadingCoordinator.ORDER,owned(task),rejected,8000L);}
     public Future<?> executeLatest(String key,int priority,Runnable task,Runnable rejected) { return loading.execute(key,priority,owned(task),rejected); }
     private Runnable owned(Runnable task){
         if(task==null)return null;

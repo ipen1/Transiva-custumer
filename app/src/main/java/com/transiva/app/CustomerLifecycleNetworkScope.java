@@ -16,14 +16,17 @@ public final class CustomerLifecycleNetworkScope {
     private static CustomerTransportSession captureSession(){android.app.Application app=TransivaCustomerApplication.appContext();return app==null?null:CustomerTransportSession.capture(app);}
     private boolean acceptsSession(){android.app.Application app=TransivaCustomerApplication.appContext();return session==null||app==null||session.matches(app);}
     private final AtomicBoolean destroyed = new AtomicBoolean(false);
+    private final CustomerLoadingCoordinator orderLoading=new CustomerLoadingCoordinator();
     private final Set<Future<?>> futures = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Set<Thread> threads = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     public Future<?> execute(Runnable task) { return execute(task, null); }
-    public Future<?> execute(Runnable task, Runnable rejected) {
+    public Future<?> execute(Runnable task, Runnable rejected) {return executeInternal(task,rejected,false);}
+    public Future<?> executeOrder(Runnable task,Runnable rejected){return executeInternal(task,rejected,true);}
+    private Future<?> executeInternal(Runnable task,Runnable rejected,boolean critical) {
         if (task == null || destroyed.get()) return null;
         final Future<?>[] holder = new Future<?>[1];
-        Future<?> future = TransivaNetworkExecutor.execute(() -> {
+        Runnable work=() -> {
             try {
                 if (destroyed.get() || Thread.currentThread().isInterrupted() || !acceptsSession()) return;
                 threads.add(Thread.currentThread());
@@ -33,7 +36,9 @@ public final class CustomerLifecycleNetworkScope {
                 Future<?> f = holder[0];
                 if (f != null) futures.remove(f);
             }
-        }, () -> { if(!destroyed.get() && rejected!=null)rejected.run(); });
+        };
+        Runnable reject=()->{if(!destroyed.get()&&rejected!=null)rejected.run();};
+        Future<?> future=critical?orderLoading.execute(null,CustomerLoadingCoordinator.ORDER,work,reject,8000L):TransivaNetworkExecutor.execute(work,reject);
         holder[0] = future;
         if (future != null) {
             if (destroyed.get()) future.cancel(true);
@@ -72,6 +77,7 @@ public final class CustomerLifecycleNetworkScope {
 
     public void destroy() {
         if (!destroyed.compareAndSet(false, true)) return;
+        orderLoading.destroy();
         for (Future<?> f : futures) {
             try { f.cancel(true); } catch (Exception ignored) {}
         }

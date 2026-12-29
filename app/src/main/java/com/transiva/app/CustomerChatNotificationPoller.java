@@ -27,7 +27,9 @@ public final class CustomerChatNotificationPoller {
     private static final String CHANNEL_ID =
             "transiva_chat_messages";
 
-    private static final long INTERVAL_MS = 8000L;
+    private static final long INTERVAL_MS = 10000L;
+    private static int idlePolls;
+    private static long lastWake;
 
     private static final Handler HANDLER =
             new Handler(Looper.getMainLooper());
@@ -50,7 +52,7 @@ public final class CustomerChatNotificationPoller {
         if(running&&userId==currentUserId&&owner!=null&&owner.matches(app))return;
         stop();appContext=app;userId=currentUserId;owner=CustomerTransportSession.capture(app);running=true;
         CustomerChatNoticeState.ensure(app);
-        createChannel(app);HANDLER.post(checkRunnable);
+        idlePolls=0;lastWake=0;createChannel(app);HANDLER.postDelayed(checkRunnable,RealtimePolicyV120.initialJitter());
     }
     public static synchronized void stop() {
         ++generation;running=false;requestInFlight=false;activeRequest=0;
@@ -88,11 +90,19 @@ public final class CustomerChatNotificationPoller {
         }
     }
 
+    public static void wake(){
+        HANDLER.post(()->{synchronized(CustomerChatNotificationPoller.class){
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(!running||now-lastWake<2000L)return;
+            lastWake=now;idlePolls=0;HANDLER.removeCallbacks(checkRunnable);
+            HANDLER.postDelayed(checkRunnable,250L);
+        }});
+    }
     private static final Runnable checkRunnable=new Runnable(){public void run(){
         synchronized(CustomerChatNotificationPoller.class){
             if(!running||appContext==null)return;
             if(SmartTrafficV103.remaining("get_customer_chat_updates.php")==0)checkNow();
-            if(running)HANDLER.postDelayed(this,SmartTrafficV103.interval("get_customer_chat_updates.php",INTERVAL_MS));
+            if(running)HANDLER.postDelayed(this,SmartTrafficV103.interval("get_customer_chat_updates.php",RealtimePolicyV120.chatInterval(INTERVAL_MS,idlePolls)));
         }
     }};
     private static synchronized boolean current(long epoch,long request,Context context,CustomerTransportSession session){
@@ -137,6 +147,7 @@ public final class CustomerChatNotificationPoller {
                             if(result.optInt("notification_policy",0)!=3)return;
                             if(CustomerChatNoticeState.boundary(context,user)!=noticeBoundary)return;
                             JSONArray messages=result.optJSONArray("messages");
+                            idlePolls=messages==null||messages.length()==0?Math.min(3,idlePolls+1):0;
                             if(messages!=null)for(int i=0;i<messages.length();i++){
                                 if(!current(epoch,request,context,session))return;
                                 JSONObject message=messages.optJSONObject(i);

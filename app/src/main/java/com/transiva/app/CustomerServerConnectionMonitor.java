@@ -69,7 +69,7 @@ final class CustomerServerConnectionMonitor {
     private void check() {
         if (!active || busy) return;
         main.removeCallbacks(poll);
-        if(SmartTrafficV103.remaining("customer_connection_status.php")>0&&TransivaNetworkMonitor.isOnline()){publish("#FBBF24","Server sibuk • menunggu pemulihan");main.postDelayed(poll,SmartTrafficV103.interval("customer_connection_status.php",1000L));return;}
+        if(SmartTrafficV103.endpointRemaining("customer_connection_status.php")>0&&TransivaNetworkMonitor.isOnline()){publish("#FBBF24","Server sibuk • menunggu pemulihan");main.postDelayed(poll,Math.max(500L,SmartTrafficV103.endpointRemaining("customer_connection_status.php")));return;}
         if (!TransivaNetworkMonitor.isOnline()) { hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return; }
         busy=true; final long token=++generation;
         if(!healthy)publish("#FBBF24", "Menghubungkan ke server Transiva");
@@ -88,6 +88,7 @@ final class CustomerServerConnectionMonitor {
                 if(status==200) {
                     JSONObject response=new JSONObject(BoundedResponseReader.read(candidate.getInputStream(),4096,5000));
                     result=response.optBoolean("success",false)&&"transiva-customer-connection".equals(response.optString("service"));
+                    if(result)SmartTrafficV103.recovered("customer_connection_status.php");
                 }
             } catch(Exception ignored) { }
             finally { if(candidate!=null)candidate.disconnect(); synchronized(lock){if(connection==candidate)connection=null;} }
@@ -100,7 +101,7 @@ final class CustomerServerConnectionMonitor {
         // Reachable HTTP server, but database/traffic unavailable; do not mark healthy.
         hasResult=false;healthy=false;
         publish("#FBBF24","Server sibuk • menunggu pemulihan");
-        main.postDelayed(poll,SmartTrafficV103.interval("customer_connection_status.php",5000L));
+        main.postDelayed(poll,SmartTrafficV103.recoveryInterval("customer_connection_status.php",2000L));
     }
     private void complete(long token, boolean result, boolean timedOut) {
         if(!active||token!=generation||(!busy&&!timedOut))return;
@@ -108,7 +109,7 @@ final class CustomerServerConnectionMonitor {
         hasResult=true; healthy=result; completedAt=SystemClock.elapsedRealtime();
         failures=result?0:Math.min(5,failures+1);
         publish(result?"#22C55E":failures<3?"#FBBF24":"#EF4444",result?"Terhubung • pemeriksaan server/database terakhir berhasil":failures<3?"Server sedang diperiksa • mencoba kembali":"Terputus • server belum dapat dihubungi");
-        main.postDelayed(poll,result?30000L:Math.min(30000L,2000L*(1L<<failures)));
+        main.postDelayed(poll,result?30000L:Math.min(10000L,1000L*(1L<<failures)));
     }
     private void cancel() {
         ++generation; busy=false; main.removeCallbacks(deadline);

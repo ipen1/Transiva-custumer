@@ -24,7 +24,7 @@ public final class TransivaNetworkExecutor {
     /* Accepted work is never evicted. Saturation rejects only the incoming task. */
     private static final ThreadPoolExecutor POOL = new ThreadPoolExecutor(
             4, 6, 30L, TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(64), FACTORY, new ThreadPoolExecutor.AbortPolicy());
+            new ArrayBlockingQueue<>(40), FACTORY, new ThreadPoolExecutor.AbortPolicy());
 
     static { POOL.allowCoreThreadTimeOut(true); }
 
@@ -107,5 +107,5 @@ public final class TransivaNetworkExecutor {
     public static int queuedTasks() { return POOL.getQueue().size(); }
     public static int activeTasks() { return POOL.getActiveCount(); }
     public static int rejectedTasks() { return REJECTED.get(); }
-    public static boolean isSaturated() { return activeTasks() >= 6 && queuedTasks() >= 56; }
+    public static boolean isSaturated() { return activeTasks() >= 6 && queuedTasks() >= 32; }
 }

@@ -147,11 +147,8 @@ public class TransivaFirebaseService extends FirebaseMessagingService {
             }
         }
 
-        String waitingEvent=data.get("event");
-        if ("customer_order_status".equals(type)
-                && ("waiting_started".equals(waitingEvent) || "waiting_paused".equals(waitingEvent)
-                    || "waiting_ended".equals(waitingEvent)
-                    || "stop_added".equals(waitingEvent) || "location_proposed".equals(waitingEvent) || "location_updated".equals(waitingEvent))) {
+        if(isChat(type))CustomerChatNotificationPoller.wake();
+        if ("customer_order_status".equals(type) && data.get("order_id")!=null && !data.get("order_id").isEmpty()) {
             sendBroadcast(new Intent(ACTION_WAITING_UPDATE).setPackage(getPackageName())
                     .putExtra("order_id",data.get("order_id")));
         }

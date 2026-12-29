@@ -62,18 +62,30 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
     protected final Handler mainHandler = new Handler(Looper.getMainLooper());
     protected final AtomicBoolean trackingRequestInFlight = new AtomicBoolean(false);
     protected final AtomicLong trackingGeneration = new AtomicLong(0L);
+    private long v120LastFull;
+    private String v120Driver="",v120Revision="",v130Hint="";
+    private boolean v120Disabled;
+    private long v120CompactRetry;
+    private boolean v120ForceFull;
+    private boolean v120CanCompact(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        return !v120ForceFull&&now>=v120CompactRetry&&RealtimePolicyV120.compactAllowed(now,v120LastFull,
+                tripLayoutBuilt&&CustomerOrderState.isTrip(lastStatus)&&!v120Driver.isEmpty(),v120Disabled)
+                &&SmartTrafficV103.endpointRemaining("customer_realtime_v120.php")==0;
+    }
 
     protected final Runnable trackingRunnable = new Runnable() {
         @Override public void run() {
-            if(SmartTrafficV103.remaining()==0)fetchDriverPosition();
+            String statusEndpoint=orderSource.contains("pickup")?"get_pickup_order_status.php":"check_order_status.php";
+            if(v120CanCompact()||SmartTrafficV103.endpointRemaining(statusEndpoint)==0)fetchTracking(true);
             long interval = CustomerOrderState.hasDriver(lastStatus) ? TRACKING_MS : 7000L;
-            mainHandler.postDelayed(this, SmartTrafficV103.interval(consecutiveTrackingFailures == 0 ? interval : Math.max(interval, 8000L)));
+            mainHandler.postDelayed(this, SmartTrafficV103.interval(statusEndpoint,consecutiveTrackingFailures == 0 ? interval : Math.max(interval, 4000L)));
         }
     };
 
     private final android.content.BroadcastReceiver waitingUpdates=new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context context,Intent intent) {
-            if (resumed && orderId.equals(intent.getStringExtra("order_id"))) fetchDriverPosition();
+            if (resumed && orderId.equals(intent.getStringExtra("order_id"))) {v120ForceFull=true;fetchDriverPosition();}
         }
     };
 
@@ -539,16 +551,66 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         trackingStarted = true;
         setLoading(true);
         fetchDriverPosition();
-        mainHandler.postDelayed(trackingRunnable, TRACKING_MS);
+        mainHandler.postDelayed(trackingRunnable, TRACKING_MS + RealtimePolicyV120.initialJitter());
     }
 
-    protected void fetchDriverPosition() {
+    protected void fetchDriverPosition() {v120ForceFull=true;fetchTracking(false);}
+
+    private void fetchTracking(boolean allowCompact) {
         if (orderId.length() == 0 || foodStatusRouted || finishedCountdownStarted || isFinishing() || isDestroyed()) return;
         if (!trackingRequestInFlight.compareAndSet(false, true)) return;
 
         final long generation = trackingGeneration.incrementAndGet();
+        final CustomerSessionGuard pollingOwner=CustomerSessionGuard.capture(this);
+        final String polledOrder=orderId;
+        final boolean compact=allowCompact&&v120CanCompact();
+        final String knownDriver=v120Driver,knownStatus=CustomerOrderState.normalize(lastStatus),knownRevision=v120Revision,knownHint=v130Hint;
+        final String source=orderSource.contains("pickup")?"pickup_orders":"orders";
         featureRuntime.execute(() -> {
+            SmartTrafficV103.Lease lease=null;
             try {
+                if(!pollingOwner.matches(this)||!polledOrder.equals(orderId))return;
+                lease=SmartTrafficV103.claim(orderSource.contains("pickup")?"pickup-status":"order-status",pollingOwner.account,polledOrder,1000L);
+                if(lease==null)return;
+                if(compact){
+                    try {
+                        String url=BASE_URL+"server/customer_realtime_v120.php?order_id="+Uri.encode(polledOrder)
+                                +"&source="+source+"&revision="+Uri.encode(knownRevision)+(knownHint.isEmpty()?"":"&hint="+Uri.encode(knownHint));
+                        JSONObject delta=TransivaHttpRepository.getJsonWithin(this,url,(int)RealtimePolicyV120.LIVE_BUDGET_MS);
+                        if(delta.optBoolean("success",false)&&delta.optBoolean("v130_hint_unchanged",false)&&!knownHint.isEmpty()){
+                            // A hint is not a fresh status or position. Consume once, retain full deadline.
+                            featureRuntime.post(mainHandler,()->{
+                                if(generation==trackingGeneration.get()&&pollingOwner.matches(this))v130Hint="";
+                            });
+                            return;
+                        }
+                        if(delta.optBoolean("success",false)&&delta.optInt("version",0)==120
+                                &&!delta.optBoolean("needs_full",false)&&polledOrder.equals(delta.optString("order_id"))
+                                &&source.equals(delta.optString("source"))&&knownDriver.equalsIgnoreCase(delta.optString("driver_username"))
+                                &&knownStatus.equals(CustomerOrderState.normalize(delta.optString("status")))){
+                            String revision=delta.optString("revision","");
+                            JSONObject point=delta.optJSONObject("position");
+                            boolean unchanged=delta.optBoolean("unchanged",false)&&!knownRevision.isEmpty()&&knownRevision.equals(revision);
+                            if(!revision.isEmpty()&&(unchanged||(point!=null&&validCoord(point.optDouble("latitude"),point.optDouble("longitude"))))){
+                                lease.success();
+                                featureRuntime.post(mainHandler,()->{
+                                    if(generation!=trackingGeneration.get()||isFinishing()||isDestroyed()||!pollingOwner.matches(this)||v120ForceFull)return;
+                                    v120Revision=revision;v130Hint=delta.optString("v130_hint","");consecutiveTrackingFailures=0;
+                                    if(!unchanged){applyTrackingPosition(point.optDouble("latitude"),point.optDouble("longitude"),lastStatus);pushAllMarkersToMap();}
+                                });
+                                return;
+                            }
+                        }
+                        // A changed status, assignment or malformed compact result always falls back to full.
+                    }catch(TransivaHttpRepository.ServerResponseException error){
+                        if(error.status==401||error.status==403||error.status==429||error.retryAfterMs>0)throw error;
+                        if(error.status==404||error.status==405||error.status==501){
+                            featureRuntime.post(mainHandler,()->{if(generation==trackingGeneration.get())v120Disabled=true;});
+                        }else if(error.response!=null&&"COMPACT_UNAVAILABLE".equals(error.response.optString("code"))){
+                            featureRuntime.post(mainHandler,()->{if(generation==trackingGeneration.get())v120CompactRetry=android.os.SystemClock.elapsedRealtime()+60000L;});
+                        }else throw error; // no immediate retry storm on overload
+                    }
+                }
                 final JSONObject res;
                 if (orderSource.contains("pickup")) {
                     res = getJson(PICKUP_STATUS_URL + "?order_id=" + Uri.encode(orderId));
@@ -557,11 +619,15 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                             .put("include_terminal", true);
                     res = TransivaHttpRepository.tripStatusRead(this, CHECK_STATUS_URL, payload, TIMEOUT_MS);
                 }
+                if(res.optBoolean("success",false))lease.success();
                 featureRuntime.post(mainHandler, () -> {
                     if (generation != trackingGeneration.get() || isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     if (res.optBoolean("success", false)) {
                         consecutiveTrackingFailures = 0;
+                        JSONObject fullOrder=res.optJSONObject("order"),fullDriver=res.optJSONObject("driver");
+                        v120Driver=firstNonEmpty(fullOrder==null?"":fullOrder.optString("driver"),fullOrder==null?"":fullOrder.optString("driver_username"),fullDriver==null?"":fullDriver.optString("username"));
+                        v120LastFull=android.os.SystemClock.elapsedRealtime();v120Revision="";v130Hint="";v120ForceFull=false;
                         handleStatusResponse(res);
                     } else if (statusText != null) {
                         consecutiveTrackingFailures = Math.min(4,consecutiveTrackingFailures+1);
@@ -580,10 +646,12 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
                     if (generation != trackingGeneration.get() || isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     consecutiveTrackingFailures = Math.min(4,consecutiveTrackingFailures+1);
+                    if(compact){v120ForceFull=true;v120CompactRetry=android.os.SystemClock.elapsedRealtime()+15000L;}
                     if (entertainment != null) entertainment.reconnecting();
-                    if (statusText != null) { statusText.setVisibility(View.VISIBLE); statusText.setText("Koneksi tracking belum stabil. Mencoba lagi..."); }
+                    if (statusText != null) { statusText.setVisibility(View.VISIBLE); statusText.setText("Posisi terakhir ditampilkan · memperbarui koneksi…"); }
                 });
             } finally {
+                if(lease!=null)lease.close();
                 trackingRequestInFlight.set(false);
             }
         }, () -> {
@@ -774,24 +842,24 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         reportOfflineButton.setOnClickListener(v -> confirmOfflineReport(reportOrder, assignedDriver));
         if (!trackingOnly) saveTripPrefs();
 
-        if (hasDriverLocation) {
-            double[] target = getTarget(status);
-            double bearing = calcBearing(lat, lng, target[0], target[1]);
-
-            if (validCoord(lastDriverLat, lastDriverLng)) {
-                double moveBearing = calcBearing(lastDriverLat, lastDriverLng, lat, lng);
-                if (distanceMeters(lastDriverLat, lastDriverLng, lat, lng) > 2) bearing = moveBearing;
-            }
-
-            RemoteLocationSmoother.Point stable = remoteLocationSmoother.offer(lat, lng, bearing);
-            if(stable != null){
-                lastBearing = smoothBearing(lastBearing, stable.bearing);
-                lastDriverLat = stable.lat;
-                lastDriverLng = stable.lng;
-            }
-        }
-
+        if (hasDriverLocation) applyTrackingPosition(lat,lng,status);
         pushAllMarkersToMap();
+    }
+
+    private void applyTrackingPosition(double lat,double lng,String status){
+        if(!validCoord(lat,lng))return;
+        double[] target = getTarget(status);
+        double bearing = calcBearing(lat, lng, target[0], target[1]);
+        if (validCoord(lastDriverLat, lastDriverLng)) {
+            double moveBearing = calcBearing(lastDriverLat, lastDriverLng, lat, lng);
+            if (distanceMeters(lastDriverLat, lastDriverLng, lat, lng) > 2) bearing = moveBearing;
+        }
+        RemoteLocationSmoother.Point stable = remoteLocationSmoother.offer(lat, lng, bearing);
+        if(stable != null){
+            lastBearing = smoothBearing(lastBearing, stable.bearing);
+            lastDriverLat = stable.lat;
+            lastDriverLng = stable.lng;
+        }
     }
 
     private void confirmOfflineReport(JSONObject order, String assignedDriver) {
@@ -1596,7 +1664,7 @@ class CustomerTripActivityScreenCore extends CustomerAdaptiveActivity {
         if (completionOrder != null && appreciation == null) showAppreciation();
         if (trackingStarted && !finishedCountdownStarted) {
             fetchDriverPosition();
-            mainHandler.postDelayed(trackingRunnable, TRACKING_MS);
+            mainHandler.postDelayed(trackingRunnable, TRACKING_MS + RealtimePolicyV120.initialJitter());
         }
     }
 

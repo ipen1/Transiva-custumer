@@ -1647,7 +1647,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         orderBtn.setEnabled(false);
         orderBtn.setText("Proses...");
 
-        featureRuntime.execute(() -> {
+        featureRuntime.executeOrder(() -> {
             try {
                 String orderId = "ORD-" + System.currentTimeMillis();
 

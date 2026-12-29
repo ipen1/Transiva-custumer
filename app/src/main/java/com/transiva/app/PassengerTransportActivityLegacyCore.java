@@ -3027,7 +3027,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         orderBtn.setEnabled(false);
         orderBtn.setText(DuitkuSandboxCheckout.METHOD.equals(paymentMethod) ? "Membuat tagihan..." : "Mencari driver...");
 
-        featureRuntime.execute(() -> {
+        featureRuntime.executeOrder(() -> {
             try {
                 String orderId = "ORD-" + System.currentTimeMillis();
 

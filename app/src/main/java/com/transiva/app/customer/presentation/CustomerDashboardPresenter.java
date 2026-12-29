@@ -95,7 +95,7 @@ public final class CustomerDashboardPresenter {
     public void networkRestored() {
         if (!pending.isEmpty()) retryAfterCurrent = true;
         main.removeCallbacks(retry);
-        main.postDelayed(retry, 350L);
+        main.postDelayed(retry, 350L + (long)(Math.random()*650L));
     }
 
     public void stopRecovery() {

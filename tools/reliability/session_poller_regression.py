@@ -3,7 +3,7 @@
 from pathlib import Path
 import subprocess,tempfile,json,os,shutil
 root=Path(__file__).resolve().parent;src=root.parents[1]/'app/src/main/java/com/transiva/app'
-for suite,classes,main in [('http',['TransivaHttpRepository','CustomerReadDeadline','CustomerApiClient','NetworkSafetyRules','CustomerTransportSession','CustomerLoadingCoordinator','CustomerRequestCancellation','CustomerReadCachePolicy','SmartTrafficV103'],'HttpSessionProbe'),('poller',['CustomerChatNotificationPoller','CustomerChatNoticeState','CustomerChatPushGuard','FreshChatPush','CustomerChatPreviewFormatter','NetworkSafetyRules','CustomerTransportSession','SmartTrafficV103'],'PollerProbe')]:
+for suite,classes,main in [('http',['TransivaHttpRepository','CustomerReadDeadline','CustomerApiClient','NetworkSafetyRules','CustomerTransportSession','CustomerLoadingCoordinator','CustomerRequestCancellation','CustomerReadCachePolicy','SmartTrafficV103'],'HttpSessionProbe'),('poller',['CustomerChatNotificationPoller','CustomerChatNoticeState','CustomerChatPushGuard','FreshChatPush','CustomerChatPreviewFormatter','NetworkSafetyRules','CustomerTransportSession','SmartTrafficV103','RealtimePolicyV120'],'PollerProbe')]:
  with tempfile.TemporaryDirectory(prefix='transiva-session-') as d:
   p=Path(d)
   for name,text in json.loads((root/'session-fixtures'/f'{suite}.json').read_text()).items():

@@ -21,8 +21,9 @@ public final class CustomerReadError {
     public static long retryDelay(Throwable error) {
         if (!(error instanceof ServerResponseException)) return 0L;
         ServerResponseException response = (ServerResponseException) error;
-        if (response.status == 429) return Math.max(1000L, response.retryAfterMs);
-        return response.status == 503 ? response.retryAfterMs : 0L;
+        long bodyDelay=response.response==null?0L:Math.max(0L,Math.min(300L,response.response.optLong("retry_after",0)))*1000L;
+        if (response.status == 429) return Math.max(1000L, Math.max(response.retryAfterMs,bodyDelay));
+        return response.status == 503 ? Math.max(response.retryAfterMs,bodyDelay) : 0L;
     }
 
     public static String message(Throwable error, long remainingRetryMs, String fallback) {

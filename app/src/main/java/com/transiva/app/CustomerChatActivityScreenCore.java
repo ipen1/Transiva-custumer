@@ -76,7 +76,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         super.onCreate(savedInstanceState);
 
         CustomerWindowPolicy.status(getWindow(), 
-                Color.parseColor("#0B7CFF")
+                Color.parseColor("#0755D9")
         );
 
         CustomerWindowPolicy.navigation(getWindow(), 
@@ -131,7 +131,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                 new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F4F7FB")
+                Color.parseColor("#F4F8FF")
         );
 
         LinearLayout shell =
@@ -305,7 +305,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         TextView refresh = text(
                 "↻",
                 22,
-                "#0B7CFF",
+                "#0755D9",
                 true
         );
 
@@ -358,7 +358,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
 
         card.setBackground(
                 gradient(
-                        "#123F91",
+                        "#092C78",
                         "#186BC6",
                         12
                 )
@@ -779,7 +779,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         13,
                         1
                 )
@@ -937,7 +937,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                         9,
                         history
                                 ? "#657A91"
-                                : "#0B7CFF",
+                                : "#0755D9",
                         true
                 );
 
@@ -998,7 +998,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                                 ? 25
                                 : 13,
                         canOpen
-                                ? "#0B7CFF"
+                                ? "#0755D9"
                                 : "#94A3B8",
                         true
                 );
@@ -1124,7 +1124,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                     round(
                             history
                                     ? "#F1F5F9"
-                                    : "#EAF4FF",
+                                    : "#E9F3FF",
                             9
                     )
             );
@@ -1135,7 +1135,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
                             11,
                             history
                                     ? "#64748B"
-                                    : "#0B7CFF",
+                                    : "#0755D9",
                             true
                     );
 
@@ -1439,7 +1439,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         14,
                         1
                 )
@@ -1655,7 +1655,7 @@ class CustomerChatActivityScreenCore extends CustomerAdaptiveActivity {
             return "#ECFDF5";
         }
 
-        return "#EAF4FF";
+        return "#E9F3FF";
     }
 
     protected String formatDate(

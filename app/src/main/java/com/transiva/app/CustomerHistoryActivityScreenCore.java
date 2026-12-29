@@ -125,7 +125,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         historyRepository = new CustomerHistoryRepository(this, TIMEOUT_MS);
 
         CustomerWindowPolicy.status(getWindow(), 
-                Color.parseColor("#0B7CFF")
+                Color.parseColor("#0755D9")
         );
 
         CustomerWindowPolicy.navigation(getWindow(), 
@@ -252,7 +252,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         page = new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F4F7FB")
+                Color.parseColor("#F4F8FF")
         );
 
         LinearLayout shell = new LinearLayout(this);
@@ -373,7 +373,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         TextView refresh = text(
                 "↻",
                 22,
-                "#0B7CFF",
+                "#0755D9",
                 true
         );
 
@@ -420,7 +420,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         card.setBackground(
                 gradient(
-                        "#123F91",
+                        "#092C78",
                         "#186BC6",
                         14
                 )
@@ -862,7 +862,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
 
         chip.setBackground(
                 selected
-                        ? round("#0B7CFF", 15)
+                        ? round("#0755D9", 15)
                         : roundStroke(
                                 live ? "#E6FAF2" : "#FFFFFF",
                                 live ? "#9CDECA" : "#DCE8F6",
@@ -1162,7 +1162,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         14,
                         1
                 )
@@ -1700,7 +1700,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
             box.setBackground(roundStroke("#EFF6FF", "#BFDBFE", 13, 1));
             TextView label = text("Nilai merchant, menu yang dipesan, dan pelayanan driver", 10, "#1D4ED8", true);
             box.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView hint = text("Buka", 10, "#0B7CFF", true);
+            TextView hint = text("Buka", 10, "#0755D9", true);
             hint.setOnClickListener(view -> showFoodOrderReviewDialog(order));
             box.addView(hint);
         } else if (rating > 0) {
@@ -1714,7 +1714,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
             box.setBackground(roundStroke("#FFF7ED", "#FED7AA", 13, 1));
             TextView label = text("Driver belum dinilai", 10, "#C2410C", true);
             box.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView hint = text("Beri rating", 10, "#0B7CFF", true);
+            TextView hint = text("Beri rating", 10, "#0755D9", true);
             hint.setOnClickListener(view -> showActivityReviewDialog(order));
             box.addView(hint);
         }
@@ -2232,7 +2232,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         14,
                         1
                 )
@@ -2335,7 +2335,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         17,
                         1
                 )
@@ -3045,7 +3045,7 @@ class CustomerHistoryActivityScreenCore extends CustomerAdaptiveActivity {
         button.setTextSize(10);
 
         button.setTextColor(
-                Color.parseColor("#0B7CFF")
+                Color.parseColor("#0755D9")
         );
 
         button.setTypeface(

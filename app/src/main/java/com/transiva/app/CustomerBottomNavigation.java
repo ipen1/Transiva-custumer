@@ -19,8 +19,8 @@ import android.widget.TextView;
  */
 public final class CustomerBottomNavigation {
 
-    private static final String BLUE = "#0B7CFF";
-    private static final String CYAN = "#22A4FF";
+    private static final String BLUE = "#0755D9";
+    private static final String CYAN = "#187FD9";
 
     private CustomerBottomNavigation() {}
 
@@ -41,7 +41,7 @@ public final class CustomerBottomNavigation {
         nav.setGravity(Gravity.CENTER);
         nav.setPadding(dp(activity, 4), dp(activity, 3), dp(activity, 4), dp(activity, 3));
         boolean home = activeIndex == CustomerPageTransition.HOME;
-        nav.setElevation(dp(activity, 2));
+        nav.setElevation(dp(activity, 3));
         nav.setBackground(navBackground(activity, dark, home));
 
         add(nav, item(activity, "Beranda", "ic_nav2_home", CustomerDashboardActivity.class,
@@ -111,8 +111,8 @@ public final class CustomerBottomNavigation {
 
         if (active && !center) {
             GradientDrawable pill = new GradientDrawable();
-            pill.setColor(Color.parseColor(dark ? "#263B69FF" : "#DDEEFF"));
-            pill.setCornerRadius(dp(activity, 12));
+            pill.setColor(Color.parseColor(dark ? "#263B69FF" : "#E2EEFF"));
+            pill.setCornerRadius(dp(activity, 14));
             item.setBackground(pill);
         }
 
@@ -188,10 +188,10 @@ public final class CustomerBottomNavigation {
                         Color.parseColor(dark ? "#F208182B" : "#FFFFFFFF")
                 }
         );
-        bg.setStroke(dp(activity, 1), Color.parseColor(dark ? "#355A83A8" : "#DFE7F1"));
+        bg.setStroke(dp(activity, 1), Color.parseColor(dark ? "#355A83A8" : "#D9E7F8"));
         bg.setCornerRadii(new float[]{
-                dp(activity, 16), dp(activity, 16),
-                dp(activity, 16), dp(activity, 16),
+                dp(activity, 20), dp(activity, 20),
+                dp(activity, 20), dp(activity, 20),
                 0, 0, 0, 0
         });
         return bg;

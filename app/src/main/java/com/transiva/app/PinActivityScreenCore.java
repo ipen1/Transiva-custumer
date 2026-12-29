@@ -91,7 +91,7 @@ class PinActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
     protected View buildScreen() {
         FrameLayout page = new FrameLayout(this);
-        page.setBackgroundColor(Color.parseColor("#F7FBFF"));
+        page.setBackgroundColor(Color.parseColor("#F4F8FF"));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -118,10 +118,10 @@ class PinActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         securityBadge.setOrientation(LinearLayout.HORIZONTAL);
         securityBadge.setGravity(Gravity.CENTER);
         securityBadge.setPadding(dp(12), dp(7), dp(12), dp(7));
-        securityBadge.setBackground(round("#EAF4FF", dp(99)));
+        securityBadge.setBackground(round("#E2EDFB", dp(99)));
 
-        TextView shield = text("●", 10, "#1677FF", true);
-        TextView secureText = text("  Keamanan akun Transiva", 12, "#1677FF", true);
+        TextView shield = text("●", 10, "#0755D9", true);
+        TextView secureText = text("  Keamanan akun Transiva", 12, "#0755D9", true);
         securityBadge.addView(shield);
         securityBadge.addView(secureText);
 
@@ -142,7 +142,7 @@ class PinActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setPadding(dp(20), dp(22), dp(20), dp(20));
-        card.setBackground(roundStroke("#FFFFFF", "#D9E2EE", dp(26), 1));
+        card.setBackground(roundStroke("#FFFFFF", "#DCE8F8", dp(26), 1));
         card.setElevation(dp(5));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
@@ -178,7 +178,7 @@ class PinActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         keypadContainer = buildKeypad();
         card.addView(keypadContainer, new LinearLayout.LayoutParams(-1, -2));
 
-        biometricButton = text("Gunakan biometrik", 13, "#1677FF", true);
+        biometricButton = text("Gunakan biometrik", 13, "#0755D9", true);
         biometricButton.setGravity(Gravity.CENTER);
         biometricButton.setPadding(dp(12), dp(14), dp(12), dp(10));
         biometricButton.setVisibility(View.GONE);
@@ -246,7 +246,7 @@ class PinActivityScreenCore extends CustomerAdaptiveFragmentActivity {
 
         TextView key = text(value, "⌫".equals(value) ? 24 : 22, "#123D7C", true);
         key.setGravity(Gravity.CENTER);
-        key.setBackground(round("#F2F7FF", dp(18)));
+        key.setBackground(round("#EAF2FF", dp(18)));
         key.setClickable(true);
         key.setFocusable(true);
 
@@ -554,8 +554,8 @@ class PinActivityScreenCore extends CustomerAdaptiveFragmentActivity {
             dot.setTextColor(Color.WHITE);
             dot.setBackground(
                     filled
-                            ? round("#1677FF", dp(14))
-                            : roundStroke("#F7FBFF", "#B9C7D8", dp(14), 1)
+                            ? round("#0755D9", dp(14))
+                            : roundStroke("#F4F8FF", "#B9C7D8", dp(14), 1)
             );
 
             LinearLayout.LayoutParams lp =

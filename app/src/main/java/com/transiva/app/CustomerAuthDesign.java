@@ -17,15 +17,15 @@ final class CustomerAuthDesign {
     static int dp(Context c, int n) { return Math.round(n*c.getResources().getDisplayMetrics().density); }
     static GradientDrawable backdrop() {
         return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(5,23,50),Color.rgb(14,66,139),Color.rgb(30,124,223)});
+                new int[]{Color.rgb(8,23,47),Color.rgb(9,44,120),Color.rgb(7,85,217)});
     }
     static GradientDrawable surface(Context c) {
         GradientDrawable d=new GradientDrawable(); d.setColor(Color.WHITE);
-        d.setCornerRadius(dp(c,24));d.setStroke(dp(c,1),Color.rgb(215,231,253));return d;
+        d.setCornerRadius(dp(c,20));d.setStroke(dp(c,1),Color.rgb(215,231,253));return d;
     }
     static GradientDrawable primary(Context c) {
         GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.rgb(10,88,231),Color.rgb(27,149,246)});
+                new int[]{Color.rgb(7,73,190),Color.rgb(7,85,217)});
         d.setCornerRadius(dp(c,14));return d;
     }
     static StateListDrawable field(Context c) {
@@ -47,7 +47,7 @@ final class CustomerAuthDesign {
         mark.setBackground(emblem);top.addView(mark,new LinearLayout.LayoutParams(dp(c,44),dp(c,44)));
         TextView brand=label(c,"TRANSIVA",15,true);brand.setLetterSpacing(.16f);
         brand.setPadding(dp(c,12),0,0,0);top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView detail=label(c,"SELAMAT DATANG",9,true);detail.setTextColor(Color.rgb(218,232,254));
+        TextView detail=label(c,"NEW ERA 2027",9,true);detail.setTextColor(Color.rgb(218,232,254));
         detail.setMaxLines(2);detail.setGravity(Gravity.END);top.addView(detail,new LinearLayout.LayoutParams(dp(c,92),-2));
         header.addView(top,new LinearLayout.LayoutParams(-1,-2));
         TextView heading=label(c,title,23,true);heading.setPadding(0,dp(c,14),0,0);header.addView(heading);

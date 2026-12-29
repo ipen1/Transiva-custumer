@@ -153,7 +153,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         super.onCreate(savedInstanceState);
 
         CustomerWindowPolicy.status(getWindow(), 
-                Color.parseColor("#0B7CFF")
+                Color.parseColor("#0755D9")
         );
 
         CustomerWindowPolicy.navigation(getWindow(), 
@@ -252,7 +252,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F4F7FB")
+                Color.parseColor("#F4F8FF")
         );
 
         LinearLayout shell =
@@ -401,7 +401,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 text(
                         "↻",
                         22,
-                        "#0B7CFF",
+                        "#0755D9",
                         true
                 );
 
@@ -442,7 +442,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(11), dp(12), dp(10));
-        card.setBackground(gradient("#123F91", "#176FC5", 15));
+        card.setBackground(gradient("#092C78", "#176FC5", 15));
         card.setElevation(dp(1));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.setMargins(0, dp(10), 0, dp(10));
@@ -460,7 +460,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         avatarView.setScaleType(ImageView.ScaleType.CENTER_CROP);
         avatarView.setImageResource(android.R.drawable.sym_def_app_icon);
         GradientDrawable mask = new GradientDrawable();
-        mask.setShape(GradientDrawable.OVAL); mask.setColor(Color.parseColor("#EAF4FF"));
+        mask.setShape(GradientDrawable.OVAL); mask.setColor(Color.parseColor("#E9F3FF"));
         avatarView.setBackground(mask); avatarView.setClipToOutline(true);
         avatarView.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         FrameLayout.LayoutParams imageLp = new FrameLayout.LayoutParams(dp(70), dp(70), Gravity.CENTER);
@@ -726,7 +726,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView icon = text("▣", 25, "#0B7CFF", true);
+        TextView icon = text("▣", 25, "#0755D9", true);
         icon.setGravity(Gravity.CENTER);
         titleRow.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
@@ -744,7 +744,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         identityLp.setMargins(dp(8), 0, 0, 0);
         titleRow.addView(identity, identityLp);
 
-        deviceStatusView = badge("MEMERIKSA", "#EAF4FF", "#0B7CFF");
+        deviceStatusView = badge("MEMERIKSA", "#E9F3FF", "#0755D9");
         titleRow.addView(deviceStatusView);
 
         deviceBox.addView(titleRow);
@@ -839,8 +839,8 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(6), dp(4), dp(5), dp(4));
         row.setClickable(true); row.setFocusable(true);
-        row.setBackground(rippleBackground("#FFFFFF", "#EAF4FF", 12));
-        TextView icon = text(iconText, 16, "#0B7CFF", true);
+        row.setBackground(rippleBackground("#FFFFFF", "#E9F3FF", 12));
+        TextView icon = text(iconText, 16, "#0755D9", true);
         icon.setGravity(Gravity.CENTER);
         row.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(38)));
         LinearLayout copy = new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL);
@@ -848,7 +848,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         copy.addView(text(subtitleText, 9, "#596C83", false));
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, -2, 1f); copyLp.setMargins(dp(5),0,dp(5),0);
         row.addView(copy, copyLp);
-        TextView arrow = text("›", 20, "#0B7CFF", true); arrow.setGravity(Gravity.CENTER);
+        TextView arrow = text("›", 20, "#0755D9", true); arrow.setGravity(Gravity.CENTER);
         row.addView(arrow, new LinearLayout.LayoutParams(dp(20), dp(38)));
         row.setOnClickListener(listener);
         return row;
@@ -2384,7 +2384,7 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
                 primaryButton(value);
 
         button.setTextColor(
-                Color.parseColor("#0B7CFF")
+                Color.parseColor("#0755D9")
         );
 
         button.setBackground(
@@ -2464,9 +2464,9 @@ class ProfileActivityScreenCore extends CustomerAdaptiveActivity {
         Button button = new Button(this);
         button.setText(value); button.setAllCaps(false); button.setTextSize(11);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setTextColor(Color.parseColor("#0B7CFF"));
+        button.setTextColor(Color.parseColor("#0755D9"));
         button.setPadding(dp(8), 0, dp(8), 0);
-        button.setBackground(rippleBackground("#FFFFFF", "#EAF4FF", 13));
+        button.setBackground(rippleBackground("#FFFFFF", "#E9F3FF", 13));
         return button;
     }
 

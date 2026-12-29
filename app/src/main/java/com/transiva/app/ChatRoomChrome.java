@@ -53,7 +53,7 @@ final class ChatRoomChrome {
     void styleBar(LinearLayout bar) {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(3), dp(5), dp(3), dp(5));
-        bar.setBackground(surface(0xff006bf0, 0xff072758, 14, 0));
+        bar.setBackground(surface(0xff0755d9, 0xff08172f, 18, 0xff80baff));
         CustomerAppSettings.preserveArtwork(bar);
     }
 
@@ -81,8 +81,8 @@ final class ChatRoomChrome {
     void styleComposer(LinearLayout composer) {
         composer.setGravity(Gravity.CENTER_VERTICAL);
         composer.setPadding(dp(5), dp(5), dp(5), dp(5));
-        style.theme(composer, view -> view.setBackground(surface(style.dark() ? 0xff101e33 : 0xfff9fcff,
-                style.dark() ? 0xff0b1729 : 0xffeef5ff, 16, style.dark() ? 0xff253650 : 0xffdce7f5)));
+        style.theme(composer, view -> view.setBackground(surface(style.dark() ? 0xff101e33 : 0xfff6f9ff,
+                style.dark() ? 0xff0b1729 : 0xffe2edfb, 16, style.dark() ? 0xff253650 : 0xffdce7f5)));
     }
 
     Button addAttachment(LinearLayout composer) {

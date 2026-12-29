@@ -107,7 +107,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         super.onCreate(savedInstanceState);
 
         CustomerWindowPolicy.status(getWindow(), 
-                Color.parseColor("#0B7CFF")
+                Color.parseColor("#0755D9")
         );
 
         CustomerWindowPolicy.navigation(getWindow(), 
@@ -173,7 +173,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 new FrameLayout(this);
 
         page.setBackgroundColor(
-                Color.parseColor("#F4F7FB")
+                Color.parseColor("#F4F8FF")
         );
 
         LinearLayout shell =
@@ -315,7 +315,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 text(
                         "↻",
                         25,
-                        "#0B7CFF",
+                        "#0755D9",
                         true
                 );
 
@@ -405,7 +405,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 actionItem(
                         "＋",
                         "Isi Saldo",
-                        "#EAF4FF",
+                        "#E9F3FF",
                         this::openDeposit
                 ),
                 actionLp(false)
@@ -499,7 +499,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         item.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         12,
                         1
                 )
@@ -509,7 +509,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 text(
                         symbol,
                         19,
-                        "#0B7CFF",
+                        "#0755D9",
                         true
                 );
 
@@ -645,7 +645,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         15,
                         1
                 )
@@ -852,10 +852,10 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         chip.setBackground(
                 roundStroke(
                         filter.equals(value)
-                                ? "#0B7CFF"
+                                ? "#0755D9"
                                 : "#FFFFFF",
                         filter.equals(value)
-                                ? "#0B7CFF"
+                                ? "#0755D9"
                                 : "#DCE7F4",
                         18,
                         1
@@ -1090,10 +1090,10 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         boolean incoming="in".equals(item.optString("direction"));String status=item.optString("status","success");
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
-        card.setBackground(roundStroke("#FFFFFF","#DFE7F1",13,1));
+        card.setBackground(roundStroke("#FFFFFF","#D9E7F8",13,1));
         TextView emblem=text(cash?"Rp":qris?"▦":incoming?"↙":"↗",15,cash||qris?"#1453C4":incoming?"#087C63":"#1453C4",true);
         emblem.setGravity(Gravity.CENTER);
-        emblem.setBackground(roundStroke(incoming&&!cash&&!qris?"#ECFDF5":"#EAF4FF","#DFE7F1",10,1));
+        emblem.setBackground(roundStroke(incoming&&!cash&&!qris?"#ECFDF5":"#E9F3FF","#D9E7F8",10,1));
         emblem.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         card.addView(emblem,new LinearLayout.LayoutParams(dp(32),dp(32)));
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
@@ -1684,7 +1684,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         card.setBackground(
                 roundStroke(
                         "#FFFFFF",
-                        "#DFE7F1",
+                        "#D9E7F8",
                         14,
                         1
                 )

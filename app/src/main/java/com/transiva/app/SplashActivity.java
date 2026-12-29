@@ -23,25 +23,25 @@ public class SplashActivity extends CustomerAdaptiveActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         FrameLayout layout = new FrameLayout(this);
-        layout.setBackgroundColor(Color.parseColor("#020617"));
+        layout.setBackgroundColor(Color.parseColor("#F6F9FF"));
 
         ImageView splash = new ImageView(this);
-        int splashRes = getDrawableId("splash_screen");
+        int splashRes = R.drawable.new_era_splash;
         if (splashRes == 0) splashRes = getDrawableId("transiva_logo");
         if (splashRes == 0) splashRes = getDrawableId("logo_transiva");
         if (splashRes == 0) splashRes = getApplicationInfo().icon;
         splash.setImageResource(splashRes);
-        splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        splash.setScaleType(ImageView.ScaleType.FIT_CENTER);
         layout.addView(splash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         statusText = new TextView(this);
         statusText.setText("Memeriksa keamanan aplikasi...");
-        statusText.setTextColor(Color.WHITE);
+        statusText.setTextColor(Color.parseColor("#102B50"));
         statusText.setTextSize(13f);
         statusText.setGravity(Gravity.CENTER);
         statusText.setPadding(24, 12, 24, 12);
-        statusText.setBackgroundColor(0x99000000);
+        statusText.setBackground(CustomerAuthDesign.surface(this));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
         lp.gravity = Gravity.BOTTOM;
         lp.setMargins(28, 0, 28, 36);

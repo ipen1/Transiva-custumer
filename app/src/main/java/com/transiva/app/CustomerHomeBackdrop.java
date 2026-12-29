@@ -39,7 +39,7 @@ final class CustomerHomeBackdrop extends Drawable {
         outline.addRoundRect(new RectF(0, 0, w, h),
                 new float[]{top, top, top, top, r, r, r, r}, Path.Direction.CW);
         if (weather) {
-            base = new LinearGradient(0, h, w, 0, 0xFF0646BD, 0xFF098BF2, Shader.TileMode.CLAMP);
+            base = new LinearGradient(0, h, w, 0, 0xFF092C78, 0xFF0755D9, Shader.TileMode.CLAMP);
             accent = new LinearGradient(0, h, w, h * .7f, 0x0800B8FF, 0xFF13AEEC, Shader.TileMode.CLAMP);
             wave.moveTo(0, h * .86f);
             wave.cubicTo(w * .4f, h * 1.04f, w * .68f, h * .63f, w, h * .82f);
@@ -48,9 +48,9 @@ final class CustomerHomeBackdrop extends Drawable {
             wave.close();
         } else {
             base = new LinearGradient(0, 0, w * .9f, h,
-                    new int[]{0xFF123C91, 0xFF0C204A, 0xFF1453C4}, null, Shader.TileMode.CLAMP);
+                    new int[]{0xFF093785, 0xFF08172F, 0xFF0755D9}, null, Shader.TileMode.CLAMP);
             accent = new RadialGradient(w * .88f, h * .02f, w * .46f,
-                    new int[]{0x9200A6DF, 0x350089F0, 0x000089F0},
+                    new int[]{0x6004C9F5, 0x200089F0, 0x000089F0},
                     new float[]{0, .44f, 1}, Shader.TileMode.CLAMP);
         }
     }

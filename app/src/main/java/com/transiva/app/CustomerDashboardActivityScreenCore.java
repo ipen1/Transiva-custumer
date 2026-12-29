@@ -392,7 +392,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     protected View buildScreen() {
         FrameLayout page = new FrameLayout(this);
         page.setBackgroundColor(
-                Color.parseColor("#F4F7FB")
+                Color.parseColor("#F4F8FF")
         );
 
         LinearLayout shell = new LinearLayout(this);
@@ -448,7 +448,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         dashboardRetry.setPadding(dp(12), dp(8), dp(12), dp(8));
         dashboardRetry.setMinHeight(dp(44));
         dashboardRetry.setGravity(Gravity.CENTER_VERTICAL);
-        dashboardRetry.setBackground(Shape.roundStroke("#F1F6FC", "#CBE4FF", dp(12), 1));
+        dashboardRetry.setBackground(Shape.roundStroke("#EDF4FF", "#CBE4FF", dp(12), 1));
         dashboardRetry.setVisibility(View.GONE);
         dashboardRetry.setFocusable(true);
         dashboardRetry.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -517,7 +517,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         identity.setPadding(dp(7),0,dp(4),0);
         topRow.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
 
-        greetingText = text(CustomerDashboardFormatters.timeGreeting(), 12, "#EAF4FF", false);
+        greetingText = text(CustomerDashboardFormatters.timeGreeting(), 12, "#E9F3FF", false);
         identity.addView(greetingText);
 
         TextView name = text(CustomerDashboardFormatters.displayName(username), 22, "#FFFFFF", true);
@@ -577,7 +577,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         LinearLayout.LayoutParams financeRowLp = new LinearLayout.LayoutParams(-1, -2);
         financeRowLp.setMargins(0, dp(7), 0, 0);
         header.addView(financeRow, financeRowLp);
-        financeRow.setBackground(Shape.roundStroke("#1DFFFFFF","#50FFFFFF",dp(12),1));
+        financeRow.setBackground(Shape.roundStroke("#22FFFFFF","#65C9EDFF",dp(16),1));
 
         View balanceMini = buildHeaderBalanceCard();
         LinearLayout.LayoutParams balanceMiniLp = new LinearLayout.LayoutParams(0, -2, 1.06f);
@@ -761,7 +761,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
         card.setBackground(
                 Shape.gradient(
-                        "#F3F8FF",
+                        "#F4F8FF",
                         "#FFFFFF",
                         dp(20)
                 )
@@ -1092,7 +1092,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 text(
                         "Selengkapnya  ›",
                         10,
-                        "#0B7CFF",
+                        "#0755D9",
                         true
                 );
 
@@ -1221,8 +1221,8 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
         frame.setBackground(
                 Shape.gradient(
-                        "#123F91",
-                        "#22A4FF",
+                        "#092C78",
+                        "#187FD9",
                         dp(22)
                 )
         );
@@ -1292,7 +1292,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                 text(
                         "Saldo Anda",
                         11,
-                        "#EAF4FF",
+                        "#E9F3FF",
                         false
                 )
         );
@@ -1843,7 +1843,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
                     .setBackground(
                             Shape.round(
                                     i == selected
-                                            ? "#0B7CFF"
+                                            ? "#0755D9"
                                             : "#CBD5E1",
                                     dp(4)
                             )
@@ -1992,7 +1992,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         card.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         card.setPadding(0, dp(1), 0, dp(3));
         card.setMinimumHeight(dp(60));
-        card.setBackground(Shape.round("#00FFFFFF", dp(16)));
+        card.setBackground(Shape.roundStroke("#F6F9FF", "#DCE8F8", dp(14), 1));
         card.setClickable(true);
         card.setFocusable(true);
         card.setContentDescription("Buka " + title);

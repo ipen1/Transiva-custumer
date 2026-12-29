@@ -2,11 +2,11 @@ package com.transiva.app;
 
 /** Pure color policy, shared with regression tests. Alpha is kept separate from color meaning. */
 final class CustomerThemeColors {
-    static final int PAGE=0xff091625, CARD=0xff122235, SOFT=0xff172b42, BORDER=0xff2d435c;
+    static final int PAGE=0xff08172f, CARD=0xff12243c, SOFT=0xff182e49, BORDER=0xff2d435c;
     static final int TEXT=0xffeef5ff, MUTED=0xffb8c8db, ACCENT=0xff78baff;
-    static final int LIGHT_PAGE=0xfff4f7fb, LIGHT_SOFT=0xffe8f1fd;
-    static final int PEARL=0xfff7faff, INK=0xff102b4e, LIGHT_MUTED=0xff50627a;
-    static final int PRIMARY_BLUE=0xff105ac0;
+    static final int LIGHT_PAGE=0xfff4f8ff, LIGHT_SOFT=0xffe2edfb;
+    static final int PEARL=0xfff6f9ff, INK=0xff102b50, LIGHT_MUTED=0xff50627a;
+    static final int PRIMARY_BLUE=0xff0755d9;
     static final int AMOUNT_GOLD=0xffffdfa0, AMOUNT_GOLD_HIGHLIGHT=0xffffedb9, AMOUNT_GOLD_BOTTOM=0xffe8a945;
     private CustomerThemeColors() { }
     static int r(int c){return c>>16&255;}static int g(int c){return c>>8&255;}static int b(int c){return c&255;}

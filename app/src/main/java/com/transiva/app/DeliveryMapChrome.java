@@ -108,7 +108,7 @@ final class DeliveryMapChrome {
     }
     static int[] headerColors(boolean satellite){
         return satellite?new int[]{0xDD092039,0xAF092039,0x00092039}:
-                new int[]{0xFF082F65,0xFF1056A2,0xEE167CCB,0x001677C7};
+                new int[]{0xFF08172F,0xFF0755D9,0xEE1464B9,0x001677C7};
     }
     static void readableTitle(android.widget.TextView title){
         title.setTextColor(Color.WHITE);title.setIncludeFontPadding(false);
@@ -154,12 +154,12 @@ final class DeliveryMapChrome {
     static void surface(Activity host,View v){
         GradientDrawable fill=new GradientDrawable();
         fill.setColor(0xF8FFFFFF);fill.setCornerRadius(CustomerUiPrimitives.dp(host,15));
-        fill.setStroke(CustomerUiPrimitives.dp(host,1),0xFFD7E6F8);
+        fill.setStroke(CustomerUiPrimitives.dp(host,1),0xFFD9E7F8);
         v.setBackground(fill);
     }
     static void glass(Activity host,View v){
         GradientDrawable fill=new GradientDrawable();
-        fill.setColor(0xB8112B46);fill.setCornerRadius(CustomerUiPrimitives.dp(host,24));
+        fill.setColor(0xBD08172F);fill.setCornerRadius(CustomerUiPrimitives.dp(host,24));
         fill.setStroke(CustomerUiPrimitives.dp(host,1),0x55FFFFFF);
         v.setBackground(fill);CustomerAppSettings.preserveArtwork(v);
     }

@@ -58,13 +58,13 @@ final class SmartRidePremiumUi {
         if(border!=0)d.setStroke(dp(c,1),border);return d;
     }
     static void card(View v){
-        Context c=v.getContext();v.setBackground(rounded(c,0xfffcfdff,0xffdce7f3,15));
+        Context c=v.getContext();v.setBackground(rounded(c,0xfff6f9ff,0xffd9e7f8,15));
         v.setElevation(dp(c,3));v.setPadding(dp(c,7),dp(c,5),dp(c,7),dp(c,5));
     }
     static void action(Button b){
         Context c=b.getContext();
         b.setBackgroundTintList(null);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220b65df),rounded(c,0xffeaf3ff,0xffd5e4f7,9),null));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220b65df),rounded(c,0xffe2edfb,0xffd5e4f7,9),null));
         b.setTextColor(0xff173153);b.setTextSize(11);b.setIncludeFontPadding(false);b.setMinWidth(0);b.setMinimumWidth(0);
         b.setMinHeight(dp(c,38));b.setMinimumHeight(dp(c,38));b.setElevation(0);
         b.setStateListAnimator(null);b.setPadding(dp(c,4),dp(c,2),dp(c,4),dp(c,2));
@@ -91,7 +91,7 @@ final class SmartRidePremiumUi {
     }
     static void primary(Button b){
         Context c=b.getContext();GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff168bf5,0xff0964df,0xff0845bd});
+                new int[]{0xff1376e7,0xff0755d9,0xff092c78});
         fill.setCornerRadius(dp(c,12));
         GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x26ffffff,0x00ffffff,0x00000000});

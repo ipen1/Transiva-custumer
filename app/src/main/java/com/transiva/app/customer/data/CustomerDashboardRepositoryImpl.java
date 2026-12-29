@@ -57,9 +57,34 @@ public final class CustomerDashboardRepositoryImpl
         }
     }
 
+    @Override public boolean supportsCoreRead(){return true;}
+    @Override public CoreResult loadCore(int userId,int budgetMs)throws Exception {
+        String account= new com.transiva.app.SessionManager(context).getId();
+        if(!Integer.toString(userId).equals(account))throw new SecurityException("Akun berubah.");
+        long started=System.currentTimeMillis();
+        long elapsedStart=android.os.SystemClock.elapsedRealtime();
+        JSONObject result=get(ACTIVE_ORDERS+"?detail=summary&include_balance_v106=1",budgetMs);
+        if(!account.equals(new com.transiva.app.SessionManager(context).getId())
+                ||(result.has("core_user_id_v106")&&result.optInt("core_user_id_v106",-1)!=userId))throw new SecurityException("Akun berubah.");
+        DashboardState order=parseActiveOrders(userId,started,result);
+        try {
+            JSONObject b=result.optJSONObject("balance_v106");
+            if(b==null){
+                int remaining=(int)(budgetMs-(android.os.SystemClock.elapsedRealtime()-elapsedStart));
+                if(remaining<=0)throw new java.util.concurrent.TimeoutException();
+                return new CoreResult(order,load(Section.BALANCE,userId,null,remaining),null);
+            }
+            int status=b.optInt("status",503);
+            if(status!=200)throw new TransivaHttpRepository.ServerResponseException("Saldo belum dapat dimuat.",status,b);
+            if(b.optInt("user_id",-1)!=userId)throw new SecurityException("Akun saldo berbeda.");
+            return new CoreResult(order,new DashboardState(b.getDouble("balance"),null,null,null,null,null,null),null);
+        }catch(Exception error){return new CoreResult(order,null,error);}
+    }
     private DashboardState loadActiveOrders(int userId, int budgetMs) throws Exception {
         long started = System.currentTimeMillis();
-        JSONObject result = get(ACTIVE_ORDERS + "?detail=summary", budgetMs);
+        return parseActiveOrders(userId,started,get(ACTIVE_ORDERS + "?detail=summary",budgetMs));
+    }
+    private DashboardState parseActiveOrders(int userId,long started,JSONObject result)throws Exception {
         JSONArray orders = result.getJSONArray("orders");
         JSONObject first = null;
         JSONObject assigned = null;

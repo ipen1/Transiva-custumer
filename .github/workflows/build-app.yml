@@ -168,7 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           find server -type f -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > server-php-lint.log
-          php server/maintenance/test_traffic_v106.php
+          php server/maintenance/test_traffic_v110.php
           php tools/reliability/release_transpay_checkout_test.php
           php server/tests/smart_ecosystem_v120_regression.php
           php server/tests/smart_routing_v60_regression.php
@@ -344,6 +344,7 @@ jobs:
           python3 tools/reliability/wallet_runtime_regression.py | tee wallet-runtime.log
           python3 tools/reliability/chat_runtime_regression.py | tee chat-runtime.log
           python3 tools/reliability/dashboard_v106_regression.py
+          python3 tools/reliability/new_era_v110_regression.py
           python3 tools/reliability/traffic_v104_regression.py
           python3 tools/reliability/session_poller_regression.py | tee session-poller-runtime.log
           python3 tools/reliability/candidate_runtime_regression.py | tee candidate-runtime.log

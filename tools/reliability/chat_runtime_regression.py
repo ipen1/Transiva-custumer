@@ -9,6 +9,7 @@ with tempfile.TemporaryDirectory(prefix='transiva-chat-runtime-') as d:
   f=p/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text)
  for name in ['android/content/Context.java','android/content/SharedPreferences.java','android/os/Looper.java']:
   f=p/name;f.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(root/'wallet-fixtures'/name,f)
+ put('android/os/SystemClock.java','''package android.os; public class SystemClock {public static long elapsedRealtime(){return System.nanoTime()/1000000L;}}''')
  put('android/os/Handler.java','''package android.os;import java.util.*;public class Handler{static java.util.List<Runnable> queue=new ArrayList<>();public Handler(Looper l){}public boolean postDelayed(Runnable r,long delay){queue.add(r);return true;}public static void drain(){while(!queue.isEmpty())queue.remove(0).run();}}''')
  put('com/transiva/app/Collaborators.java','''package com.transiva.app;
 import android.content.Context;import android.os.Handler;import java.util.*;
@@ -57,6 +58,6 @@ public class ChatRuntimeCheck{
  check(!CustomerApiClient.last.getInstanceFollowRedirects(),"chat transport never forwards bearer through redirects");
  System.out.println("PASS "+checks+" chat runtime scenarios");
  }}''')
- files=list(p.rglob('*.java'))+[src/(n+'.java') for n in ['CustomerChatRequestGate','CustomerChatSendJournal','CustomerSessionGuard','CustomerReadSafetyRules','NetworkSafetyRules','OrderPayloadFingerprint','CustomerMessageApi','ChatMediaMultipart','BoundedResponseReader']]
+ files=list(p.rglob('*.java'))+[src/(n+'.java') for n in ['CustomerChatRequestGate','CustomerChatSendJournal','CustomerSessionGuard','CustomerReadSafetyRules','NetworkSafetyRules','OrderPayloadFingerprint','CustomerMessageApi','SmartTrafficV103','ChatMediaMultipart','BoundedResponseReader']]
  subprocess.run([os.getenv('JAVAC_BIN','javac'),'-cp',os.environ['JSON_JAR'],'-d',str(p/'classes'),*map(str,files)],check=True)
  subprocess.run(['java','-cp',str(p/'classes')+os.pathsep+os.environ['JSON_JAR'],'com.transiva.app.ChatRuntimeCheck'],check=True)

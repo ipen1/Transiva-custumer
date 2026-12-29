@@ -873,11 +873,20 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected void checkOrderStatus() {
         if (!statusRequestInFlight.compareAndSet(false, true)) return;
+        final CustomerSessionGuard pollingOwner=CustomerSessionGuard.capture(this);
+        final CustomerTransportSession transport=CustomerTransportSession.capture(this);
+        final String polledOrder=activeOrderId;
         featureRuntime.execute(() -> {
+            SmartTrafficV103.Lease lease=null;
             try {
+                if(!pollingOwner.matches(this)||!polledOrder.equals(activeOrderId))return;
+                lease=SmartTrafficV103.claim("order-status",pollingOwner.account,polledOrder,1500L);
+                if(lease==null)return;
                 JSONObject payload = new JSONObject();
-                payload.put("order_id", activeOrderId);
-                JSONObject res = postJson(BASE_URL + "server/check_order_status.php", payload);
+                payload.put("order_id", polledOrder);
+                JSONObject res = TransivaHttpRepository.postJson(this,BASE_URL + "server/check_order_status.php",payload,TIMEOUT_MS,transport);
+                if(!pollingOwner.matches(this)||!polledOrder.equals(activeOrderId))return;
+                if(res.optBoolean("success",false))lease.success();
                 if (!res.optBoolean("success", false)) {
                     featureRuntime.post(mainHandler, () -> { if (entertainment != null) entertainment.reconnecting(); });
                     return;
@@ -989,9 +998,10 @@ class SearchDriverActivityScreenCore extends CustomerAdaptiveActivity {
             } catch (Exception ignored) {
                 featureRuntime.post(mainHandler, () -> { if (entertainment != null) entertainment.reconnecting(); });
             } finally {
+                if(lease!=null)lease.close();
                 statusRequestInFlight.set(false);
             }
-        });
+        },()->statusRequestInFlight.set(false));
     }
 
     protected boolean isDriverAcceptedStatus(String rawStatus) {

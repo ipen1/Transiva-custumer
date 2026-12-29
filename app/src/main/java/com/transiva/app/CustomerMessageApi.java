@@ -324,6 +324,7 @@ public final class CustomerMessageApi {
         }
 
         JSONObject response = new JSONObject(body);
+        if(NetworkSafetyRules.maySendCredentials(connection.getURL().toString()))SmartTrafficV103.observe(connection,status,response.optInt("retry_after",0),response.optString("code",""),connection.getURL().toString());
         response.put("http_status", status);
         if (status < 200 || status >= 400) {
             if (!response.has("success")) response.put("success", false);

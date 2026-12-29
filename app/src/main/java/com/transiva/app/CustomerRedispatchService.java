@@ -127,7 +127,11 @@ public final class CustomerRedispatchService extends Service {
         CustomerSessionGuard pollingOwner = owner;
         TransivaNetworkExecutor.execute(() -> {
             HttpURLConnection conn = null;
+            SmartTrafficV103.Lease lease=null;
             try {
+                if(!pollingOwner.matches(this))return;
+                lease=SmartTrafficV103.claim("order-status",pollingOwner.account,currentOrder,4500L);
+                if(lease==null)return;
                 conn = CustomerApiClient.open(this, STATUS_URL);
                 pollingOwner.authorize(this, conn);
                 conn.setRequestMethod("POST");
@@ -150,6 +154,8 @@ public final class CustomerRedispatchService extends Service {
                 }
                 if (body.length() == 0) return;
                 JSONObject root = new JSONObject(body.toString());
+                if(!pollingOwner.matches(this))return;
+                if(root.optBoolean("success",false))lease.success();
                 SmartTrafficV103.observe(conn,httpCode,root.optInt("retry_after",0),root.optString("code",""),STATUS_URL);
                 if (!root.optBoolean("success", false)) {
                     String msg = root.optString("message", "").toLowerCase(Locale.US);
@@ -167,8 +173,9 @@ public final class CustomerRedispatchService extends Service {
             } catch (Exception ignored) {
                 // Jaringan putus tidak menghentikan service; heartbeat berikutnya mencoba lagi.
             } finally {
-                main.post(() -> requestRunning = false);
                 if (conn != null) conn.disconnect();
+                if(lease!=null)lease.close();
+                main.post(() -> requestRunning = false);
             }
         }, () -> main.post(() -> requestRunning = false));
     }

@@ -220,11 +220,11 @@ class CustomerChatRoomActivityScreenCore extends CustomerAdaptiveActivity {
                 @Override
                 public void run() {
                     if (!destroyed && !readOnly && chatVisible && hasWindowFocus()) {
-                        loadMessages(false);
+                        if(SmartTrafficV103.remaining("getChat.php")==0)loadMessages(false);
 
                         chatRequests.postDelayed(mainHandler,
                                 this,
-                                CustomerPerformanceManager.polling(CustomerChatRoomActivityScreenCore.this, REFRESH_MS)
+                                SmartTrafficV103.interval("getChat.php",CustomerPerformanceManager.polling(CustomerChatRoomActivityScreenCore.this, REFRESH_MS))
                         );
                     }
                 }

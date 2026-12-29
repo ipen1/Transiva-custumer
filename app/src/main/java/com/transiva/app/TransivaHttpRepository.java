@@ -167,6 +167,8 @@ public final class TransivaHttpRepository {
         if(!NetworkSafetyRules.maySendCredentials(url)||!"/server/check_order_status.php".equals(new java.net.URI(url).getPath()))
             throw new IllegalArgumentException("Trip status endpoint required");
         // This read endpoint can trigger server-owned dispatch housekeeping; do not replay the POST.
+        long cooldown=SmartTrafficV103.remaining(url);
+        if(cooldown>0)throw new ServerResponseException("Server meminta jeda.",503,null,cooldown);
         try(CustomerReadDeadline limit=new CustomerReadDeadline(Math.max(5000,Math.min(25000,timeoutMs)))){
             return request(context,"POST",url,body,timeoutMs,0,null,CustomerTransportSession.capture(context),limit);
         }

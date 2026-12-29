@@ -10,6 +10,29 @@ public final class SmartTrafficV103 {
     private static final AtomicLong UNTIL=new AtomicLong();
     private static final java.util.concurrent.ConcurrentHashMap<String,AtomicLong> LOCAL=new java.util.concurrent.ConcurrentHashMap<>();
     private SmartTrafficV103(){}
+    // Process-local coordination: identity-scoped, bounded, no cached payloads.
+    private static final java.util.LinkedHashMap<String,Lease> ACTIVE=new java.util.LinkedHashMap<>();
+    private static final java.util.LinkedHashMap<String,Long> LAST_OK=new java.util.LinkedHashMap<>();
+    public static final class Lease implements AutoCloseable {
+        private final String key;
+        private Lease(String key){this.key=key;}
+        public void success(){synchronized(ACTIVE){if(ACTIVE.get(key)==this){
+            LAST_OK.put(key,SystemClock.elapsedRealtime());
+            while(LAST_OK.size()>256)LAST_OK.remove(LAST_OK.keySet().iterator().next());
+        }}}
+        @Override public void close(){synchronized(ACTIVE){if(ACTIVE.get(key)==this)ACTIVE.remove(key);}}
+    }
+    public static Lease claim(String channel,String account,String entity,long minimumGap){
+        if(account==null||account.isEmpty()||entity==null||entity.isEmpty())return null;
+        String key=channel.length()+":"+channel+account.length()+":"+account+entity;
+        synchronized(ACTIVE){
+            Long last=LAST_OK.get(key);
+            if(ACTIVE.containsKey(key)||ACTIVE.size()>=256||
+                (last!=null&&SystemClock.elapsedRealtime()-last<minimumGap))return null;
+            Lease lease=new Lease(key);ACTIVE.put(key,lease);return lease;
+        }
+    }
+
     public static long remaining(){return Math.max(0L,UNTIL.get()-SystemClock.elapsedRealtime());}
     public static int retrySeconds(HttpURLConnection c,int body){
         int seconds=body;
@@ -22,6 +45,7 @@ public final class SmartTrafficV103 {
     }
     public static boolean databaseBusy(HttpURLConnection c,String code){
         String scope=c.getHeaderField("X-Transiva-Traffic-Scope");
+        if("endpoint".equalsIgnoreCase(scope))return false;
         String state=c.getHeaderField("X-Transiva-DB-State");
         return "database".equalsIgnoreCase(scope)||"DATABASE_CONNECTION_FAILED".equals(code)
             ||"busy".equalsIgnoreCase(state)||"unavailable".equalsIgnoreCase(state)||"degraded".equalsIgnoreCase(state);
@@ -73,6 +97,7 @@ public final class SmartTrafficV103 {
             case "driver_chat_notification_status.php": case "customer_chat_notification_status.php":
             case "get_driver_chat_updates.php": case "get_customer_chat_updates.php":
             case "customer_connection_status.php": case "driver_api_health.php":
+            case "driver_order_signal.php": case "getchat.php":
             return true; default:return false;
         }
     }

@@ -25,11 +25,20 @@ class TransivaGoogleMapView{
 class CustomerTransportSession{static boolean valid=true;static CustomerTransportSession capture(Context c){return new CustomerTransportSession();}boolean matches(Context c){return valid;}
  void check(Context c)throws InterruptedException{if(!valid)throw new InterruptedException();}static void bind(CustomerTransportSession owner){}static void clearOwner(){}
 }
-class CustomerLoadingCoordinator{static final int OPTIONAL=2,PREFETCH=3;void execute(String k,int p,Runnable r,Runnable f){r.run();}void cancel(String k){}void destroy(){}}
+// Deterministic scheduling fixture: mirror both production overloads and record queue policy.
+class CustomerLoadingCoordinator{
+ static final int OPTIONAL=2,PREFETCH=3;static long lastQueueMs;static int lastPriority;static String lastKey;
+ java.util.concurrent.Future<?> execute(String k,int p,Runnable r,Runnable f){return execute(k,p,r,f,30000L);}
+ java.util.concurrent.Future<?> execute(String k,int p,Runnable r,Runnable f,long maxQueueMs){
+  lastKey=k;lastPriority=p;lastQueueMs=maxQueueMs;
+  java.util.concurrent.FutureTask<Void> task=new java.util.concurrent.FutureTask<>(r,null);task.run();return task;
+ }
+ void cancel(String k){}void destroy(){}
+}
 class SmartRoutingQuote{static String key(double a,double b,double x,double y,JSONArray z){return a+"|"+b+"|"+x+"|"+y+"|"+z;}}
-class TransivaHttpRepository{static JSONObject next,posted;static String url;static int calls,posts;
+class TransivaHttpRepository{static JSONObject next,posted;static String url,postUrl;static int calls,posts;
  static JSONObject getJsonWithin(Context c,String u,int t){calls++;url=u;return next;}
- static JSONObject postJson(Context c,String u,JSONObject b,int t,CustomerTransportSession s){posts++;posted=b;return new JSONObject();}
+ static JSONObject postJson(Context c,String u,JSONObject b,int t,CustomerTransportSession s){posts++;postUrl=u;posted=b;return new JSONObject();}
 }
 ''',
 'com/transiva/app/QuantumProbe.java':'''package com.transiva.app;import android.content.Context;import android.os.Handler;import org.json.*;
@@ -57,6 +66,20 @@ public class QuantumProbe{
   check(TransivaHttpRepository.posts==1&&TransivaHttpRepository.posted.optBoolean("route_only")&&!TransivaHttpRepository.posted.has("price"),"prefetch is route only");
   warm.pause();warm.schedule(-.9,120.2,-.92,120.21,new JSONArray());Handler.advance(1000);
   check(TransivaHttpRepository.posts==1,"paused screen cannot warm");
+  check(CustomerLoadingCoordinator.lastQueueMs==1500L&&CustomerLoadingCoordinator.lastPriority==CustomerLoadingCoordinator.PREFETCH&&"route-warm".equals(CustomerLoadingCoordinator.lastKey),"route warm uses bounded prefetch lane");
+  check(TransivaHttpRepository.postUrl.endsWith("/ride_payment_quote.php"),"legacy send warm keeps existing endpoint");
+  warm.resume();
+  warm.schedulePreview(-.9,120.2,-.92,120.21,new JSONArray(),true,"manual");Handler.advance(649);
+  check(TransivaHttpRepository.posts==1,"preview waits for gesture debounce");
+  Handler.advance(1);
+  check(TransivaHttpRepository.posts==2&&TransivaHttpRepository.postUrl.endsWith("/route_preview_v90.php"),"manual preview uses dedicated endpoint");
+  check(TransivaHttpRepository.posted.optBoolean("route_only")&&TransivaHttpRepository.posted.optBoolean("route_preview_v9")&&"manual".equals(TransivaHttpRepository.posted.optString("route_origin"))&&"Transcar".equals(TransivaHttpRepository.posted.optString("service_type"))&&!TransivaHttpRepository.posted.has("price"),"preview carries service and origin but no fare");
+  warm.schedulePreview(-.9,120.2,-.92,120.21,new JSONArray(),true,"manual");Handler.advance(7000);
+  check(TransivaHttpRepository.posts==2,"duplicate exact preview suppressed");
+  warm.schedulePreview(-.9,120.2,-.93,120.21,new JSONArray(),false,"manual");warm.cancelPending();Handler.advance(1000);
+  check(TransivaHttpRepository.posts==2,"cancelled gesture does not issue preview");
+  warm.schedulePreview(-.9,120.2,-.93,120.21,new JSONArray(),false,"manual");CustomerTransportSession.valid=false;Handler.advance(1000);
+  check(TransivaHttpRepository.posts==2,"stale session does not issue preview");CustomerTransportSession.valid=true;
   warm.close();
  }
 }'''

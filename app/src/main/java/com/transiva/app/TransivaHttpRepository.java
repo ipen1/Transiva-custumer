@@ -128,7 +128,7 @@ public final class TransivaHttpRepository {
         }finally{try{
             String kind=body==null?"send_quote":"ride_quote";
             CustomerPerformanceMetrics.load(context,kind,quoteStarted,quoteSuccess);
-            reportQuoteSample(context,owner,kind,SystemClock.elapsedRealtime()-quoteStarted,quoteSuccess);
+            reportQuoteSample(context,owner,kind,body==null?"send":body.optString("route_origin","unknown"),SystemClock.elapsedRealtime()-quoteStarted,quoteSuccess);
         }catch(Throwable ignored){}}
 
     }
@@ -136,11 +136,11 @@ public final class TransivaHttpRepository {
     private static final java.util.concurrent.ThreadPoolExecutor QUOTE_METRICS=new java.util.concurrent.ThreadPoolExecutor(1,1,20,java.util.concurrent.TimeUnit.SECONDS,
             new java.util.concurrent.ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"quote-metrics");t.setDaemon(true);return t;},
             new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
-    private static void reportQuoteSample(Context context,CustomerTransportSession owner,String kind,long ms,boolean ok){
+    private static void reportQuoteSample(Context context,CustomerTransportSession owner,String kind,String routeOrigin,long ms,boolean ok){
         int count=QUOTE_SAMPLE_COUNT.getAndIncrement();if(count>=40||count%4!=0||!owner.matches(context))return;
         Context app=context.getApplicationContext();
         QUOTE_METRICS.execute(()->{
-            try{owner.check(app);JSONObject data=new JSONObject().put("category",kind).put("duration_ms",Math.max(0,Math.min(120000,ms))).put("success",ok);
+            try{owner.check(app);JSONObject data=new JSONObject().put("category",kind).put("route_origin",routeOrigin).put("duration_ms",Math.max(0,Math.min(120000,ms))).put("success",ok);
                 postJson(app,"https://transiva.my.id/server/smart_ecosystem_device_metrics_v110.php",data,3000,owner);
             }catch(Exception ignored){}
         });
@@ -155,7 +155,7 @@ public final class TransivaHttpRepository {
     static boolean isTransientQuote(JSONObject response){
         if(response==null)return false;
         String code=response.optString("error_code","");
-        return "ROUTE_PROVIDER_UNAVAILABLE".equals(code)||"ROUTE_BUSY".equals(code)||"ROUTE_CACHE_UNAVAILABLE".equals(code);
+        return "ROUTE_PROVIDER_UNAVAILABLE".equals(code)||"ROUTE_BUSY".equals(code)||"ROUTE_CACHE_UNAVAILABLE".equals(code)||"ROUTE_SNAPSHOT_CHANGED".equals(code)||"ROUTE_DATABASE_BUSY".equals(code);
     }
     private static void quoteBackoff(CustomerReadDeadline limit,long serverDelay)throws Exception{
         long remainingMs=limit.endAt-SystemClock.elapsedRealtime();

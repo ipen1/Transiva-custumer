@@ -111,7 +111,7 @@ public final class StableRouteEngine {
                         + "&from_lng=" + String.format(Locale.US, "%.7f", fromLng)
                         + "&to_lat=" + String.format(Locale.US, "%.7f", toLat)
                         + "&to_lng=" + String.format(Locale.US, "%.7f", toLng)
-                        + "&profile=" + profile+(force?"&refresh=1":"");
+                        + "&profile=" + profile+"&routing_client=90"+(force?"&refresh=1":"");
                 connection = CustomerApiClient.open(app, endpoint);
                 owner.pin(app,connection);
                 CustomerRequestCancellation.attach(connection);

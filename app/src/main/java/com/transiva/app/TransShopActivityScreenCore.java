@@ -668,8 +668,16 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         mapView.enableShopPicker(() -> handlePointButtonClick("delivery"));
         if(premium){mapView.enableFloatingRideChrome();mapView.useExternalPickerAction();}
         mapView.setGestureListener(new TransivaGoogleMapView.GestureListener() {
-            @Override public void onGestureStart() { cameraTouched = true; }
-            @Override public void onGestureEnd() {}
+            @Override public void onGestureStart() { cameraTouched = true; if(quantumWarm!=null)quantumWarm.cancelPending(); }
+            @Override public void onGestureEnd() {
+                if(!nearbyDriverScreenVisible||isCatalogOrder()||ordering||selectingShoppingStop||mapView==null)return;
+                boolean pickup="pickup".equals(mode);
+                if(!pickup&&!"delivery".equals(mode))return;
+                com.google.android.gms.maps.model.LatLng pin=mapView.getCenter();if(pin==null)return;
+                if(quantumWarm==null)quantumWarm=new QuantumRouteWarm(TransShopActivityScreenCore.this,BASE_URL);
+                quantumWarm.schedulePreview(pickup?pin.latitude:pickupLat,pickup?pin.longitude:pickupLng,
+                        pickup?deliveryLat:pin.latitude,pickup?deliveryLng:pin.longitude,shopWaypoints(),false,"titip");
+            }
         });
         mapView.initialize(null, new TransivaGoogleMapView.Listener() {
             @Override public void onReady(double lat, double lng) {
@@ -687,10 +695,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 loadOnlineDrivers();
             }
             @Override public void onCenterChanged(double lat, double lng) {
-                if(nearbyDriverScreenVisible&&!isCatalogOrder()&&!ordering&&!selectingShoppingStop&&"delivery".equals(mode)){
-                    if(quantumWarm==null)quantumWarm=new QuantumRouteWarm(TransShopActivityScreenCore.this,BASE_URL);
-                    quantumWarm.schedule(pickupLat,pickupLng,lat,lng,shopWaypoints());
-                }
+                // Gesture-end only: do not prefetch during programmatic camera moves.
             }
         });
         mapView.setCenterActionListener(() -> {
@@ -1076,6 +1081,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected void setPointFromCenter() {
         if (ordering || !mapReady) return;
+        if(quantumWarm!=null)quantumWarm.cancelPending();
         closeTitipSearch();
         com.google.android.gms.maps.model.LatLng selected = mapView.getCenter();
         if (!validCoord(selected.latitude, selected.longitude)) return;
@@ -1780,6 +1786,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private boolean nextShopFullSearch;
     protected void requestPaymentQuote() {
         if (ordering || destroyed) return;
+        if(quantumWarm!=null)quantumWarm.cancelPending();
         final String quoteKey = currentShopQuoteKey();
         if (shopFareGate.isPending(quoteKey)) return;
         final long quoteTicket = shopFareGate.begin(quoteKey);
@@ -1815,13 +1822,13 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        distanceInfoText.setText("Rute · —");
+        distanceInfoText.setText("Rute · Memverifikasi…");
         durationInfoText.setText("—");
         finalPriceText.setText("Menghitung...");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
         paymentSummaryText.setVisibility(View.GONE);
 
-        featureRuntime.executeLatest("shop-fare-preview",CustomerLoadingCoordinator.PREFETCH,()->{
+        if(isCatalogOrder())featureRuntime.executeLatest("shop-fare-preview",CustomerLoadingCoordinator.PREFETCH,()->{
             try{
                 JSONObject input=new JSONObject().put("pricing_only",true).put("service_type","Transbike").put("pickup_lat",quotePickupLat).put("pickup_lng",quotePickupLng);
                 JSONObject r=TransivaHttpRepository.postJson(this,PAYMENT_QUOTE_URL,input,5000);
@@ -1857,6 +1864,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("payment_method", quotePaymentMethod);
                 payload.put("voucher_code", quoteVoucher);
                 payload.put("include_route_geometry", true);
+                payload.put("route_origin","titip");
                 payload.put("quick_checkout",!fullSearch);
                 payload.put("full_route_search",fullSearch);
                 if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);

@@ -643,6 +643,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         mapView.setGestureListener(new TransivaGoogleMapView.GestureListener() {
             @Override public void onGestureStart() {
                 ++warmGeneration;
+                if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
+                featureRuntime.cancel("ride-gesture-address");
                 if (isRouteConfirmationLocked()) return;
                 pointSelectionGeneration++;
                 pointSearchHandler.removeCallbacksAndMessages(null);
@@ -665,16 +667,27 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             @Override public void onGestureEnd() {
                 if (isRouteConfirmationLocked() || selectingWaypoint
                         || (!"pickup".equals(mode) && deliverySelectionLocked && !editingCheckoutPoint)) return;
-                final double lat = pickLat, lng = pickLng;
+                final LatLng settled=mapView.getCenter();
+                if(settled==null)return;
+                final double lat=settled.latitude,lng=settled.longitude;
                 if (!validCoord(lat, lng)) return;
+                pickLat=lat;pickLng=lng;
                 final boolean resolvingPickup = "pickup".equals(mode);
-                if(!resolvingPickup)scheduleRouteWarm(lat,lng);
+                if(!resolvingPickup&&!editingCheckoutPoint&&pickupGpsSelected)scheduleRouteWarm(lat,lng);
+                else if(screenLocationActive&&!ordering){
+                    double a=resolvingPickup?lat:pickupLat,b=resolvingPickup?lng:pickupLng;
+                    double x=resolvingPickup?deliveryLat:lat,y=resolvingPickup?deliveryLng:lng;
+                    if(validCoord(a,b)&&validCoord(x,y)){
+                        if(manualRouteWarm==null)manualRouteWarm=new QuantumRouteWarm(PassengerTransportActivityLegacyCore.this,BASE_URL);
+                        manualRouteWarm.schedulePreview(a,b,x,y,ecosystemFeatures.waypoints,isCarService(),"manual");
+                    }
+                }
                 final long generation = ++destinationResolveGeneration;
-                featureRuntime.execute(() -> {
+                featureRuntime.executeLatest("ride-gesture-address",CustomerLoadingCoordinator.OPTIONAL,() -> {
                     final String road = reverseAddress(lat, lng);
-                    final String admin = buildAdministrativeFallback(lat, lng);
-                    final String localName = findNearestPlaceName(lat, lng);
-                    featureRuntime.post(mainHandler, () -> resolveNearestGooglePlace(lat, lng, googleName -> {
+                    final String admin = road.isEmpty()?buildAdministrativeFallback(lat, lng):"";
+                    final String localName = "";
+                    featureRuntime.post(mainHandler, () -> {String googleName="";
                         if (destroyed || selectingWaypoint || resolvingPickup != "pickup".equals(mode) || (!resolvingPickup && deliverySelectionLocked && !editingCheckoutPoint) || generation != destinationResolveGeneration) return;
                         String landmark = cleanLandmarkName(firstNonEmpty(googleName, localName, ""));
                         String title;
@@ -691,8 +704,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                         pendingDeliveryTitle = title;
                         pendingDeliverySubtitle = subtitle;
                         if (deliveryBtn != null) pointCardText(deliveryBtn, "●  Mau ke mana?\nKe " + title + "?");
-                    }));
-                }, () -> featureRuntime.post(mainHandler, () -> { setLoading(false);toastDialog("Sistem sedang sibuk. Coba lagi."); }));
+                    });
+                }, () -> {});
             }
         });
 
@@ -1639,6 +1652,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
+        if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
+        featureRuntime.cancel("ride-gesture-address");
+        forceFullRoute=false;nextRouteCatalog=false;nextGoogleRoute=false;
         locationQuoteReady = false;
         finalFareQuote = null;
         lastQuotedFare = -1;
@@ -1688,6 +1704,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     private void cancelCheckoutPointEdit() {
+        if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
+        featureRuntime.cancel("ride-gesture-address");
         finishCheckoutPointEdit();
         if (locationQuoteReady) requestVisibleOsrmRoute();
         else requestPaymentQuote();
@@ -2221,7 +2239,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         final double lat = validCoord(pickLat, pickLng) ? pickLat : centerLat;
         final double lng = validCoord(pickLat, pickLng) ? pickLng : centerLng;
         if (!validCoord(lat, lng)) return;
-        boolean addressNeedsLookup = pendingDeliveryTitle==null || pendingDeliveryTitle.trim().isEmpty();
+        // Gesture labels are provisional; confirmed address enrichment remains asynchronous.
         String title = firstNonEmpty(pendingDeliveryTitle,String.format(Locale.US, "%.5f, %.5f", lat, lng));
         String subtitle = firstNonEmpty(pendingDeliverySubtitle, "");
         deliveryLat = lat; deliveryLng = lng;
@@ -2238,10 +2256,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         setWizardProgress(1);
         updateModeUI();
         requestPaymentQuote();
-        if(addressNeedsLookup)resolveAddressAsync(false,lat,lng);
+        resolveAddressAsync(false,lat,lng);
     }
 
     protected void setPointFromCenter() {
+        if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
+        featureRuntime.cancel("ride-gesture-address");
         closePointSearch();
         double selectedLat = validCoord(pickLat, pickLng) ? pickLat : centerLat;
         double selectedLng = validCoord(pickLat, pickLng) ? pickLng : centerLng;
@@ -2888,8 +2908,9 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             mapView.clearPlaces();
         }
         if (driverAvailabilityText != null) driverAvailabilityText.setVisibility(View.GONE);
-        mainHandler.postDelayed(nearbyDriverPoll, 200);
-        mainHandler.postDelayed(nearbyMerchantLoad, 1200);
+        boolean routeFirst=quoteCoordinatesReady()&&!activeFareValid();
+        mainHandler.postDelayed(nearbyDriverPoll, routeFirst?2000:200);
+        mainHandler.postDelayed(nearbyMerchantLoad, routeFirst?3500:1200);
     }
 
     private void loadMapPlaces() {
@@ -3213,6 +3234,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     private long warmUntil=0L;
     private long warmGeneration=0L;
     private long lastFarePrepareAt=-5000L;
+    private QuantumRouteWarm manualRouteWarm;
     private String fareProfile(){return isCarService()?"car":"motor";}
     private boolean pricingUsable(){
         return instantPricing!=null&&android.os.SystemClock.elapsedRealtime()<instantPricingUntil
@@ -3287,6 +3309,14 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
     private void prefetchInstantPricing(){
         if(destroyed||ordering||!validCoord(pickupLat,pickupLng))return;
+        // With both pins confirmed, the authoritative quote already returns tariff:
+        // do not launch an additional competing pricing request on cold pickup change.
+        if(quoteCoordinatesReady()){
+            if(!instantPricingPending.isEmpty()&&!instantPricingPending.equals(pricingPickupKey())){
+                featureRuntime.cancel("ride-tariff-prefetch");instantPricingPending="";
+            }
+            return;
+        }
         ensureFareBridgeSession();
         final String key=pricingPickupKey();long now=android.os.SystemClock.elapsedRealtime();
         if(pricingUsable()||key.equals(instantPricingPending)
@@ -3349,6 +3379,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         final String inputKey=fareKey();
         if(quoteCoordinatesReady()&&inputKey.equals(fareInputKey)&&(quoteLoading||activeFareValid())){
             updateWizardState();requestVisibleOsrmRoute();return;
+        }
+        if(quoteCoordinatesReady()){
+            if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
+            ++warmGeneration;
+            featureRuntime.cancel("ride-route-warm");
+            featureRuntime.cancel("ride-gesture-address");
         }
         final int quoteRequest = ++quoteVersion; featureRuntime.cancel("ride-fare-quote");
         fareInputKey=inputKey;quoteValidUntil=0L;
@@ -3420,6 +3456,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             payload.put("delivery_lat", deliveryLat);
             payload.put("delivery_lng", deliveryLng);
             payload.put("service_type", isCarService() ? "Transcar" : "Transbike");
+            payload.put("route_origin",pickupGpsSelected?"gps":"manual");
             payload.put("include_route_geometry", true);
             payload.put("quick_checkout",!forceFullRoute);
             payload.put("full_route_search",forceFullRoute);
@@ -3854,6 +3891,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         featureRuntime.onResume();
         if (!ordering) RideOrderRecoveryPrompt.show(this, CREATE_ORDER_URL);
         screenLocationActive = true;
+        if(manualRouteWarm!=null)manualRouteWarm.resume();
         updateGpsBadge(liveGpsBest);
         startLiveGps();
         if (mapView != null) mapView.onResumeMap();
@@ -3863,6 +3901,8 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
 
     @Override protected void onPause() {
         screenLocationActive = false;
+        if(manualRouteWarm!=null)manualRouteWarm.pause();
+        ++warmGeneration;featureRuntime.cancel("ride-route-warm");featureRuntime.cancel("ride-gesture-address");
         if(quantumPresence!=null)quantumPresence.stop();
         nearbyPickupGeneration++;
         mainHandler.removeCallbacks(nearbyDriverPoll);
@@ -3888,6 +3928,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     @Override protected void onDestroy() {
         setCheckoutBackEnabled(false);
         if(quantumPresence!=null)quantumPresence.close();
+        if(manualRouteWarm!=null)manualRouteWarm.close();
         featureRuntime.destroy();
         destroyed = true;
         CustomerWindowPolicy.setFloatingRideInsetsListener(getWindow(),null);

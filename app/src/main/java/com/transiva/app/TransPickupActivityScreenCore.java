@@ -199,8 +199,17 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         mapView.useExternalPickerAction();
         mapView.setCenterActionListener(this::confirmMapPoint);
         mapView.setGestureListener(new TransivaGoogleMapView.GestureListener() {
-            @Override public void onGestureStart() { locationGeneration++; previewAddress=""; }
-            @Override public void onGestureEnd() {}
+            @Override public void onGestureStart() { locationGeneration++; previewAddress=""; if(quantumWarm!=null)quantumWarm.cancelPending(); }
+            @Override public void onGestureEnd() {
+                if(!quantumScreenActive||submittingOrder||mapView==null)return;
+                boolean pickup="pickup".equals(mapSelectionMode);
+                if(!pickup&&!"delivery".equals(mapSelectionMode))return;
+                com.google.android.gms.maps.model.LatLng pin=mapView.getCenter();
+                if(pin==null)return;
+                if(quantumWarm==null)quantumWarm=new QuantumRouteWarm(TransPickupActivityScreenCore.this,BASE_URL);
+                quantumWarm.schedulePreview(pickup?pin.latitude:pickupLat,pickup?pin.longitude:pickupLng,
+                        pickup?deliveryLat:pin.latitude,pickup?deliveryLng:pin.longitude,waypoints,false,"send");
+            }
         });
         viewport.setBackground(roundStroke("#EAF4FF","#AFCFF2",dp(14),1));
         viewport.setClipToOutline(false);
@@ -277,10 +286,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                 }
             }
             @Override public void onCenterChanged(double lat, double lng) {
-                if(quantumScreenActive&&!submittingOrder&&"delivery".equals(mapSelectionMode)){
-                    if(quantumWarm==null)quantumWarm=new QuantumRouteWarm(TransPickupActivityScreenCore.this,BASE_URL);
-                    quantumWarm.schedule(pickupLat,pickupLng,lat,lng,waypoints);
-                }
+                // Gesture-end schedules a bounded preview; camera animations do not.
             }
         });
 
@@ -651,6 +657,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     private void openCheckout() {
+        if(quantumWarm!=null)quantumWarm.cancelPending();
         closePointSearch();
         locationGeneration++;
         mapSelectionMode = "order";
@@ -994,16 +1001,9 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         final String stops=waypoints.toString();
         setLoading(true);
         if(priceText!=null)priceText.setText("Menghitung...");
+        distanceText.setText("Memverifikasi rute…");
         final CustomerTransportSession quoteOwner=CustomerTransportSession.capture(this);
-        pickupQuoteLoading.execute("send-estimate",CustomerLoadingCoordinator.PREFETCH,()->{
-            try{
-                JSONObject payload=new JSONObject().put("pricing_only",true).put("service_type","TransSend").put("pickup_lat",pLat).put("pickup_lng",pLng);
-                JSONObject r=TransivaHttpRepository.postJson(this,BASE_URL+"server/ride_payment_quote.php",payload,5000,quoteOwner);
-                if(!r.optBoolean("success")||!r.optBoolean("pricing_only")||!"TransSend".equals(r.optString("service_type")))return;
-                JSONArray w=new JSONArray(stops);long preview=InstantRideEstimate.estimateSend(r.optJSONObject("pricing_policy"),InstantRideEstimate.directKm(pLat,pLng,dLat,dLng,w),w.length(),size,delicate);
-                networkScope.post(mainHandler,()->{if(preview>0&&isPickupQuoteCurrent(quoteTicket,quoteKey)&&pickupFareGate.isPending(quoteKey)){priceText.setText("Est. "+rupiah(preview));distanceText.setText("Estimasi jarak langsung · verifikasi jalan");}});
-            }catch(Exception ignored){}
-        },()->{});
+        // The verified quote takes priority; do not launch a second cold estimate request.
         final long quantumQuoteEnqueued=android.os.SystemClock.elapsedRealtime();
         pickupQuoteLoading.execute("pickup-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {

@@ -25,13 +25,18 @@ public class AuthRuntimeCheck{
   check(ImageUrlResolver.resolve("http://evil.test/photo.jpg").isEmpty(),"foreign insecure image is rejected");
   check(0==TransivaNetworkExecutor.queuedTasks(),"network pool starts empty");
   CountDownLatch release=new CountDownLatch(1),started=new CountDownLatch(6);
-  for(int i=0;i<70;i++)TransivaNetworkExecutor.execute(()->{started.countDown();try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}});
-  check(started.await(5,TimeUnit.SECONDS)&&TransivaNetworkExecutor.queuedTasks()==64,"bounded network queue reaches controlled saturation");
+  for(int i=0;i<46;i++)TransivaNetworkExecutor.execute(()->{started.countDown();try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}});
+  check(started.await(5,TimeUnit.SECONDS)&&TransivaNetworkExecutor.queuedTasks()==40,"bounded network queue reaches controlled saturation");
   AtomicInteger rejected=new AtomicInteger(),executed=new AtomicInteger();CustomerLifecycleNetworkScope scope=new CustomerLifecycleNetworkScope();
   scope.execute(executed::incrementAndGet,rejected::incrementAndGet);
   check(rejected.get()==1&&executed.get()==0,"rejection callback fires once without executing network task");
+  // The real V14 critical order lane remains available while the general pool is saturated.
+  CountDownLatch criticalBegan=new CountDownLatch(1),criticalInterrupted=new CountDownLatch(1);
+  Future<?> critical=scope.executeOrder(()->{criticalBegan.countDown();try{new CountDownLatch(1).await();}catch(InterruptedException e){criticalInterrupted.countDown();}},rejected::incrementAndGet);
+  check(critical!=null&&criticalBegan.await(5,TimeUnit.SECONDS)&&rejected.get()==1,"critical order lane runs independently under general pool saturation");
   android.os.Handler handler=new android.os.Handler();AtomicInteger applied=new AtomicInteger();scope.post(handler,applied::incrementAndGet);scope.destroy();handler.flush();
   check(applied.get()==0,"destroyed page rejects already queued UI callback");
+  check(criticalInterrupted.await(5,TimeUnit.SECONDS),"destroy cancels active critical order lane");
   check(scope.execute(executed::incrementAndGet)==null,"destroyed page admits no new request");
   release.countDown();long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);while((TransivaNetworkExecutor.activeTasks()!=0||TransivaNetworkExecutor.queuedTasks()!=0)&&System.nanoTime()<deadline)Thread.sleep(10);
   check(TransivaNetworkExecutor.activeTasks()==0&&TransivaNetworkExecutor.queuedTasks()==0,"saturated queue recovers after workers finish");
@@ -41,6 +46,6 @@ public class AuthRuntimeCheck{
  }
 }'''}
  for name,text in files.items():f=p/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text)
- for name in ['ApiConfig','ImageUrlResolver','TransivaNetworkExecutor','CustomerLifecycleNetworkScope','CustomerRequestCancellation']:(p/'com/transiva/app'/f'{name}.java').write_text((java/f'{name}.java').read_text())
+ for name in ['ApiConfig','ImageUrlResolver','TransivaNetworkExecutor','CustomerLifecycleNetworkScope','CustomerLoadingCoordinator','CustomerRequestCancellation']:(p/'com/transiva/app'/f'{name}.java').write_text((java/f'{name}.java').read_text())
  subprocess.run((['javac'] if shutil.which('javac') else ['java','--module','jdk.compiler/com.sun.tools.javac.Main'])+['-d',str(p/'classes')]+[str(f) for f in p.rglob('*.java')],check=True)
  subprocess.run(['java','-cp',str(p/'classes'),'com.transiva.app.AuthRuntimeCheck'],check=True,timeout=20)

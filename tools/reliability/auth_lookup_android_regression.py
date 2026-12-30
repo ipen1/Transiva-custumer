@@ -95,7 +95,7 @@ public class AuthLookupRuntimeCheck {
  }
  static class Workers {
   final CountDownLatch release=new CountDownLatch(1);final List<Future<?>> futures=new ArrayList<>();
-  Workers(int n)throws Exception{CountDownLatch began=new CountDownLatch(n==70?6:4);
+  Workers(int n)throws Exception{CountDownLatch began=new CountDownLatch(n==46?6:4);
    for(int x=0;x<n;x++)futures.add(admitFixtureWorker(()->{began.countDown();try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}}));
    check(began.await(5,TimeUnit.SECONDS),"fixture workers start");
   }
@@ -115,7 +115,7 @@ public class AuthLookupRuntimeCheck {
   AuthPublicRequest waiting=new AuthPublicRequest();waiting.start(context,"queued",new JSONObject(),r->{check(!r.optBoolean("success"),"queue deadline returns failure");timeout.incrementAndGet();});
   Handler.advance(20000);check(timeout.get()==1,"queue time is included in deadline");queued.drain();check(AuthRequestJson.calls.get()==calls,"timed-out queued lookup never starts HTTP");
 
-  Workers full=new Workers(70);AtomicInteger rejected=new AtomicInteger();new AuthPublicRequest().start(context,"rejected",new JSONObject(),r->{check(!r.optBoolean("success"),"saturation returns recoverable failure");rejected.incrementAndGet();});
+  Workers full=new Workers(46);AtomicInteger rejected=new AtomicInteger();new AuthPublicRequest().start(context,"rejected",new JSONObject(),r->{check(!r.optBoolean("success"),"saturation returns recoverable failure");rejected.incrementAndGet();});
   Handler.flush();Handler.advance(20000);check(rejected.get()==1,"saturation resets UI through exactly one callback");full.drain();
 
   AtomicInteger stale=new AtomicInteger();AuthPublicRequest completed=new AuthPublicRequest();int beforeCompleted=Handler.postCount();
@@ -127,7 +127,7 @@ public class AuthLookupRuntimeCheck {
   until(()->stale.get()==1,true);int beforeLate=Handler.postCount();old.release.countDown();check(old.exited.await(5,TimeUnit.SECONDS),"old HTTP completes after new field callback");
   until(()->Handler.postCount()>beforeLate,false);Handler.flush();check(stale.get()==1,"old field response cannot overwrite new lookup");
   int rounds=ignored.length==0?0:Integer.parseInt(ignored[0]);
-  for(int cycle=0;cycle<rounds;cycle++){Workers stress=new Workers(70);stress.drain();}
+  for(int cycle=0;cycle<rounds;cycle++){Workers stress=new Workers(46);stress.drain();}
   if(rounds>0)System.out.println("PASS "+rounds+" worker fixture fill/drain stress cycles");
  }
 }'''}

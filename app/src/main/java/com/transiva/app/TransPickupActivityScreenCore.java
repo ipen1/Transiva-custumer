@@ -657,7 +657,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     }
 
     private void openCheckout() {
-        if(quantumWarm!=null)quantumWarm.cancelPending();
+        if(quantumWarm!=null)quantumWarm.handoff(pickupLat,pickupLng,deliveryLat,deliveryLng,waypoints,false);
         closePointSearch();
         locationGeneration++;
         mapSelectionMode = "order";
@@ -985,6 +985,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
     private void calculateOngkir() {
         if(pickupScreenClosed || submittingOrder)return;
         if (!isCheckout() || !hasRoutePoints()) return;
+        if(quantumWarm!=null)quantumWarm.handoff(pickupLat,pickupLng,deliveryLat,deliveryLng,waypoints,false);
         final String quoteKey = currentPickupQuoteKey();
         if (pickupFareGate.isPending(quoteKey)) return;
         final long quoteTicket=pickupFareGate.begin(quoteKey);
@@ -1008,7 +1009,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         pickupQuoteLoading.execute("pickup-fare-quote",CustomerLoadingCoordinator.CHECKOUT,() -> {
             try {
                 String url=BASE_URL+"server/calculatePickupOngkir.php"+
-                        "?quick_checkout="+(fullSearch?"0":"1")+"&full_route_search="+(fullSearch?"1":"0")+"&pickup_lat="+Uri.encode(String.valueOf(pLat))+"&pickup_lng="+Uri.encode(String.valueOf(pLng))+
+                        "?routing_client=100&quick_checkout="+(fullSearch?"0":"1")+"&full_route_search="+(fullSearch?"1":"0")+"&pickup_lat="+Uri.encode(String.valueOf(pLat))+"&pickup_lng="+Uri.encode(String.valueOf(pLng))+
                         "&delivery_lat="+Uri.encode(String.valueOf(dLat))+"&delivery_lng="+Uri.encode(String.valueOf(dLng))+
                         "&vehicle_type="+Uri.encode(vehicle)+"&package_size="+Uri.encode(size)+
                         "&fragile="+(delicate?"1":"0")+"&waypoints="+Uri.encode(stops)+"&include_route_geometry=1&route_choice="+Uri.encode(requestedRouteChoice)+"&_="+System.currentTimeMillis();

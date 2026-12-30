@@ -643,6 +643,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
         mapView.setGestureListener(new TransivaGoogleMapView.GestureListener() {
             @Override public void onGestureStart() {
                 ++warmGeneration;
+                featureRuntime.cancel("ride-route-warm");
                 if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
                 featureRuntime.cancel("ride-gesture-address");
                 if (isRouteConfirmationLocked()) return;
@@ -673,13 +674,12 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 if (!validCoord(lat, lng)) return;
                 pickLat=lat;pickLng=lng;
                 final boolean resolvingPickup = "pickup".equals(mode);
-                if(!resolvingPickup&&!editingCheckoutPoint&&pickupGpsSelected)scheduleRouteWarm(lat,lng);
-                else if(screenLocationActive&&!ordering){
+                if(screenLocationActive&&!ordering){
                     double a=resolvingPickup?lat:pickupLat,b=resolvingPickup?lng:pickupLng;
                     double x=resolvingPickup?deliveryLat:lat,y=resolvingPickup?deliveryLng:lng;
                     if(validCoord(a,b)&&validCoord(x,y)){
                         if(manualRouteWarm==null)manualRouteWarm=new QuantumRouteWarm(PassengerTransportActivityLegacyCore.this,BASE_URL);
-                        manualRouteWarm.schedulePreview(a,b,x,y,ecosystemFeatures.waypoints,isCarService(),"manual");
+                        manualRouteWarm.schedulePreview(a,b,x,y,ecosystemFeatures.waypoints,isCarService(),pickupGpsSelected?"gps":"manual");
                     }
                 }
                 final long generation = ++destinationResolveGeneration;
@@ -1652,7 +1652,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
-        if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
+        if(manualRouteWarm!=null)manualRouteWarm.handoff(pickup?selected.latitude:pickupLat,pickup?selected.longitude:pickupLng,pickup?deliveryLat:selected.latitude,pickup?deliveryLng:selected.longitude,ecosystemFeatures.waypoints,isCarService());
         featureRuntime.cancel("ride-gesture-address");
         forceFullRoute=false;nextRouteCatalog=false;nextGoogleRoute=false;
         locationQuoteReady = false;
@@ -2260,12 +2260,13 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     protected void setPointFromCenter() {
-        if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
         featureRuntime.cancel("ride-gesture-address");
         closePointSearch();
         double selectedLat = validCoord(pickLat, pickLng) ? pickLat : centerLat;
         double selectedLng = validCoord(pickLat, pickLng) ? pickLng : centerLng;
         if (!validCoord(selectedLat, selectedLng)) return;
+        boolean pickupPoint="pickup".equals(mode);
+        if(manualRouteWarm!=null)manualRouteWarm.handoff(pickupPoint?selectedLat:pickupLat,pickupPoint?selectedLng:pickupLng,pickupPoint?deliveryLat:selectedLat,pickupPoint?deliveryLng:selectedLng,ecosystemFeatures.waypoints,isCarService());
 
         if ("pickup".equals(mode)) {
             pickupGpsSelected = false; pickupGpsPinned = true;
@@ -3381,7 +3382,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             updateWizardState();requestVisibleOsrmRoute();return;
         }
         if(quoteCoordinatesReady()){
-            if(manualRouteWarm!=null)manualRouteWarm.cancelPending();
+            if(manualRouteWarm!=null)manualRouteWarm.handoff(pickupLat,pickupLng,deliveryLat,deliveryLng,ecosystemFeatures.waypoints,isCarService());
             ++warmGeneration;
             featureRuntime.cancel("ride-route-warm");
             featureRuntime.cancel("ride-gesture-address");
@@ -3457,6 +3458,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             payload.put("delivery_lng", deliveryLng);
             payload.put("service_type", isCarService() ? "Transcar" : "Transbike");
             payload.put("route_origin",pickupGpsSelected?"gps":"manual");
+            payload.put("routing_client",100);
             payload.put("include_route_geometry", true);
             payload.put("quick_checkout",!forceFullRoute);
             payload.put("full_route_search",forceFullRoute);

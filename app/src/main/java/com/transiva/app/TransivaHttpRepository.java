@@ -133,17 +133,37 @@ public final class TransivaHttpRepository {
 
     }
     private static final java.util.concurrent.atomic.AtomicInteger QUOTE_SAMPLE_COUNT=new java.util.concurrent.atomic.AtomicInteger();
-    private static final java.util.concurrent.ThreadPoolExecutor QUOTE_METRICS=new java.util.concurrent.ThreadPoolExecutor(1,1,20,java.util.concurrent.TimeUnit.SECONDS,
-            new java.util.concurrent.ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"quote-metrics");t.setDaemon(true);return t;},
-            new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    private static final java.util.concurrent.ScheduledExecutorService QUOTE_METRICS=
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"quote-metrics");t.setDaemon(true);return t;});
+    private static final Object METRIC_LOCK=new Object();
+    private static final java.util.ArrayList<JSONObject> METRIC_BATCH=new java.util.ArrayList<>();
+    private static CustomerTransportSession metricOwner;private static boolean metricScheduled;
     private static void reportQuoteSample(Context context,CustomerTransportSession owner,String kind,String routeOrigin,long ms,boolean ok){
         int count=QUOTE_SAMPLE_COUNT.getAndIncrement();if(count>=40||count%4!=0||!owner.matches(context))return;
         Context app=context.getApplicationContext();
-        QUOTE_METRICS.execute(()->{
-            try{owner.check(app);JSONObject data=new JSONObject().put("category",kind).put("route_origin",routeOrigin).put("duration_ms",Math.max(0,Math.min(120000,ms))).put("success",ok);
-                postJson(app,"https://transiva.my.id/server/smart_ecosystem_device_metrics_v110.php",data,3000,owner);
-            }catch(Exception ignored){}
-        });
+        try{
+            JSONObject sample=new JSONObject().put("category",kind).put("route_origin",routeOrigin).put("duration_ms",Math.max(0,Math.min(120000,ms))).put("success",ok);
+            synchronized(METRIC_LOCK){
+                if(!owner.matches(app))return;
+                if(metricOwner==null||!metricOwner.matches(app)){METRIC_BATCH.clear();metricOwner=owner;}
+                if(METRIC_BATCH.size()<6)METRIC_BATCH.add(sample);
+                if(!metricScheduled){metricScheduled=true;QUOTE_METRICS.schedule(()->flushQuoteMetrics(app),4,java.util.concurrent.TimeUnit.SECONDS);}
+            }
+        }catch(Exception ignored){}
+    }
+    private static void flushQuoteMetrics(Context app){
+        final java.util.ArrayList<JSONObject> batch;final CustomerTransportSession owner;
+        synchronized(METRIC_LOCK){
+            metricScheduled=false;owner=metricOwner;batch=new java.util.ArrayList<>(METRIC_BATCH);METRIC_BATCH.clear();metricOwner=null;
+        }
+        if(owner==null||batch.isEmpty()||!owner.matches(app))return;
+        try{
+            owner.check(app);
+            // Top-level first sample remains compatible with older servers.
+            JSONObject data=new JSONObject(batch.get(0).toString());
+            if(batch.size()>1){org.json.JSONArray samples=new org.json.JSONArray();for(JSONObject sample:batch)samples.put(sample);data.put("samples",samples);}
+            postJson(app,"https://transiva.my.id/server/smart_ecosystem_device_metrics_v110.php",data,3000,owner);
+        }catch(Exception ignored){}
     }
     static boolean isQuoteEndpoint(String url,JSONObject body){
         if(!NetworkSafetyRules.maySendCredentials(url))return false;

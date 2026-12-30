@@ -1081,7 +1081,6 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
 
     protected void setPointFromCenter() {
         if (ordering || !mapReady) return;
-        if(quantumWarm!=null)quantumWarm.cancelPending();
         closeTitipSearch();
         com.google.android.gms.maps.model.LatLng selected = mapView.getCenter();
         if (!validCoord(selected.latitude, selected.longitude)) return;
@@ -1786,7 +1785,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     private boolean nextShopFullSearch;
     protected void requestPaymentQuote() {
         if (ordering || destroyed) return;
-        if(quantumWarm!=null)quantumWarm.cancelPending();
+        if(quantumWarm!=null)quantumWarm.handoff(pickupLat,pickupLng,deliveryLat,deliveryLng,shopWaypoints(),false);
         final String quoteKey = currentShopQuoteKey();
         if (shopFareGate.isPending(quoteKey)) return;
         final long quoteTicket = shopFareGate.begin(quoteKey);
@@ -1865,6 +1864,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                 payload.put("voucher_code", quoteVoucher);
                 payload.put("include_route_geometry", true);
                 payload.put("route_origin","titip");
+                payload.put("routing_client",100);
                 payload.put("quick_checkout",!fullSearch);
                 payload.put("full_route_search",fullSearch);
                 if(!requestedRouteChoice.isEmpty())payload.put("route_choice",requestedRouteChoice);

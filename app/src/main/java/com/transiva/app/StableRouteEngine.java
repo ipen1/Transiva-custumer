@@ -111,7 +111,7 @@ public final class StableRouteEngine {
                         + "&from_lng=" + String.format(Locale.US, "%.7f", fromLng)
                         + "&to_lat=" + String.format(Locale.US, "%.7f", toLat)
                         + "&to_lng=" + String.format(Locale.US, "%.7f", toLng)
-                        + "&profile=" + profile+"&routing_client=90"+(force?"&refresh=1":"");
+                        + "&profile=" + profile+"&routing_client=100"+(force?"&refresh=1":"");
                 connection = CustomerApiClient.open(app, endpoint);
                 owner.pin(app,connection);
                 CustomerRequestCancellation.attach(connection);
@@ -135,6 +135,7 @@ public final class StableRouteEngine {
                 }
 
                 JSONObject root = new JSONObject(raw);
+                if(!routeContextMatches(root,profile,fromLat,fromLng,toLat,toLng))throw new java.io.InterruptedIOException("Route context mismatch");
                 JSONObject meta=root.optJSONObject("transiva");
                 if(!"legacy".equals(profile)){
                     if(meta==null||!profile.equals(meta.optString("used_profile")))throw new IllegalStateException("Profile route mismatch");}
@@ -283,5 +284,19 @@ public final class StableRouteEngine {
         return Double.isFinite(lat) && Double.isFinite(lng)
                 && lat >= -90d && lat <= 90d && lng >= -180d && lng <= 180d
                 && !(lat == 0d && lng == 0d);
+    }
+    static boolean routeContextMatches(JSONObject response,String profile,double a,double b,double x,double y){
+        // Old server compatibility. If V10 binding is present, malformed or stale context fails closed.
+        if(!response.has("routing_context_v100"))return true;
+        JSONObject ctx=response.optJSONObject("routing_context_v100");
+        if(ctx==null||ctx.optInt("version")!=100||!profile.equals(ctx.optString("profile")))return false;
+        JSONArray points=ctx.optJSONArray("points");if(points==null||points.length()!=2)return false;
+        JSONObject first=points.optJSONObject(0),last=points.optJSONObject(1);
+        if(first==null||last==null)return false;
+        return sameRouteCoord(first.optDouble("latitude",Double.NaN),a)&&sameRouteCoord(first.optDouble("longitude",Double.NaN),b)
+            &&sameRouteCoord(last.optDouble("latitude",Double.NaN),x)&&sameRouteCoord(last.optDouble("longitude",Double.NaN),y);
+    }
+    private static boolean sameRouteCoord(double actual,double expected){
+        return Double.isFinite(actual)&&Double.isFinite(expected)&&Math.abs(actual-expected)<=.0000001;
     }
 }

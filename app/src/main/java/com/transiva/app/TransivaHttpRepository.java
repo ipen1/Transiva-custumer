@@ -243,7 +243,7 @@ public final class TransivaHttpRepository {
                     });
                 }
                 owner.check(context);
-                if (code >= 200 && code < 300) {JSONObject response=new JSONObject(raw.isEmpty()?"{}":raw);if(response.optBoolean("success",true)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url))SmartTrafficV103.recovered(url);if(!response.optBoolean("success",true))CustomerLoadingCoordinator.reportFailure();return response;}
+                if (code >= 200 && code < 300) {JSONObject response=new JSONObject(raw.isEmpty()?"{}":raw);if(response.optBoolean("success",true)&&NetworkSafetyRules.maySendCredentials(url)&&SmartTrafficV103.poll(url)){SmartTrafficV103.recovered(url);SmartTrafficV103.observe(c,code,0,"",url);}if(!response.optBoolean("success",true))CustomerLoadingCoordinator.reportFailure();return response;}
                 String message = "Server belum dapat memproses permintaan (" + code + ").";
                 JSONObject errorBody = null;
                 try { errorBody = new JSONObject(raw); message = errorBody.optString("message", message); } catch (Exception ignored) { }

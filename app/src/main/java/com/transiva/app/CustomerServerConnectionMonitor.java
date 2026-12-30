@@ -28,6 +28,7 @@ final class CustomerServerConnectionMonitor {
     private boolean hasResult;
     private boolean healthy;
     private int failures;
+    private boolean skippedDedicatedProbe;
 
     private String color="#FBBF24", message="Menghubungkan ke server Transiva";
     private TransivaNetworkMonitor.State previous;
@@ -37,7 +38,7 @@ final class CustomerServerConnectionMonitor {
         if (!active) return;
         TransivaNetworkMonitor.State old=previous; previous=state;
         if (state == TransivaNetworkMonitor.State.OFFLINE) {
-            cancel(); main.removeCallbacks(poll); hasResult=false;
+            cancel(); main.removeCallbacks(poll); hasResult=false; skippedDedicatedProbe=false;SmartTrafficV103.clearDbProof();
             publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet");
         } else if (old == TransivaNetworkMonitor.State.OFFLINE) { hasResult=false; check(); }
     });
@@ -65,12 +66,20 @@ final class CustomerServerConnectionMonitor {
         active=false; TransivaNetworkMonitor.removeListener(networkListener);
         main.removeCallbacks(poll); cancel();
     }
-    void refresh() { if(active&&!busy)check(); }
+    void refresh() { if(active&&!busy){SmartTrafficV103.clearDbProof();check();} }
     private void check() {
         if (!active || busy) return;
         main.removeCallbacks(poll);
         if(SmartTrafficV103.endpointRemaining("customer_connection_status.php")>0&&TransivaNetworkMonitor.isOnline()){publish("#FBBF24","Server sibuk • menunggu pemulihan");main.postDelayed(poll,Math.max(500L,SmartTrafficV103.endpointRemaining("customer_connection_status.php")));return;}
         if (!TransivaNetworkMonitor.isOnline()) { hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return; }
+        // One recent authenticated tracking DB response may replace one routine
+        // health read. Initial, manual, offline and recovery probes stay dedicated.
+        if(hasResult&&healthy&&failures==0&&!skippedDedicatedProbe&&SmartTrafficV103.consumeRecentDbProof()){
+            skippedDedicatedProbe=true;completedAt=SystemClock.elapsedRealtime();
+            publish("#22C55E","Terhubung • tracking terakhir berhasil mengakses database");
+            main.postDelayed(poll,30000L);return;
+        }
+        skippedDedicatedProbe=false;SmartTrafficV103.clearDbProof();
         busy=true; final long token=++generation;
         if(!healthy)publish("#FBBF24", "Menghubungkan ke server Transiva");
         main.postDelayed(deadline,16000L);

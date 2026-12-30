@@ -27,18 +27,18 @@ class CustomerTransportSession{static boolean valid=true;static CustomerTranspor
 }
 // Deterministic scheduling fixture: mirror both production overloads and record queue policy.
 class CustomerLoadingCoordinator{
- static final int OPTIONAL=2,PREFETCH=3;static long lastQueueMs;static int lastPriority;static String lastKey;
+ static final int OPTIONAL=2,PREFETCH=3;static long lastQueueMs;static int lastPriority,cancels;static String lastKey;
  java.util.concurrent.Future<?> execute(String k,int p,Runnable r,Runnable f){return execute(k,p,r,f,30000L);}
  java.util.concurrent.Future<?> execute(String k,int p,Runnable r,Runnable f,long maxQueueMs){
   lastKey=k;lastPriority=p;lastQueueMs=maxQueueMs;
   java.util.concurrent.FutureTask<Void> task=new java.util.concurrent.FutureTask<>(r,null);task.run();return task;
  }
- void cancel(String k){}void destroy(){}
+ void cancel(String k){cancels++;}void destroy(){}
 }
 class SmartRoutingQuote{static String key(double a,double b,double x,double y,JSONArray z){return a+"|"+b+"|"+x+"|"+y+"|"+z;}}
-class TransivaHttpRepository{static JSONObject next,posted;static String url,postUrl;static int calls,posts;
+class TransivaHttpRepository{static JSONObject next,posted;static String url,postUrl;static int calls,posts;static Runnable onPost;
  static JSONObject getJsonWithin(Context c,String u,int t){calls++;url=u;return next;}
- static JSONObject postJson(Context c,String u,JSONObject b,int t,CustomerTransportSession s){posts++;postUrl=u;posted=b;return new JSONObject();}
+ static JSONObject postJson(Context c,String u,JSONObject b,int t,CustomerTransportSession s){posts++;postUrl=u;posted=b;if(onPost!=null)onPost.run();return new JSONObject();}
 }
 ''',
 'com/transiva/app/QuantumProbe.java':'''package com.transiva.app;import android.content.Context;import android.os.Handler;import org.json.*;
@@ -69,7 +69,7 @@ public class QuantumProbe{
   check(CustomerLoadingCoordinator.lastQueueMs==1500L&&CustomerLoadingCoordinator.lastPriority==CustomerLoadingCoordinator.PREFETCH&&"route-warm".equals(CustomerLoadingCoordinator.lastKey),"route warm uses bounded prefetch lane");
   check(TransivaHttpRepository.postUrl.endsWith("/ride_payment_quote.php"),"legacy send warm keeps existing endpoint");
   warm.resume();
-  warm.schedulePreview(-.9,120.2,-.92,120.21,new JSONArray(),true,"manual");Handler.advance(649);
+  warm.schedulePreview(-.9,120.2,-.92,120.21,new JSONArray(),true,"manual");Handler.advance(299);
   check(TransivaHttpRepository.posts==1,"preview waits for gesture debounce");
   Handler.advance(1);
   check(TransivaHttpRepository.posts==2&&TransivaHttpRepository.postUrl.endsWith("/route_preview_v90.php"),"manual preview uses dedicated endpoint");
@@ -80,6 +80,24 @@ public class QuantumProbe{
   check(TransivaHttpRepository.posts==2,"cancelled gesture does not issue preview");
   warm.schedulePreview(-.9,120.2,-.93,120.21,new JSONArray(),false,"manual");CustomerTransportSession.valid=false;Handler.advance(1000);
   check(TransivaHttpRepository.posts==2,"stale session does not issue preview");CustomerTransportSession.valid=true;
+  warm.resume();
+  check(QuantumRouteWarm.debounce(300)==650&&QuantumRouteWarm.debounce(900)==450&&QuantumRouteWarm.debounce(2000)==300,"adaptive gesture debounce bounds");
+  warm.schedulePreview(-.9,120.2,-.94,120.21,new JSONArray(),false,"gps");
+  warm.handoff(-.9,120.2,-.94,120.21,new JSONArray(),false);Handler.advance(1000);
+  check(TransivaHttpRepository.posts==2,"checkout cancels pending preview without blocking");
+  warm.schedulePreview(-.9,120.2,-.95,120.21,new JSONArray(),false,"gps");Handler.advance(1000);
+  check(TransivaHttpRepository.posts==3&&"gps".equals(TransivaHttpRepository.posted.optString("route_origin"))&&TransivaHttpRepository.posted.optInt("routing_client")==100,"GPS and manual share candidate endpoint");
+  Handler.advance(6500);
+  TransivaHttpRepository.onPost=()->{
+   int before=CustomerLoadingCoordinator.cancels;
+   warm.handoff(-.9,120.2,-.96,120.21,new JSONArray(),false);
+   check(CustomerLoadingCoordinator.cancels==before,"matching running preview survives checkout handoff");
+   warm.handoff(-.9,120.2,-.97,120.21,new JSONArray(),false);
+   check(CustomerLoadingCoordinator.cancels==before+1,"mismatched running preview cancelled");
+  };
+  warm.schedulePreview(-.9,120.2,-.96,120.21,new JSONArray(),false,"manual");Handler.advance(1000);
+  check(TransivaHttpRepository.posts==4,"handoff fixture issued one preview");
+  TransivaHttpRepository.onPost=null;
   warm.close();
  }
 }'''

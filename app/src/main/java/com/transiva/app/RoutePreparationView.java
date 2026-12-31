@@ -1,39 +1,62 @@
 package com.transiva.app;
-import android.animation.ValueAnimator;
-import android.content.Context;
-import android.graphics.*;
-import android.view.View;
-import android.view.animation.LinearInterpolator;
 
-/** Decorative, bounded preparation cue. Never generates a route or blocks checkout. */
-final class RoutePreparationView extends View {
-    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private ValueAnimator animation;
-    private float phase;
-    RoutePreparationView(Context context){super(context);setClickable(false);setFocusable(false);
-        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
-    void start(){
-        stop();setVisibility(VISIBLE);
-        if(android.os.Build.VERSION.SDK_INT>=26&&!ValueAnimator.areAnimatorsEnabled())return;
-        if(android.os.Build.VERSION.SDK_INT<26&&android.provider.Settings.Global.getFloat(getContext().getContentResolver(),android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)<=0)return;
-        animation=ValueAnimator.ofFloat(0,1);animation.setDuration(1450);
-        animation.setInterpolator(new LinearInterpolator());animation.setRepeatCount(ValueAnimator.INFINITE);
-        animation.addUpdateListener(a->{phase=(float)a.getAnimatedValue();invalidate();});animation.start();
+import android.animation.ValueAnimator;
+import android.os.SystemClock;
+import android.view.animation.LinearInterpolator;
+import com.google.android.gms.maps.GoogleMap;
+import com.google.android.gms.maps.model.Circle;
+import com.google.android.gms.maps.model.CircleOptions;
+import com.google.android.gms.maps.model.LatLng;
+import com.google.android.gms.maps.model.Marker;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Waiting effect on actual map pins while the existing server request is in flight.
+ * Not an overlay card: no capsule, no artificial path, no delay to checkout. */
+final class RoutePreparationView {
+    private final GoogleMap map;
+    private final float density;
+    private final List<Marker> markers;
+    private final List<Circle> rings=new ArrayList<>();
+    private ValueAnimator animator;
+    RoutePreparationView(GoogleMap map,List<Marker> markers,float density){
+        this.map=map;this.markers=new ArrayList<>(markers);this.density=density;
     }
-    void stop(){if(animation!=null){animation.cancel();animation=null;}setVisibility(GONE);}
-    @Override protected void onDetachedFromWindow(){stop();super.onDetachedFromWindow();}
-    @Override protected void onDraw(Canvas c){
-        super.onDraw(c);float d=getResources().getDisplayMetrics().density;
-        float w=getWidth(),h=getHeight(),cy=h/2f,cx=25*d;
-        paint.setStyle(Paint.Style.FILL);paint.setColor(0xEC10283F);
-        c.drawRoundRect(0,0,w,h,20*d,20*d,paint);
-        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d);paint.setColor(0x885BB9FF);
-        c.drawRoundRect(d/2,d/2,w-d/2,h-d/2,20*d,20*d,paint);
-        paint.setStrokeWidth(2*d);paint.setColor(0x554CD9FF);c.drawCircle(cx,cy,13*d,paint);
-        paint.setColor(0xFF91EEFF);paint.setStrokeCap(Paint.Cap.ROUND);
-        c.drawArc(cx-13*d,cy-13*d,cx+13*d,cy+13*d,phase*360-90,108,false,paint);
-        paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFC9F5FF);c.drawCircle(cx,cy,3*d,paint);
-        paint.setColor(Color.WHITE);paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        paint.setTextSize(12*d);c.drawText("Menyiapkan rute",46*d,cy+4*d,paint);
+    void start(){
+        stop();
+        try{
+            for(Marker marker:markers){
+                rings.add(map.addCircle(new CircleOptions().center(marker.getPosition()).radius(.1)
+                    .strokeWidth(1.4f*density).strokeColor(0x006EE7FF).fillColor(0x00000000).zIndex(7f)));
+            }
+            if(rings.isEmpty())return;
+            animator=ValueAnimator.ofFloat(0,1);
+            animator.setDuration(1300);animator.setRepeatCount(ValueAnimator.INFINITE);
+            animator.setInterpolator(new LinearInterpolator());
+            final long[] last={-1000L};
+            animator.addUpdateListener(a->{
+                long now=SystemClock.elapsedRealtime();if(now-last[0]<48)return;last[0]=now;
+                try{
+                    float f=(float)a.getAnimatedValue();
+                    for(int i=0;i<rings.size();i++){
+                        LatLng at=markers.get(i).getPosition();
+                        float t=(f+i*.12f)%1f;
+                        float fade=(float)Math.sin(Math.PI*t);
+                        int alpha=Math.round(145*fade);
+                        Circle ring=rings.get(i);
+                        ring.setCenter(at);
+                        double metersPerPx=156543.03392*Math.max(.01,Math.cos(Math.toRadians(at.latitude)))/Math.pow(2,map.getCameraPosition().zoom);
+                        ring.setRadius(Math.max(.1,(10+25*t)*density*metersPerPx));
+                        ring.setStrokeColor((alpha<<24)|0x006EE7FF);
+                    }
+                }catch(RuntimeException ignored){stop();}
+            });
+            animator.start();
+        }catch(RuntimeException visualError){stop();}
+    }
+    void stop(){
+        if(animator!=null){ValueAnimator a=animator;animator=null;a.cancel();}
+        for(Circle ring:rings)try{ring.remove();}catch(RuntimeException ignored){}
+        rings.clear();
     }
 }

@@ -112,18 +112,21 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private RoutePreparationView routePreparation;
     private final Runnable preparationTimeout=this::endRoutePreparation;
     void beginRoutePreparation(){
-        if(mapDestroyed||mode!=Mode.PICKER||!pickerResumed)return;
-        if(routePreparation==null){
-            routePreparation=new RoutePreparationView(getContext());
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(158),dp(44),Gravity.CENTER);
-            addView(routePreparation,lp);
-        }
+        if(mapDestroyed||mode!=Mode.PICKER||!pickerResumed||!isReady()||!checkoutAnimationsEnabled())return;
+        endRoutePreparation();
+        cancelCheckoutAnimation(true);
+        List<Marker> markers=new ArrayList<>();
+        if(pickupMarker!=null)markers.add(pickupMarker);
+        markers.addAll(waypointMarkers);
+        if(deliveryMarker!=null)markers.add(deliveryMarker);
+        if(markers.isEmpty())return;
+        routePreparation=new RoutePreparationView(googleMap,markers,getResources().getDisplayMetrics().density);
         routePreparation.start();
         removeCallbacks(preparationTimeout);postDelayed(preparationTimeout,35000L);
     }
     void endRoutePreparation(){
         removeCallbacks(preparationTimeout);
-        if(routePreparation!=null)routePreparation.stop();
+        if(routePreparation!=null){routePreparation.stop();routePreparation=null;}
     }
     private String checkoutGeometry = "";
     private String presentedCheckout = "";
@@ -705,7 +708,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 getParent().requestDisallowInterceptTouchEvent(false);
             }
         }
-        if (action==MotionEvent.ACTION_DOWN) cancelCheckoutAnimation(true);
+        if (action==MotionEvent.ACTION_DOWN) {endRoutePreparation();cancelCheckoutAnimation(true);}
         return super.dispatchTouchEvent(event);
     }
 
@@ -715,6 +718,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     @Override protected void onDetachedFromWindow() {
+        endRoutePreparation();
         cancelPinMotion();
         cancelCheckoutAnimation(true);
         settleRideDriverMarkers();
@@ -724,6 +728,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     /** Menampilkan pin pemilih hanya saat pengguna sedang memilih titik. */
     public void showCenterPin(boolean show) {
         if (show) {
+            endRoutePreparation();
             cancelCheckoutAnimation(true);
             if(floatingRideChrome)clearRoute();
         }
@@ -947,6 +952,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 pickupMarker.setSnippet(label == null ? "" : label);
                 return;
             }
+            endRoutePreparation();
             cancelCheckoutPreview();
             if(floatingRideChrome)clearRoute();
             pickupMarker.setPosition(p);
@@ -972,6 +978,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
                 deliveryMarker.setSnippet(label == null ? "" : label);
                 return;
             }
+            endRoutePreparation();
             cancelCheckoutPreview();
             if(floatingRideChrome)clearRoute();
             deliveryMarker.setPosition(p);
@@ -981,6 +988,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     }
 
     public void clearWaypoints() {
+        endRoutePreparation();
         cancelCheckoutAnimation(true);
         waypointSignature = "";
         for (Marker marker : waypointMarkers) {
@@ -1697,7 +1705,8 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         int padding = Math.min(dp(70), (Math.min(width, height) - dp(24)) / 2);
         CameraUpdate overview = transportBounds(bounds.build(), width, height, padding);
         checkoutAnimation = new CheckoutRouteAnimation(googleMap, routePolyline, checkoutCasing, points,
-                markers, legEnds, getResources().getDisplayMetrics().density, overview, floatingRideChrome, !checkoutFareCategory.isEmpty());
+                markers, legEnds, getResources().getDisplayMetrics().density, overview,
+                ()->{if(geometryKey.equals(checkoutGeometry)&&pickerResumed&&!mapDestroyed)refreshCheckoutDirections();});
         checkoutAnimation.start();
     }
 

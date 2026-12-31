@@ -1822,6 +1822,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
         }
 
         distanceInfoText.setText("Rute · Memverifikasi…");
+        if(mapView!=null)mapView.beginRoutePreparation();
         durationInfoText.setText("—");
         finalPriceText.setText("Menghitung...");
         finalPriceText.setTextColor(Color.parseColor("#64748B"));
@@ -1927,6 +1928,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
                         orderBtn.setText("Pesan " + shoppingName());
                         orderBtn.setEnabled(true);
                     }
+                    if(mapView!=null)mapView.endRoutePreparation();
                     drawQuotedRoute();
                     if(isCatalogOrder())finalPriceText.setText("Ongkir Rp "+formatMoney(total));
                     else SmartRidePremiumUi.verifiedPrice(finalPriceText,"Rp "+formatMoney(total));
@@ -1981,6 +1983,7 @@ class TransShopActivityScreenCore extends CustomerAdaptiveActivity {
     }
 
     private void showShopQuoteRetry(long ticket, String message) {
+        if(mapView!=null)mapView.endRoutePreparation();
         nextShopFullSearch=true;shopFareGate.reject(ticket);
         SmartRidePremiumUi.status(premiumFareStatus,false,false);
         routeChoice.clear();

@@ -109,6 +109,22 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     private CustomerMerchantPopup merchantPopup;
     private Polyline checkoutCasing;
     private CheckoutRouteAnimation checkoutAnimation;
+    private RoutePreparationView routePreparation;
+    private final Runnable preparationTimeout=this::endRoutePreparation;
+    void beginRoutePreparation(){
+        if(mapDestroyed||mode!=Mode.PICKER||!pickerResumed)return;
+        if(routePreparation==null){
+            routePreparation=new RoutePreparationView(getContext());
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(158),dp(44),Gravity.CENTER);
+            addView(routePreparation,lp);
+        }
+        routePreparation.start();
+        removeCallbacks(preparationTimeout);postDelayed(preparationTimeout,35000L);
+    }
+    void endRoutePreparation(){
+        removeCallbacks(preparationTimeout);
+        if(routePreparation!=null)routePreparation.stop();
+    }
     private String checkoutGeometry = "";
     private String presentedCheckout = "";
     private boolean ready;
@@ -833,6 +849,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         }
     }
     public void clearRoute() {
+        endRoutePreparation();
         clearCatalogPreview();
         cancelCheckoutAnimation(true);
         checkoutGeometry = "";
@@ -1627,6 +1644,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
     void drawCheckoutRoute(JSONArray geometry, List<Integer> legEnds, String selection) {
         if(!catalogPreviewLines.isEmpty())clearCatalogPreview();
         if (!isReady() || pickerVisible || pickupMarker == null || deliveryMarker == null || geometry == null) return;
+        endRoutePreparation();
         String geometryKey = selection + '|' + geometry;
         if (geometryKey.equals(checkoutGeometry) && routePolyline != null && checkoutCasing != null) {applyCheckoutRouteColors();return;}
         List<LatLng> points = routePoints(geometry);
@@ -1848,11 +1866,12 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     public void onStartMap() { if(mapDestroyed)return; try { nativeMapView.onStart(); } catch (Exception ignored) {} }
     public void onResumeMap() { if(mapDestroyed)return; pickerResumed = true; post(this::refreshCheckoutDirections); if(localRoadOverlay!=null)localRoadOverlay.active(true); refreshPinHover(); try { nativeMapView.onResume(); } catch (Exception ignored) {} }
-    public void onPauseMap() { if(mapDestroyed)return; pickerResumed = false; clearCheckoutDirections(); if(localRoadOverlay!=null)localRoadOverlay.active(false); cancelCheckoutAnimation(true); cancelPinMotion(); settleRideDriverMarkers(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
+    public void onPauseMap() { if(mapDestroyed)return; pickerResumed = false; endRoutePreparation(); clearCheckoutDirections(); if(localRoadOverlay!=null)localRoadOverlay.active(false); cancelCheckoutAnimation(true); cancelPinMotion(); settleRideDriverMarkers(); if (driverAnimator != null) driverAnimator.cancel(); try { nativeMapView.onPause(); } catch (Exception ignored) {} }
     public void onStopMap() { if(mapDestroyed)return; try { nativeMapView.onStop(); } catch (Exception ignored) {} }
     public void onDestroyMap() {
         if(mapDestroyed)return;
         mapDestroyed=true;
+        endRoutePreparation();
         if(localRoadOverlay!=null){localRoadOverlay.close();localRoadOverlay=null;}
         pickerResumed = false;
         cancelCheckoutAnimation(true);

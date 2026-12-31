@@ -26,8 +26,8 @@ import java.util.List;
 
 /** A short, interruptible reveal over the confirmed directions geometry. */
 final class CheckoutRouteAnimation {
-    private static final int START_CUE_MS = 330;
-    private static final int DESTINATION_CUE_MS = 640;
+    private static final int START_CUE_MS = 80;
+    private static final int DESTINATION_CUE_MS = 230;
     private static final int MAX_PREVIEW_VERTICES = 1800;
     private static final int[] PICKUP_COLORS = {0xFF73F7D0, 0xFF24D4A5};
     private static final int[] STOP_COLORS = {0xFFFFE7A8, 0xFFFFB34F};
@@ -50,7 +50,8 @@ final class CheckoutRouteAnimation {
 
     private Polyline aura, trail, spark;
     private Circle head;
-    private ValueAnimator timeline;
+    private ValueAnimator timeline, shimmer;
+    private Polyline shimmerAura, shimmerCore;
     private boolean active = true;
     private boolean finalRouteShown;
 
@@ -97,18 +98,14 @@ final class CheckoutRouteAnimation {
             cancel();
             return;
         }
-        if(quickFareReveal){
-            // Keep exact confirmed geometry visible while the camera settles. No second animation/orbit delay.
-            showFinalRoute();
-            active=false;
-            map.animateCamera(overview,320,null);
-            return;
-        }
+        // Begin immediately on the validated geometry while the camera settles.
+        // Never wait on camera or animation to dispatch the server request.
         setLine(points.subList(0, 1));
-        map.animateCamera(overview, 460, new GoogleMap.CancelableCallback() {
-            @Override public void onFinish() { if (active) reveal(); }
-            @Override public void onCancel() { cancel(); }
+        map.animateCamera(overview, 320, new GoogleMap.CancelableCallback() {
+            @Override public void onFinish() { }
+            @Override public void onCancel() { if(active)cancel(); }
         });
+        reveal();
     }
 
     private void reveal() {
@@ -123,14 +120,17 @@ final class CheckoutRouteAnimation {
         }
 
         float total = distance[distance.length - 1];
-        int cruiseMs = 1720 + 170 * (anchors.length - 2);
+        int cruiseMs = Math.min(1150, 720 + 100 * (anchors.length - 2));
         int finish = START_CUE_MS + cruiseMs;
         float[] cueTimes = new float[arrival.length];
         for (int i = 1; i < cueTimes.length; i++) cueTimes[i] = START_CUE_MS + cruiseMs * arrival[i] / total;
         timeline = ValueAnimator.ofFloat(0, finish + DESTINATION_CUE_MS);
         timeline.setInterpolator(new LinearInterpolator());
         timeline.setDuration(finish + DESTINATION_CUE_MS);
+        final long[] lastFrame={0};
         timeline.addUpdateListener(frame -> {
+            long frameAt=android.os.SystemClock.elapsedRealtime();
+            if(frameAt-lastFrame[0]<32)return;lastFrame[0]=frameAt;
             float elapsed = (float) frame.getAnimatedValue();
             float end = total * Math.max(0, Math.min(1, (elapsed - START_CUE_MS) / cruiseMs));
             if (elapsed >= START_CUE_MS && elapsed < finish) {
@@ -153,7 +153,8 @@ final class CheckoutRouteAnimation {
             @Override public void onAnimationEnd(Animator ignored) {
                 if (active) {
                     restore();
-                    orbit(map.getCameraPosition(), 0);
+                    active=false;
+                    startShimmer();
                 }
             }
         });
@@ -248,29 +249,42 @@ final class CheckoutRouteAnimation {
     boolean anchorsDelivery(LatLng point) { return anchors[anchors.length - 1].equals(point); }
 
     void cancel() {
-        if (!active) return;
-        active = false;
-        if (timeline != null) timeline.cancel();
-        restore();
+        boolean revealing=active;
+        active=false;
+        if(timeline!=null){timeline.cancel();timeline=null;}
+        if(revealing)restore();
+        stopShimmer();
     }
 
-    private void orbit(CameraPosition overview, int shot) {
-        if (!active) return;
-        if (shot == 3) {
-            active = false;
-            return;
-        }
-        float bearing = shot == 0 ? -25f : shot == 1 ? 28f : 7f;
-        float tilt = shot == 0 ? 34f : shot == 1 ? 40f : 20f;
-        // Pull back before rotating so the confirmed route remains framed.
-        float zoom = Math.max(map.getMinZoomLevel(), overview.zoom - (shot == 2 ? .42f : .85f));
-        CameraPosition position = new CameraPosition.Builder(overview)
-                .bearing(overview.bearing + bearing).tilt(tilt).zoom(zoom).build();
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(position),
-                shot == 0 ? 640 : shot == 1 ? 1060 : 580, new GoogleMap.CancelableCallback() {
-                    @Override public void onFinish() { orbit(overview, shot + 1); }
-                    @Override public void onCancel() { cancel(); }
-                });
+    /** A finite, quiet travelling highlight: the validated base line never changes. */
+    private void startShimmer(){
+        float total=distance[distance.length-1];
+        if(total<1||points.size()>1800)return;
+        shimmerAura=effectLine(10,0x5588DAFF,3);
+        shimmerCore=effectLine(3,0xDDF7FEFF,4);
+        shimmer=ValueAnimator.ofFloat(0,1);
+        shimmer.setDuration(3200);shimmer.setRepeatCount(2);
+        shimmer.setInterpolator(new LinearInterpolator());
+        final long[] last={0};
+        shimmer.addUpdateListener(a->{
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(now-last[0]<45)return;last[0]=now;
+            float fraction=(float)a.getAnimatedValue(),end=total*fraction;
+            shimmerAura.setPoints(slice(Math.max(0,end-total*.09f),end));
+            shimmerCore.setPoints(slice(Math.max(0,end-total*.035f),end));
+        });
+        shimmer.addListener(new AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(Animator a){removeShimmerLines();shimmer=null;}
+        });
+        shimmer.start();
+    }
+    private void stopShimmer(){
+        if(shimmer!=null){ValueAnimator a=shimmer;shimmer=null;a.cancel();}
+        removeShimmerLines();
+    }
+    private void removeShimmerLines(){
+        if(shimmerAura!=null){shimmerAura.remove();shimmerAura=null;}
+        if(shimmerCore!=null){shimmerCore.remove();shimmerCore=null;}
     }
 
     private void restore() {

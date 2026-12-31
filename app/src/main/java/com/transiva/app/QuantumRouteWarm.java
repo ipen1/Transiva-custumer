@@ -34,7 +34,7 @@ final class QuantumRouteWarm {
             pending=null;
             if(stopped||generation.get()!=ticket||!owner.matches(context))return;
             long at=SystemClock.elapsedRealtime();
-            if(at-lastAt<6000L)return;
+            if(at-lastAt< (preview?4000L:6000L)||startedGeneration.get()==generation.get())return;
             lastAt=at;lastKey=key;activeKey=key;activeOwner=owner;
             work.execute("route-warm",CustomerLoadingCoordinator.PREFETCH,()->{
                 try{

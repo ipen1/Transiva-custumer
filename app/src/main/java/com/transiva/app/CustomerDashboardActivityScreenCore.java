@@ -346,6 +346,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
 
     @Override
     protected void onDestroy() {
+        CustomerServerConnectionMonitor.shared().dashboardDeferred(false);
         orderStatusVisible=false;uiHandler.removeCallbacks(orderStatusRefresh);
         if (dashboardController != null) dashboardController.onDestroy();
         featureRuntime.destroy();
@@ -2861,9 +2862,16 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         }
     }
 
+    void retryDashboardFromIndicator(){if(pullRefresh!=null)pullRefresh.requestRefresh();}
+
     private void updateDashboardError() {
         String balance = dashboardErrors.get(Section.BALANCE);
         String order = dashboardErrors.get(Section.ORDER);
+        boolean balanceDeferred=balance!=null&&(balance.startsWith("Server meminta jeda")||balance.startsWith("Server sedang sibuk"));
+        boolean orderDeferred=order!=null&&(order.startsWith("Server meminta jeda")||order.startsWith("Server sedang sibuk"));
+        CustomerServerConnectionMonitor.shared().dashboardDeferred(balanceDeferred||orderDeferred);
+        if(balanceDeferred)balance=null;
+        if(orderDeferred)order=null;
         if (balance == null && order == null) {
             dashboardRetry.setVisibility(View.GONE);
             return;

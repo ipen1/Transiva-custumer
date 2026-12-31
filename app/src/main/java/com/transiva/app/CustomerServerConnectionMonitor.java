@@ -31,6 +31,12 @@ final class CustomerServerConnectionMonitor {
     private boolean skippedDedicatedProbe;
 
     private String color="#FBBF24", message="Menghubungkan ke server Transiva";
+    private boolean dashboardDeferred;
+    void dashboardDeferred(boolean value){dashboardDeferred=value;notifyListeners();}
+    boolean isDashboardDeferred(){return dashboardDeferred;}
+    private String visibleColor(){return dashboardDeferred&&TransivaNetworkMonitor.isOnline()?"#FBBF24":color;}
+    private String visibleMessage(){return dashboardDeferred&&TransivaNetworkMonitor.isOnline()?"Server sibuk":message;}
+    private void notifyListeners(){for(Listener listener:new LinkedHashSet<>(listeners))listener.onStatus(visibleColor(),visibleMessage());}
     private TransivaNetworkMonitor.State previous;
     private final Runnable poll=this::check;
     private final Runnable deadline=() -> { if (active && busy) { cancel(); complete(generation, false, true); } };
@@ -44,7 +50,7 @@ final class CustomerServerConnectionMonitor {
     });
     void subscribe(Context context, Listener listener) {
         if (!listeners.add(listener)) return;
-        listener.onStatus(color, message);
+        listener.onStatus(visibleColor(), visibleMessage());
         if (active) return;
         active=true;
         TransivaNetworkMonitor.install(context.getApplicationContext());
@@ -127,6 +133,6 @@ final class CustomerServerConnectionMonitor {
     }
     private void publish(String nextColor,String nextMessage) {
         color=nextColor; message=nextMessage;
-        for(Listener listener:new LinkedHashSet<>(listeners))listener.onStatus(color,message);
+        notifyListeners();
     }
 }

@@ -1003,6 +1003,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
         setLoading(true);
         if(priceText!=null)priceText.setText("Menghitung...");
         distanceText.setText("Memverifikasi rute…");
+        if(mapView!=null)mapView.beginRoutePreparation();
         final CustomerTransportSession quoteOwner=CustomerTransportSession.capture(this);
         // The verified quote takes priority; do not launch a second cold estimate request.
         final long quantumQuoteEnqueued=android.os.SystemClock.elapsedRealtime();
@@ -1026,6 +1027,7 @@ class TransPickupActivityScreenCore extends CustomerAdaptiveFragmentActivity {
                     routeChoice.remember(requestedRouteKey,road);
                     pricedRoad=road;
                     deliveryFee=quotedFee;distanceKm=quotedDistance;setLoading(false);
+                    if(mapView!=null)mapView.endRoutePreparation();
                     drawPickupRoute();
                     distanceText.setText(String.format(new Locale("id", "ID"), "%.2f km", distanceKm)
                             + ("balance".equals(paymentMethod) ? " · TransPay" : " · Tunai")

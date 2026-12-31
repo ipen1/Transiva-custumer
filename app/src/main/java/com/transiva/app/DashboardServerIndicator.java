@@ -51,6 +51,8 @@ public final class DashboardServerIndicator extends FrameLayout {
         setFocusable(true); show("#FBBF24", message);
         setOnClickListener(v -> {
             Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
+            if (monitor.isDashboardDeferred()&&owner instanceof CustomerDashboardActivityScreenCore)
+                ((CustomerDashboardActivityScreenCore)owner).retryDashboardFromIndicator();
             if (active) monitor.refresh();
         });
     }

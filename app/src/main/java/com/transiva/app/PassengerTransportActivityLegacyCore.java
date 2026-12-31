@@ -3417,6 +3417,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
             return;
         }
 
+        if(mapView!=null&&checkoutRouteVisible)mapView.beginRoutePreparation();
         if (distanceInfoText != null) distanceInfoText.setText(requestedGoogle?"Mencari rute Google…":requestedCatalog?"Mencari rute gratis…":serviceTitle() + " · Menghitung rute");
         finalPriceText.setContentDescription("Sedang menghitung tarif");
         finalPriceText.setText("Menghitung...");
@@ -3496,7 +3497,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
                 featureRuntime.post(mainHandler, () -> {
                     if (destroyed || !quantumQuoteOwner.matches(this) || quoteRequest != quoteVersion || !inputKey.equals(fareKey())) return;
                     quoteLoading=false;
-
+                    if(mapView!=null)mapView.endRoutePreparation();
                     if (!res.optBoolean("success", false)) {
                         String message = firstNonEmpty(
                                 res.optString("message", ""),
@@ -3651,6 +3652,7 @@ class PassengerTransportActivityLegacyCore extends CustomerAdaptiveActivity {
     }
 
     private void showQuoteRetry() {
+        if(mapView!=null)mapView.endRoutePreparation();
         locationQuoteReady=false;quoteValidUntil=0L;fareInputKey="";finalFareQuote=null;
         if(paymentSummaryText!=null){paymentSummaryText.setVisibility(View.VISIBLE);paymentSummaryText.setOnClickListener(null);}
         pricedRoad=null;

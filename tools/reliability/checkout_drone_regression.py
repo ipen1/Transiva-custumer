@@ -54,6 +54,13 @@ public static void main(String[] args){
  GoogleMap second=new GoogleMap();Polyline next=new Polyline(),nextCase=new Polyline();CheckoutRouteAnimation cut=new CheckoutRouteAnimation(second,next,nextCase,path,pins,List.of(2),1f,new CameraUpdate(second.pose),()->{});cut.start();
  second.finishCamera();ValueAnimator.created.get(3).step(.3f);cut.cancel();second.finishCamera();
  check(next.points.equals(path)&&second.cameras.size()==2&&second.circles.stream().allMatch(c->c.removed),"gesture cancellation restores exact route and prevents stale camera orbit");
+ GoogleMap eco=new GoogleMap();Polyline er=new Polyline(),ec=new Polyline();
+ CheckoutRouteAnimation ecoAnim=new CheckoutRouteAnimation(eco,er,ec,path,pins,List.of(2),1f,new CameraUpdate(eco.pose),()->{},0);
+ ecoAnim.start();ValueAnimator ecoReveal=ValueAnimator.created.get(ValueAnimator.created.size()-1);
+ check(eco.circles.size()==3,"eco uses one pulse per marker");
+ eco.finishCamera();check(eco.pending.pose.tilt==24f,"eco reduces drone tilt");
+ eco.finishCamera();ecoReveal.finish();check(eco.lines.size()==3&&er.points.equals(path),"eco glint uses three layers and preserves exact road");
+ ecoAnim.cancel();check(eco.lines.stream().allMatch(l->l.removed)&&eco.circles.stream().allMatch(c->c.removed),"eco cleanup");
  System.out.println("CHECKOUT DRONE: "+checks+" checks PASS");
 }}'''
 }

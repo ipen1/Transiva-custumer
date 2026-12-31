@@ -42,6 +42,8 @@ public class WalletRuntimeCheck {
   monitor.refresh();check(TransivaNetworkExecutor.submissions==2,"manual refresh starts only one new probe");
   android.os.Handler.advance(16000);check(TransivaNetworkExecutor.pending.isCancelled()&&"#FBBF24".equals(first[0]),"probe deadline cancels queued work; repeated failure remains degraded");
   TransivaNetworkMonitor.update(TransivaNetworkMonitor.State.OFFLINE);int before=TransivaNetworkExecutor.submissions;monitor.refresh();check(before==TransivaNetworkExecutor.submissions,"offline status does not enqueue network probe");
+  TransivaNetworkMonitor.state=TransivaNetworkMonitor.State.VALIDATED;
+  android.os.Handler.advance(3000);check(TransivaNetworkExecutor.submissions==before+1,"offline heartbeat restores probe even when callback was missed");
   monitor.unsubscribe(l1);check(TransivaNetworkMonitor.listeners.isEmpty(),"hidden indicators release network subscription");
   System.out.println("PASS "+checks+" wallet/connection fixture scenarios");
  }

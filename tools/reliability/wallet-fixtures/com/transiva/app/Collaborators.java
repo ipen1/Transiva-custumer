@@ -13,7 +13,7 @@ class TransivaNetworkExecutor {
 class TransivaNetworkMonitor {
  enum State {OFFLINE,CONNECTED,VALIDATED}interface Listener{void onNetworkChanged(State s);}
  static State state=State.VALIDATED;static Set<Listener> listeners=new HashSet<>();
- static void install(Context c){}static State state(){return state;}static boolean isOnline(){return state!=State.OFFLINE;}
+ static void install(Context c){}static void refresh(Context c){}static void refresh(){}static State state(){return state;}static boolean isOnline(){return state!=State.OFFLINE;}
  static void addListener(Listener l){listeners.add(l);}static void removeListener(Listener l){listeners.remove(l);}
  static void update(State s){state=s;for(Listener l:new HashSet<>(listeners))l.onNetworkChanged(s);}
 }

@@ -40,6 +40,7 @@ public final class CustomerDashboardPresenter {
     private boolean visibleRefresh;
     private boolean referralAfterBalance;
     private boolean retryAfterCurrent;
+    private long pausedAt=-1L;
     private JSONObject activeOrder;
 
     private static final class Load {
@@ -57,6 +58,21 @@ public final class CustomerDashboardPresenter {
     public boolean isLoading() { return visibleRefresh; }
 
     public void load() { beginRefresh(true); }
+
+    public void pauseDashboard(){
+        pausedAt=SystemClock.elapsedRealtime();
+        stopRecovery();
+    }
+    /** Ignore callbacks from pre-sleep reads. No mutation, account change or cache deletion. */
+    public boolean resumeDashboard(){
+        long now=SystemClock.elapsedRealtime();
+        boolean longPause=pausedAt>=0L&&now-pausedAt>=15000L;
+        pausedAt=-1L;
+        if(longPause){
+            cancelLoad();lastRefreshAt=0L;lastOrderAt=0L;
+        }
+        return longPause;
+    }
 
     public void refresh() {
         long now = SystemClock.elapsedRealtime();
@@ -134,8 +150,8 @@ public final class CustomerDashboardPresenter {
         lastOrderAt=now;
         final long deadline=now+REQUEST_MS+500L;
         // Separate watchdog callbacks: cancelled sections cannot remove the other deadline.
-        orderLoad.timeout=()->complete(Section.ORDER,orderLoad,null,new TimeoutException());
-        balanceLoad.timeout=()->complete(Section.BALANCE,balanceLoad,null,new TimeoutException());
+        orderLoad.timeout=()->timeOut(Section.ORDER,orderLoad);
+        balanceLoad.timeout=()->timeOut(Section.BALANCE,balanceLoad);
         main.postDelayed(orderLoad.timeout,REQUEST_MS+500L);
         main.postDelayed(balanceLoad.timeout,REQUEST_MS+500L);
         try {
@@ -207,6 +223,15 @@ public final class CustomerDashboardPresenter {
                     : DashboardReadExecutor.submit(request);
         } catch (RejectedExecutionException busy) {
             main.post(() -> complete(section, load, null, busy));
+        }
+    }
+
+    private void timeOut(Section section,Load load){
+        if(pending.get(section)!=load)return;
+        complete(section,load,null,new TimeoutException());
+        if(load.work!=null){
+            for(Load other:pending.values())if(other.work==load.work)return;
+            load.work.cancel(true);
         }
     }
 

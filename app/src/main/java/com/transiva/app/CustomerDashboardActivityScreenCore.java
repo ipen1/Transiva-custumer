@@ -263,6 +263,8 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
     @Override
     protected void onResume() {
         super.onResume();
+        TransivaNetworkMonitor.refresh(this);
+        if(presenter!=null&&presenter.resumeDashboard()&&pullRefresh!=null)pullRefresh.finish(false);
         E2eeWorker.enroll(this);
         featureRuntime.onResume();
         accountStatusVisible = true;
@@ -332,7 +334,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         recoverStartupOrder = false;
         uiHandler.removeCallbacks(initialLocation);
         TransivaNetworkMonitor.removeListener(dashboardNetworkListener);
-        if (presenter != null) presenter.stopRecovery();
+        if (presenter != null) presenter.pauseDashboard();
         accountStatusVisible = false;
         uiHandler.removeCallbacks(accountStatusRefresh);
         getSharedPreferences("transiva_native_session", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(accountStatusListener);
@@ -408,7 +410,7 @@ class CustomerDashboardActivityScreenCore extends CustomerAdaptiveActivity
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
 
-        pullRefresh = new CustomerPullRefreshLayout(this, scroll, () -> { if(presenter!=null)presenter.load(); }, () -> presenter==null||presenter.isLoading());
+        pullRefresh = new CustomerPullRefreshLayout(this, scroll, () -> { TransivaNetworkMonitor.refresh(this); if(presenter!=null)presenter.load(); }, () -> presenter==null||presenter.isLoading());
         pullRefresh.setTimeoutAction(() -> {if(presenter!=null)presenter.cancelLoad();});
         shell.addView(
                 pullRefresh,

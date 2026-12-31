@@ -6,6 +6,8 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.os.Build;
+import android.os.SystemClock;
+import java.util.concurrent.atomic.AtomicLong;
 
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -19,6 +21,8 @@ public final class TransivaNetworkMonitor {
     private static volatile State state = State.OFFLINE;
     private static volatile boolean installed;
     private static ConnectivityManager.NetworkCallback callback;
+    private static volatile ConnectivityManager manager;
+    private static final AtomicLong LAST_CHECK=new AtomicLong(-1000L);
 
     private TransivaNetworkMonitor() { }
 
@@ -29,7 +33,7 @@ public final class TransivaNetworkMonitor {
             Context app = context.getApplicationContext();
             ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return;
-            state = detect(cm);
+            manager=cm;
             callback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) { update(cm); }
                 @Override public void onLost(Network network) { update(cm); }
@@ -45,16 +49,35 @@ public final class TransivaNetworkMonitor {
                     cm.registerNetworkCallback(request, callback);
                 }
                 installed = true;
-            } catch (Throwable ignored) { state = detect(cm); }
+            } catch (Throwable ignored) { }
+            update(cm);
         }
     }
 
-    public static State state() { return state; }
-    public static boolean isOnline() { return state != State.OFFLINE; }
-    public static boolean isValidated() { return state == State.VALIDATED; }
+    /** Android can suspend or coalesce callbacks while the process sleeps.
+     * A foreground refresh reads the actual default network, not a stale cached OFFLINE.
+     * This is a local system query, never an HTTP probe. */
+    public static void refresh(Context context) { if(context!=null&&!installed)install(context); refresh(); }
+    public static void refresh() {
+        ConnectivityManager cm=manager;
+        if(cm!=null){LAST_CHECK.set(SystemClock.elapsedRealtime());update(cm);}
+    }
+    public static State state() {
+        // Self-heal any early read before Activity.onResume. Bound offline checks
+        // across concurrent workers, even when the network callback is absent.
+        if(state==State.OFFLINE){
+            long now=SystemClock.elapsedRealtime(),last=LAST_CHECK.get();
+            if(now-last>=750L&&LAST_CHECK.compareAndSet(last,now)){
+                ConnectivityManager cm=manager;if(cm!=null)update(cm);
+            }
+        }
+        return state;
+    }
+    public static boolean isOnline() { return state() != State.OFFLINE; }
+    public static boolean isValidated() { return state() == State.VALIDATED; }
 
     public static void addListener(Listener listener) {
-        if (listener != null) { LISTENERS.add(listener); listener.onNetworkChanged(state); }
+        if (listener != null) { LISTENERS.add(listener); listener.onNetworkChanged(state()); }
     }
     public static void removeListener(Listener listener) { if (listener != null) LISTENERS.remove(listener); }
 

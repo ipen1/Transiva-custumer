@@ -38,6 +38,7 @@ public class TransivaCustomerApplication extends Application implements Applicat
     }
 
     @Override public void onActivityResumed(Activity activity) {
+        TransivaNetworkMonitor.refresh(activity);
         FcmReadinessBanner.attach(activity);
         currentActivity = new WeakReference<>(activity);
         ImageMemoryDiskCache.restoreForegroundBudget();

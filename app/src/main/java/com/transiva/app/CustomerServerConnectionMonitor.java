@@ -24,7 +24,7 @@ final class CustomerServerConnectionMonitor {
     private HttpURLConnection connection;
     private Future<?> request;
     private boolean busy;
-    private long completedAt;
+    private long completedAt, startedAt;
     private boolean hasResult;
     private boolean healthy;
     private int failures;
@@ -45,7 +45,7 @@ final class CustomerServerConnectionMonitor {
         TransivaNetworkMonitor.State old=previous; previous=state;
         if (state == TransivaNetworkMonitor.State.OFFLINE) {
             cancel(); main.removeCallbacks(poll); hasResult=false; skippedDedicatedProbe=false;SmartTrafficV103.clearDbProof();
-            publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet");
+            offline();
         } else if (old == TransivaNetworkMonitor.State.OFFLINE) { hasResult=false; check(); }
     });
     void subscribe(Context context, Listener listener) {
@@ -53,10 +53,10 @@ final class CustomerServerConnectionMonitor {
         listener.onStatus(visibleColor(), visibleMessage());
         if (active) return;
         active=true;
-        TransivaNetworkMonitor.install(context.getApplicationContext());
+        TransivaNetworkMonitor.refresh(context.getApplicationContext());
         previous=TransivaNetworkMonitor.state(); TransivaNetworkMonitor.addListener(networkListener);
         if (!TransivaNetworkMonitor.isOnline()) {
-            hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return;
+            offline();return;
         }
         long age=SystemClock.elapsedRealtime()-completedAt;
         long ttl=healthy?30000L:Math.min(30000L,2000L*(1L<<failures));
@@ -72,12 +72,24 @@ final class CustomerServerConnectionMonitor {
         active=false; TransivaNetworkMonitor.removeListener(networkListener);
         main.removeCallbacks(poll); cancel();
     }
-    void refresh() { if(active&&!busy){SmartTrafficV103.clearDbProof();check();} }
+    void refresh() {
+        if(!active)return;
+        TransivaNetworkMonitor.refresh();
+        if(busy&&SystemClock.elapsedRealtime()-startedAt>=16000L)cancel();
+        if(!busy){SmartTrafficV103.clearDbProof();hasResult=false;check();}
+    }
+    private void offline(){
+        hasResult=false;healthy=false;skippedDedicatedProbe=false;
+        publish("#EF4444","Terputus • perangkat tidak memiliki koneksi internet");
+        // A local recheck only; no HTTP work while genuinely offline.
+        main.removeCallbacks(poll);if(active)main.postDelayed(poll,3000L);
+    }
     private void check() {
         if (!active || busy) return;
         main.removeCallbacks(poll);
+        TransivaNetworkMonitor.refresh();
         if(SmartTrafficV103.endpointRemaining("customer_connection_status.php")>0&&TransivaNetworkMonitor.isOnline()){publish("#FBBF24","Server sibuk • menunggu pemulihan");main.postDelayed(poll,Math.max(500L,SmartTrafficV103.endpointRemaining("customer_connection_status.php")));return;}
-        if (!TransivaNetworkMonitor.isOnline()) { hasResult=false; publish("#EF4444", "Terputus • perangkat tidak memiliki koneksi internet"); return; }
+        if (!TransivaNetworkMonitor.isOnline()) { offline();return; }
         // One recent authenticated tracking DB response may replace one routine
         // health read. Initial, manual, offline and recovery probes stay dedicated.
         if(hasResult&&healthy&&failures==0&&!skippedDedicatedProbe&&SmartTrafficV103.consumeRecentDbProof()){
@@ -86,7 +98,7 @@ final class CustomerServerConnectionMonitor {
             main.postDelayed(poll,30000L);return;
         }
         skippedDedicatedProbe=false;SmartTrafficV103.clearDbProof();
-        busy=true; final long token=++generation;
+        busy=true;startedAt=SystemClock.elapsedRealtime(); final long token=++generation;
         if(!healthy)publish("#FBBF24", "Menghubungkan ke server Transiva");
         main.postDelayed(deadline,16000L);
         request=TransivaNetworkExecutor.executeHealth(() -> {

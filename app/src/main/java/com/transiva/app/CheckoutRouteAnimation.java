@@ -25,8 +25,8 @@ import java.util.List;
 
 /** Cinematic checkout presentation only; final route is always the server geometry. */
 final class CheckoutRouteAnimation {
-    private static final int START_CUE_MS = 240;
-    private static final int ARRIVAL_CUE_MS = 420;
+    private static final int START_CUE_MS = 180;
+    private static final int ARRIVAL_CUE_MS = 360;
     private static final int MAX_VERTICES = 1800;
     private static final int FEATHERS = 7;
     private final GoogleMap map;
@@ -34,7 +34,11 @@ final class CheckoutRouteAnimation {
     private final List<LatLng> points;
     private final LatLng[] anchors;
     private final Circle[] inner, outer;
-    private final Polyline[] light = new Polyline[FEATHERS];
+    private final Polyline[] light;
+    private final int tier, revealFrameMs, shimmerFrameMs;
+    private final ArrayList<LatLng> revealBuffer=new ArrayList<>();
+    private final ArrayList<LatLng> lightBuffer=new ArrayList<>();
+    private float frameZoom;
     private final float[] distance, arrival;
     private final float density;
     private final CameraUpdate overview;
@@ -47,6 +51,15 @@ final class CheckoutRouteAnimation {
     CheckoutRouteAnimation(GoogleMap map, Polyline route, Polyline casing, List<LatLng> fullRoute,
                            List<Marker> markers, List<Integer> legEnds, float density, CameraUpdate overview,
                            Runnable settled) {
+        this(map,route,casing,fullRoute,markers,legEnds,density,overview,settled,1);
+    }
+    CheckoutRouteAnimation(GoogleMap map, Polyline route, Polyline casing, List<LatLng> fullRoute,
+                           List<Marker> markers, List<Integer> legEnds, float density, CameraUpdate overview,
+                           Runnable settled,int tier) {
+        this.tier=Math.max(0,Math.min(2,tier));
+        revealFrameMs=this.tier==0?33:this.tier==2?16:24;
+        shimmerFrameMs=this.tier==0?48:this.tier==2?24:32;
+        light=new Polyline[this.tier==0?3:FEATHERS];
         this.map=map;this.route=route;this.casing=casing;this.density=density;
         this.overview=overview;this.settled=settled;
         // Do not simplify or substitute local turns. The caller limits animated vertex count.
@@ -70,13 +83,13 @@ final class CheckoutRouteAnimation {
             // Actual marker positions remain fixed; use geographically anchored pulse rings.
             for(int i=0;i<anchors.length;i++){
                 inner[i]=pulseCircle(anchors[i],1.5f,7.1f);
-                outer[i]=pulseCircle(anchors[i],.9f,7f);
+                if(tier>0)outer[i]=pulseCircle(anchors[i],.9f,7f);
             }
             setLine(points.subList(0,1));
             // The network request is already finished. Camera framing and reveal run in parallel.
-            camera(overview,300,()->{
+            camera(overview,220,()->{
                 fitted=map.getCameraPosition();
-                camera(drone(-12f,34f),980,()->{droneReady=true;maybeOrbit();});
+                camera(drone(-12f,tier==0?24f:34f),820,()->{droneReady=true;maybeOrbit();});
             });
             reveal();
         }catch(RuntimeException optionalVisualFailure){cancel();notifySettled();}
@@ -111,7 +124,7 @@ final class CheckoutRouteAnimation {
     }
     private void reveal(){
         float total=total();
-        int travelMs=Math.min(1450,980+140*Math.max(0,anchors.length-2));
+        int travelMs=Math.min(1250,850+120*Math.max(0,anchors.length-2));
         int finish=START_CUE_MS+travelMs;
         int duration=finish+ARRIVAL_CUE_MS;
         timeline=ValueAnimator.ofFloat(0,duration);
@@ -120,13 +133,14 @@ final class CheckoutRouteAnimation {
         timeline.addUpdateListener(frame->{
             if(closed)return;
             long now=SystemClock.elapsedRealtime();
-            if(now-last[0]<30)return;
+            if(now-last[0]<revealFrameMs)return;
             last[0]=now;
             try{
+                frameZoom=map.getCameraPosition().zoom;
                 float elapsed=(float)frame.getAnimatedValue();
                 if(elapsed>=START_CUE_MS&&elapsed<finish){
                     float tip=total*Math.min(1,(elapsed-START_CUE_MS)/travelMs);
-                    setLine(slice(0,tip));
+                    setLine(slice(0,tip,revealBuffer));
                 }else if(elapsed>=finish){showFinalRoute();}
                 for(int i=0;i<anchors.length;i++){
                     // All markers breathe first; each visited marker then receives its own pulse.
@@ -141,8 +155,8 @@ final class CheckoutRouteAnimation {
         timeline.addListener(new AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(Animator a){
                 if(closed)return;
-                showFinalRoute();removePulses();revealDone=true;
-                maybeOrbit();
+                try{showFinalRoute();removePulses();revealDone=true;maybeOrbit();}
+                catch(RuntimeException ignored){cancel();notifySettled();}
             }
         });
         timeline.start();
@@ -151,9 +165,10 @@ final class CheckoutRouteAnimation {
         float easing=1-(1-f)*(1-f);
         float fade=(float)Math.sin(Math.PI*Math.min(1,Math.max(0,f)));
         int color=i==0?0xFF55E4BF:(i==anchors.length-1?0xFFFFA9CA:0xFFFFCE76);
-        outer[i].setRadius(mapRadius(anchors[i],13+24*easing));
-        outer[i].setStrokeColor(alpha(color,Math.round(115*strength*fade)));
-        outer[i].setVisible(true);
+        if(outer[i]!=null){
+            outer[i].setRadius(mapRadius(anchors[i],13+24*easing));
+            outer[i].setStrokeColor(alpha(color,Math.round(115*strength*fade)));outer[i].setVisible(true);
+        }
         inner[i].setRadius(mapRadius(anchors[i],8+13*easing));
         inner[i].setStrokeColor(alpha(color,Math.round(210*strength*fade)));
         inner[i].setVisible(true);
@@ -167,7 +182,7 @@ final class CheckoutRouteAnimation {
         droneReady=false;
         // Subtle aerial pan after the destination cue; no excessive 360-degree spin.
         startShimmer();
-        camera(drone(20f,38f),1050,()->camera(drone(0f,26f),650,()->{
+        camera(drone(tier==0?12f:20f,tier==0?27f:38f),900,()->camera(drone(0f,tier==0?20f:26f),560,()->{
             active=false;
             notifySettled();
         }));
@@ -179,8 +194,8 @@ final class CheckoutRouteAnimation {
         if(closed||total()<1f)return;
         stopShimmer();
         try{
-            for(int i=0;i<FEATHERS;i++){
-                light[i]=map.addPolyline(new PolylineOptions().width(2f*density)
+            for(int i=0;i<light.length;i++){
+                light[i]=map.addPolyline(new PolylineOptions().width((tier==0?1.5f:2f)*density)
                         .color(0x00FFFFFF).zIndex(3.05f)
                         .jointType(JointType.ROUND).startCap(new ButtCap()).endCap(new ButtCap()));
             }
@@ -190,23 +205,24 @@ final class CheckoutRouteAnimation {
             final long[] last={-1000L};
             shimmer.addUpdateListener(a->{
                 if(closed)return;
-                long now=SystemClock.elapsedRealtime();if(now-last[0]<48)return;last[0]=now;
+                long now=SystemClock.elapsedRealtime();if(now-last[0]<shimmerFrameMs)return;last[0]=now;
                 try{
                     float total=total();
                     // The highlight is a short screen-scale glint, not a long filled bar.
-                    float screenMeters=(float)mapRadius(points.get(0),48);
+                    frameZoom=map.getCameraPosition().zoom;
+                    float screenMeters=(float)mapRadius(points.get(0),42);
                     float span=Math.max(.1f,Math.min(total*.075f,screenMeters));
                     float lead=-span+(total+2*span)*(float)a.getAnimatedValue();
-                    for(int i=0;i<FEATHERS;i++){
-                        float from=lead-span+span*i/FEATHERS,to=lead-span+span*(i+1)/FEATHERS;
+                    for(int i=0;i<light.length;i++){
+                        float from=lead-span+span*i/light.length,to=lead-span+span*(i+1)/light.length;
                         Polyline line=light[i];if(line==null)continue;
                         if(to<=0||from>=total){line.setVisible(false);continue;}
                         float lo=Math.max(0,from),hi=Math.min(total,to);
                         if(hi<=lo){line.setVisible(false);continue;}
-                        float weight=(float)Math.sin(Math.PI*(i+.5)/FEATHERS);
+                        float weight=(float)Math.sin(Math.PI*(i+.5)/light.length);
                         int opacity=Math.round(155*weight*weight);
                         line.setColor(alpha(0xFFE8FAFF,opacity));
-                        line.setPoints(slice(lo,hi));line.setVisible(true);
+                        line.setPoints(slice(lo,hi,lightBuffer));line.setVisible(true);
                     }
                 }catch(RuntimeException ignored){stopShimmer();}
             });
@@ -218,16 +234,16 @@ final class CheckoutRouteAnimation {
     }
     private static int alpha(int color,int opacity){return (color&0x00FFFFFF)|(Math.max(0,Math.min(255,opacity))<<24);}
     private double mapRadius(LatLng at,float dp){
-        return Math.max(.1,dp*density*156543.03392*Math.max(.01,Math.cos(Math.toRadians(at.latitude)))/Math.pow(2,map.getCameraPosition().zoom));
+        return Math.max(.1,dp*density*156543.03392*Math.max(.01,Math.cos(Math.toRadians(at.latitude)))/Math.pow(2,frameZoom));
     }
     private float total(){return distance.length==0?0:distance[distance.length-1];}
     private void setLine(List<LatLng> line){casing.setPoints(line);route.setPoints(line);}
     private void showFinalRoute(){if(!finalRouteShown){setLine(points);finalRouteShown=true;}}
-    private List<LatLng> slice(float from,float to){
+    private List<LatLng> slice(float from,float to,ArrayList<LatLng> line){
         int a=segment(from),b=segment(to);
-        List<LatLng> line=new ArrayList<>(b-a+2);
+        line.clear();line.ensureCapacity(b-a+2);
         line.add(interpolate(a,from));
-        line.addAll(points.subList(a+1,b+1));
+        for(int i=a+1;i<=b;i++)line.add(points.get(i));
         line.add(interpolate(b,to));
         return line;
     }

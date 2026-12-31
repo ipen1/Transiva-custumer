@@ -58,7 +58,11 @@ final class SmartRidePremiumUi {
         if(border!=0)d.setStroke(dp(c,1),border);return d;
     }
     static void card(View v){
-        Context c=v.getContext();v.setBackground(rounded(c,0xfff6f9ff,0xffd9e7f8,15));
+        Context c=v.getContext();boolean dark=CustomerAppSettings.isDarkMode(c);
+        GradientDrawable surface=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                dark?new int[]{0xfff6f9ff,0xfff6f9ff}:new int[]{0xfffdfdff,0xffeaf3ff});
+        surface.setCornerRadius(dp(c,17));surface.setStroke(dp(c,1),dark?0xffd9e7f8:0xffd7e6f8);
+        v.setBackground(surface);
         v.setElevation(dp(c,3));v.setPadding(dp(c,7),dp(c,5),dp(c,7),dp(c,5));
     }
     static void action(Button b){
@@ -111,7 +115,12 @@ final class SmartRidePremiumUi {
     }
     static void status(TextView t,boolean verified,boolean pending){
         if(t==null)return;
-        t.setText(verified?"Tarif terverifikasi":pending?"Menghitung tarif…":"Tarif belum terverifikasi");
+        String label=verified?"Tarif terverifikasi":pending?"Menghitung tarif…":"Tarif belum terverifikasi";
+        boolean changed=!TextUtils.equals(t.getText(),label);
+        t.setText(label);
+        if(changed&&motionAllowed(t.getContext())&&!CustomerPerformanceManager.isConstrained(t.getContext())){
+            t.animate().cancel();t.setAlpha(.82f);t.animate().alpha(1f).setDuration(160).start();
+        }else if(changed){t.animate().cancel();t.setAlpha(1f);}
         Drawable shield=verified?glyph(t.getContext(),R.drawable.ic_v81_verified,12,0):null;
         t.setCompoundDrawablesRelative(shield,null,null,null);t.setCompoundDrawablePadding(dp(t.getContext(),4));
         t.setTextColor(CustomerAppSettings.isDarkMode(t.getContext())?0xffb7c8de:verified?0xff52657c:0xff64748b);

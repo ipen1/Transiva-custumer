@@ -120,7 +120,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         markers.addAll(waypointMarkers);
         if(deliveryMarker!=null)markers.add(deliveryMarker);
         if(markers.isEmpty())return;
-        routePreparation=new RoutePreparationView(googleMap,markers,getResources().getDisplayMetrics().density);
+        routePreparation=new RoutePreparationView(googleMap,markers,getResources().getDisplayMetrics().density,routeVisualTier());
         routePreparation.start();
         removeCallbacks(preparationTimeout);postDelayed(preparationTimeout,35000L);
     }
@@ -1706,7 +1706,7 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         CameraUpdate overview = transportBounds(bounds.build(), width, height, padding);
         checkoutAnimation = new CheckoutRouteAnimation(googleMap, routePolyline, checkoutCasing, points,
                 markers, legEnds, getResources().getDisplayMetrics().density, overview,
-                ()->{if(geometryKey.equals(checkoutGeometry)&&pickerResumed&&!mapDestroyed)refreshCheckoutDirections();});
+                ()->{if(geometryKey.equals(checkoutGeometry)&&pickerResumed&&!mapDestroyed)refreshCheckoutDirections();},routeVisualTier());
         checkoutAnimation.start();
     }
 
@@ -1790,6 +1790,11 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
 
     private boolean checkoutPreviewRunning() {
         return checkoutAnimation != null && checkoutAnimation.isActive();
+    }
+
+    private int routeVisualTier(){
+        if(CustomerPerformanceManager.isConstrained(getContext()))return 0;
+        return CustomerPerformanceManager.isHigh(getContext())?2:1;
     }
 
     private boolean checkoutAnimationsEnabled() {

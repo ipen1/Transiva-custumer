@@ -19,8 +19,13 @@ final class RoutePreparationView {
     private final List<Marker> markers;
     private final List<Circle> rings=new ArrayList<>();
     private ValueAnimator animator;
+    private final int frameMs;
     RoutePreparationView(GoogleMap map,List<Marker> markers,float density){
+        this(map,markers,density,1);
+    }
+    RoutePreparationView(GoogleMap map,List<Marker> markers,float density,int tier){
         this.map=map;this.markers=new ArrayList<>(markers);this.density=density;
+        frameMs=tier==0?50:tier==2?24:33;
     }
     void start(){
         stop();
@@ -35,9 +40,10 @@ final class RoutePreparationView {
             animator.setInterpolator(new LinearInterpolator());
             final long[] last={-1000L};
             animator.addUpdateListener(a->{
-                long now=SystemClock.elapsedRealtime();if(now-last[0]<48)return;last[0]=now;
+                long now=SystemClock.elapsedRealtime();if(now-last[0]<frameMs)return;last[0]=now;
                 try{
                     float f=(float)a.getAnimatedValue();
+                    double zoomScale=156543.03392/Math.pow(2,map.getCameraPosition().zoom);
                     for(int i=0;i<rings.size();i++){
                         LatLng at=markers.get(i).getPosition();
                         float t=(f+i*.12f)%1f;
@@ -45,7 +51,7 @@ final class RoutePreparationView {
                         int alpha=Math.round(145*fade);
                         Circle ring=rings.get(i);
                         ring.setCenter(at);
-                        double metersPerPx=156543.03392*Math.max(.01,Math.cos(Math.toRadians(at.latitude)))/Math.pow(2,map.getCameraPosition().zoom);
+                        double metersPerPx=zoomScale*Math.max(.01,Math.cos(Math.toRadians(at.latitude)));
                         ring.setRadius(Math.max(.1,(10+25*t)*density*metersPerPx));
                         ring.setStrokeColor((alpha<<24)|0x006EE7FF);
                     }

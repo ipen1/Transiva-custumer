@@ -39,5 +39,6 @@ if failed:
     raise SystemExit("V9 quality contracts failed: " + ", ".join(failed))
 subprocess.run([sys.executable, str(Path(__file__).with_name("verify_v91_resources.py"))], check=True)
 subprocess.run([sys.executable, str(Path(__file__).with_name("routing_v100_benchmark.py")), "--self-test"], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("checkout_drone_regression.py"))], check=True)
 print(f"V9 quality contracts: {len(checks)} PASS")
 print(f"V9 protected core: {len(approved)} source/manifest hashes PASS")

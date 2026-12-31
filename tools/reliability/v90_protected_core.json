@@ -3,7 +3,7 @@
   "app/src/main/java/com/transiva/app/ActiveOrderRecovery.java": "2e8ca8e802183fd95776042b238123f2ad04e1110d26769e695ff8d07a8bf827",
   "app/src/main/java/com/transiva/app/BarberOrderChat.java": "7b2fa8134efb68342370abd7d6f1e05308c410e176c86676608b94a6ced07110",
   "app/src/main/java/com/transiva/app/CheckoutIdentityV100.java": "35e80798fb5b64e3218c2ec50658840c6af70824957a4a2e1d4f032d4d64ce95",
-  "app/src/main/java/com/transiva/app/CheckoutRouteAnimation.java": "205e7a873b095986a640a7df26192b06c918c690030a6b57bf768a0acbd91785",
+  "app/src/main/java/com/transiva/app/CheckoutRouteAnimation.java": "a00c935b735168975997979eaebaed1bb7cec58e0da9f365f7c28db4819d5a74",
   "app/src/main/java/com/transiva/app/CustomerActivityOrderAction.java": "1787aaa7084122de3730dbb5e73cd13f1aefcdb8ab1f2065a87a536925cfd376",
   "app/src/main/java/com/transiva/app/CustomerFareQuoteGate.java": "b546dbdc2ea6483e93e9c30f6ba95ac8b2fcffeae729e8b1941a4354fe20dbdc",
   "app/src/main/java/com/transiva/app/CustomerFoodOrderStatusActivity.java": "e84bc4ad7959d3379fbacff4602c0341e82ce4dae383af4eec63c8c759604423",

@@ -41,6 +41,30 @@ public final class CustomerDashboardPresenter {
     private boolean referralAfterBalance;
     private boolean retryAfterCurrent;
     private long pausedAt=-1L;
+    private boolean recoveryVisible=true;
+    private final EnumMap<Section,Integer> autoFailures=new EnumMap<>(Section.class);
+    private final Runnable autoRetry=this::retryCoreReads;
+    private void scheduleCoreRecovery(){
+        main.removeCallbacks(autoRetry);
+        if(!recoveryVisible||view==null||!TransivaNetworkMonitor.isOnline())return;
+        long wait=Long.MAX_VALUE,now=SystemClock.elapsedRealtime();
+        for(Section s:new Section[]{Section.ORDER,Section.BALANCE}){
+            Integer count=autoFailures.get(s);
+            if(count!=null&&count<=5&&!pending.containsKey(s)&&CustomerReadError.canRetryOnReconnect(errors.get(s))){
+                wait=Math.min(wait,Math.max(1000L<<Math.min(4,count),retryRemaining(s,now)));
+            }
+        }
+        if(wait!=Long.MAX_VALUE)main.postDelayed(autoRetry,wait+250L);
+    }
+    private void retryCoreReads(){
+        if(!recoveryVisible||view==null||!TransivaNetworkMonitor.isOnline())return;
+        long now=SystemClock.elapsedRealtime();
+        for(Section s:new Section[]{Section.ORDER,Section.BALANCE}){
+            Integer count=autoFailures.get(s);
+            if(count!=null&&count<=5&&CustomerReadError.canRetryOnReconnect(errors.get(s))&&retryRemaining(s,now)==0)start(s);
+        }
+        scheduleCoreRecovery();
+    }
     private JSONObject activeOrder;
 
     private static final class Load {
@@ -60,18 +84,18 @@ public final class CustomerDashboardPresenter {
     public void load() { beginRefresh(true); }
 
     public void pauseDashboard(){
-        pausedAt=SystemClock.elapsedRealtime();
+        pausedAt=SystemClock.elapsedRealtime();recoveryVisible=false;
         stopRecovery();
     }
     /** Ignore callbacks from pre-sleep reads. No mutation, account change or cache deletion. */
     public boolean resumeDashboard(){
         long now=SystemClock.elapsedRealtime();
         boolean longPause=pausedAt>=0L&&now-pausedAt>=15000L;
-        pausedAt=-1L;
+        pausedAt=-1L;recoveryVisible=true;
         if(longPause){
             cancelLoad();lastRefreshAt=0L;lastOrderAt=0L;
         }
-        return longPause;
+        scheduleCoreRecovery();return longPause;
     }
 
     public void refresh() {
@@ -109,13 +133,15 @@ public final class CustomerDashboardPresenter {
     }
 
     public void networkRestored() {
+        if(!recoveryVisible)return;
+        autoFailures.clear();
         if (!pending.isEmpty()) retryAfterCurrent = true;
         main.removeCallbacks(retry);
         main.postDelayed(retry, 350L + (long)(Math.random()*650L));
     }
 
     public void stopRecovery() {
-        main.removeCallbacks(retry);
+        main.removeCallbacks(retry);main.removeCallbacks(autoRetry);
         retryAfterCurrent = false;
     }
 
@@ -240,7 +266,7 @@ public final class CustomerDashboardPresenter {
         pending.remove(section);
         if (load.timeout != null) main.removeCallbacks(load.timeout);
         if (error == null) {
-            errors.remove(section);
+            errors.remove(section);autoFailures.remove(section);
             retryAt.remove(section);
             if (section == Section.ORDER) {
                 cancel(Section.ORDER_DETAILS);
@@ -256,6 +282,9 @@ public final class CustomerDashboardPresenter {
             }
         } else {
             errors.put(section, error);
+            if(isCore(section)&&CustomerReadError.canRetryOnReconnect(error)){
+                Integer count=autoFailures.get(section);autoFailures.put(section,Math.min(6,count==null?1:count+1));
+            }else autoFailures.remove(section);
             long delay = CustomerReadError.retryDelay(error);
             if (delay > 0L) retryAt.put(section, SystemClock.elapsedRealtime() + delay);
             view.showError(section, CustomerReadError.message(error, delay, failureMessage(section)));
@@ -264,7 +293,7 @@ public final class CustomerDashboardPresenter {
             referralAfterBalance = false;
             start(Section.REFERRAL);
         }
-        updateProgress();
+        updateProgress();scheduleCoreRecovery();
         if (pending.isEmpty() && retryAfterCurrent) {
             retryAfterCurrent = false;
             main.removeCallbacks(retry);

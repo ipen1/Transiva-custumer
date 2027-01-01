@@ -995,6 +995,36 @@ def install_virtual_frame_fixture(suite):
         encoding='utf-8',
     )
 
+def install_v122_deadline_fixture(suite):
+    """Link the real V12.2 deadline dependency and test asynchronous cancellation."""
+    runner = suite / 'run_java.py'
+    content = runner.read_text(encoding='utf-8')
+    for old, new in [
+        ("('coordinator',['CustomerLoadingCoordinator']", "('coordinator',['CustomerLoadingCoordinator','CustomerReadDeadline']"),
+        ("('owner',['CustomerLoadingCoordinator','CustomerFeatureRuntimeController'", "('owner',['CustomerLoadingCoordinator','CustomerReadDeadline','CustomerFeatureRuntimeController'"),
+    ]:
+        if content.count(old) != 1:
+            raise RuntimeError('Loading V12.2 source group has changed: ' + old)
+        content = content.replace(old, new, 1)
+    runner.write_text(content, encoding='utf-8')
+    # Both groups include state-stub/*.java. Use the Android elapsed-time contract.
+    (suite / 'state-stub/SystemClock.java').write_text(
+        'package android.os;public class SystemClock{public static long elapsedRealtime(){return System.nanoTime()/1000000L;}}',
+        encoding='utf-8',
+    )
+    probe = suite / 'java/CoordinatorV2Probe.java'
+    content = probe.read_text(encoding='utf-8')
+    for old, new in [
+        ('volatile boolean stopped;Socket()', 'volatile boolean stopped;final CountDownLatch disconnected=new CountDownLatch(1);Socket()'),
+        ('public void disconnect(){stopped=true;}', 'public void disconnect(){stopped=true;disconnected.countDown();}'),
+        ('check(old.isCancelled()&&socket.stopped,"replace closes socket");',
+         'check(old.isCancelled(),"replace cancels old job immediately");waitFor(socket.disconnected);check(socket.stopped,"replace closes socket asynchronously");'),
+    ]:
+        if content.count(old) != 1:
+            raise RuntimeError('Loading V12.2 socket probe has changed: ' + old)
+        content = content.replace(old, new, 1)
+    probe.write_text(content, encoding='utf-8')
+
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--mysql',action='store_true');args=parser.parse_args()
  project=Path(__file__).resolve().parents[2]
@@ -1007,6 +1037,7 @@ def main():
     if path.is_absolute() or '..' in path.parts:raise ValueError('Invalid fixture path')
    archive.extractall(suite)
   install_virtual_frame_fixture(suite)
+  install_v122_deadline_fixture(suite)
   env=os.environ.copy();env['RF_TEST_MYSQL']='1' if args.mysql else '0'
   scripts=['test_referral.py','test_catalog.py'] if args.mysql else ['test_schema_hook.py','run_java.py','test_catalog.py','test_referral.py']
   for name in scripts:subprocess.run([sys.executable,str(suite/name)],env=env,check=True)

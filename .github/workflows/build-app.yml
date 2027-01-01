@@ -344,6 +344,7 @@ jobs:
           python3 tools/reliability/wallet_runtime_regression.py | tee wallet-runtime.log
           python3 tools/reliability/chat_runtime_regression.py | tee chat-runtime.log
           python3 tools/reliability/dashboard_v106_regression.py
+          python3 tools/reliability/network_resume_v121_regression.py
           python3 tools/reliability/new_era_v110_regression.py
           python3 tools/reliability/traffic_v104_regression.py
           python3 tools/reliability/session_poller_regression.py | tee session-poller-runtime.log

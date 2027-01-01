@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
  put('android/content/Context.java','package android.content; public class Context {public Context getApplicationContext(){return this;}}')
  put('android/net/Uri.java','package android.net; public class Uri {public static String encode(String s){return s;}}')
  put('android/os/Looper.java','package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}')
- put('android/os/SystemClock.java','package android.os; public class SystemClock {public static long elapsedRealtime(){return 20000;}}')
+ put('android/os/SystemClock.java','package android.os; public class SystemClock {public static long now=20000;public static long elapsedRealtime(){return now;}}')
  put('android/os/Handler.java','''package android.os; import java.util.*;public class Handler {
  public static final List<Runnable> immediate=new ArrayList<>();public Handler(Looper l){}
  public boolean post(Runnable r){immediate.add(r);return true;}public boolean postDelayed(Runnable r,long d){return true;}
@@ -63,6 +63,12 @@ with tempfile.TemporaryDirectory() as tmp:
  ck(v.orders==1&&v.balanceErrors==1&&v.balances==0,"partial result keeps order live");
  TransivaHttpRepository.denied=false;v=new View();x=new CustomerDashboardPresenter(repo,v,1);x.load();x.refreshAfterCancellation();DashboardReadExecutor.drain();
  ck(v.orders==1&&v.balances==1,"cancel order generation preserves paired balance");
+ v=new View();x=new CustomerDashboardPresenter(repo,v,1);x.load();x.pauseDashboard();
+ android.os.SystemClock.now+=3*3600*1000L;
+ ck(x.resumeDashboard()&&!x.isLoading(),"long background releases visible loading gate");
+ x.refresh();DashboardReadExecutor.drain();
+ ck(v.orders==1&&v.balances==1,"fresh core loads after sleep without duplicate stale callbacks");
+ x.pauseDashboard();android.os.SystemClock.now+=1000;ck(!x.resumeDashboard(),"short activity switch preserves normal loading policy");
  SessionManager.id="2";boolean rejected=false;try{repo.loadCore(1,5000);}catch(SecurityException e){rejected=true;}ck(rejected,"account mismatch rejected");
  }}
  ''')

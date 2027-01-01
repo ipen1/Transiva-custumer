@@ -26,6 +26,32 @@ public class FullRouteQueryProbe {
   System.out.println("PASS 11 full-route query scenarios on plain JVM");
  }
 }""")
+  if suite=='http':
+   probe=p/'com/transiva/app/ReadLeaseV122Probe.java'
+   probe.write_text("""package com.transiva.app;
+import java.lang.reflect.*;import java.net.*;import java.util.concurrent.*;import android.os.SystemClock;
+public class ReadLeaseV122Probe {
+ static void ck(boolean b,String s){if(!b)throw new AssertionError(s);System.out.println("PASS "+s);}
+ public static void main(String[] args)throws Exception{
+  Class<?> repo=TransivaHttpRepository.class, lease=Class.forName(repo.getName()+"$ReadLease");
+  Method claim=repo.getDeclaredMethod("claimRead",String.class,long.class),release=repo.getDeclaredMethod("releaseRead",String.class,lease),current=repo.getDeclaredMethod("currentRead",String.class,lease);
+  claim.setAccessible(true);release.setAccessible(true);current.setAccessible(true);
+  long now=SystemClock.elapsedRealtime();
+  Object a=claim.invoke(null,"one",now+10000L);
+  ck(a!=null&&claim.invoke(null,"one",now+10000L)==null,"concurrent poll is coalesced");
+  release.invoke(null,"one",a);
+  Object expired=claim.invoke(null,"one",now-1);
+  Object b=claim.invoke(null,"one",now+10000L);
+  ck(expired!=null&&b!=null&&expired!=b,"expired read lease may be replaced");
+  release.invoke(null,"one",expired);
+  ck((boolean)current.invoke(null,"one",b),"late old release does not erase new lease");
+  ck(!(boolean)current.invoke(null,"one",expired),"stale read is rejected");
+  release.invoke(null,"one",b);
+  CountDownLatch disconnected=new CountDownLatch(1);
+  HttpURLConnection fake=new HttpURLConnection(new URL("https://example.invalid")){public void connect(){} public boolean usingProxy(){return false;} public void disconnect(){disconnected.countDown();}};
+  try(CustomerReadDeadline limit=new CustomerReadDeadline(100)){limit.attach(fake);ck(disconnected.await(3,TimeUnit.SECONDS),"deadline disconnects blocked socket off caller thread");}
+ }
+}""")
   files=list(p.rglob('*.java'))+[src/(name+'.java') for name in classes]
   compiler=[os.environ['JAVAC_BIN']] if os.environ.get('JAVAC_BIN') else (['javac'] if shutil.which('javac') else ['java','--module','jdk.compiler/com.sun.tools.javac.Main'])
   subprocess.run(compiler+['-cp',os.environ['JSON_JAR'],'-d',str(p/'classes'),*map(str,files)],check=True)
@@ -33,3 +59,4 @@ public class FullRouteQueryProbe {
 
   if suite=='http':
    subprocess.run(['java','-cp',str(p/'classes')+os.pathsep+os.environ['JSON_JAR'],'com.transiva.app.FullRouteQueryProbe'],check=True)
+   subprocess.run(['java','-cp',str(p/'classes')+os.pathsep+os.environ['JSON_JAR'],'com.transiva.app.ReadLeaseV122Probe'],check=True)

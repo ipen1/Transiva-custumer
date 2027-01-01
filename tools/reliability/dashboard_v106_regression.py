@@ -13,9 +13,9 @@ with tempfile.TemporaryDirectory() as tmp:
  put('android/os/Looper.java','package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}')
  put('android/os/SystemClock.java','package android.os; public class SystemClock {public static long now=20000;public static long elapsedRealtime(){return now;}}')
  put('android/os/Handler.java','''package android.os; import java.util.*;public class Handler {
- public static final List<Runnable> immediate=new ArrayList<>();public Handler(Looper l){}
- public boolean post(Runnable r){immediate.add(r);return true;}public boolean postDelayed(Runnable r,long d){return true;}
- public void removeCallbacks(Runnable r){immediate.remove(r);}public void removeCallbacksAndMessages(Object o){immediate.clear();}
+ public static final List<Runnable> immediate=new ArrayList<>();static final Map<Runnable,Long> delayed=new LinkedHashMap<>();public Handler(Looper l){}
+ public boolean post(Runnable r){immediate.add(r);return true;}public boolean postDelayed(Runnable r,long d){delayed.put(r,SystemClock.now+d);return true;}
+ public void removeCallbacks(Runnable r){immediate.remove(r);delayed.remove(r);}public void removeCallbacksAndMessages(Object o){immediate.clear();delayed.clear();} public static void advance(long ms){SystemClock.now+=ms;for(Runnable r:new ArrayList<>(delayed.keySet()))if(delayed.containsKey(r)&&delayed.get(r)<=SystemClock.now){delayed.remove(r);r.run();}drain();}
  public static void drain(){while(!immediate.isEmpty())immediate.remove(0).run();}
  }''')
  prefix='com/transiva/app/'
@@ -69,6 +69,14 @@ with tempfile.TemporaryDirectory() as tmp:
  x.refresh();DashboardReadExecutor.drain();
  ck(v.orders==1&&v.balances==1,"fresh core loads after sleep without duplicate stale callbacks");
  x.pauseDashboard();android.os.SystemClock.now+=1000;ck(!x.resumeDashboard(),"short activity switch preserves normal loading policy");
+ x.destroy();android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper());h.removeCallbacksAndMessages(null);
+ TransivaHttpRepository.denied=true;v=new View();x=new CustomerDashboardPresenter(repo,v,1);x.load();DashboardReadExecutor.drain();
+ TransivaHttpRepository.denied=false;int prior=TransivaHttpRepository.calls;
+ android.os.Handler.advance(89000);DashboardReadExecutor.drain();ck(TransivaHttpRepository.calls==prior,"automatic recovery respects Retry-After");
+ android.os.Handler.advance(2000);DashboardReadExecutor.drain();ck(v.balances==1&&v.orders==1,"automatic core recovery succeeds without reconnect");
+ x.destroy();h.removeCallbacksAndMessages(null);TransivaHttpRepository.denied=true;v=new View();x=new CustomerDashboardPresenter(repo,v,1);x.load();DashboardReadExecutor.drain();
+ x.pauseDashboard();prior=TransivaHttpRepository.calls;android.os.Handler.advance(100000);DashboardReadExecutor.drain();ck(TransivaHttpRepository.calls==prior,"background recovery makes no new read");
+ x.destroy();TransivaHttpRepository.denied=false;
  SessionManager.id="2";boolean rejected=false;try{repo.loadCore(1,5000);}catch(SecurityException e){rejected=true;}ck(rejected,"account mismatch rejected");
  }}
  ''')

@@ -6,6 +6,7 @@ java=root/'app/src/main/java/com/transiva/app'
 with tempfile.TemporaryDirectory(prefix='transiva-auth-java-') as tmp:
  p=Path(tmp)
  files={
+ 'android/os/SystemClock.java':'package android.os;public class SystemClock{public static long elapsedRealtime(){return System.nanoTime()/1000000L;}}',
  'android/os/Handler.java':'''package android.os;import java.util.*;public class Handler {private final List<Runnable> tasks=new ArrayList<>();public synchronized boolean post(Runnable r){tasks.add(r);return true;}public void flush(){List<Runnable> a;synchronized(this){a=new ArrayList<>(tasks);tasks.clear();}for(Runnable r:a)r.run();}public Handler(){}public Handler(Looper l){}}''',
  'android/os/Looper.java':'package android.os;public class Looper{public static Looper getMainLooper(){return new Looper();}}',
  'android/app/Application.java':'package android.app;public class Application{}',
@@ -46,6 +47,6 @@ public class AuthRuntimeCheck{
  }
 }'''}
  for name,text in files.items():f=p/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text)
- for name in ['ApiConfig','ImageUrlResolver','TransivaNetworkExecutor','CustomerLifecycleNetworkScope','CustomerLoadingCoordinator','CustomerRequestCancellation']:(p/'com/transiva/app'/f'{name}.java').write_text((java/f'{name}.java').read_text())
+ for name in ['ApiConfig','ImageUrlResolver','TransivaNetworkExecutor','CustomerLifecycleNetworkScope','CustomerLoadingCoordinator','CustomerRequestCancellation','CustomerReadDeadline']:(p/'com/transiva/app'/f'{name}.java').write_text((java/f'{name}.java').read_text())
  subprocess.run((['javac'] if shutil.which('javac') else ['java','--module','jdk.compiler/com.sun.tools.javac.Main'])+['-d',str(p/'classes')]+[str(f) for f in p.rglob('*.java')],check=True)
  subprocess.run(['java','-cp',str(p/'classes'),'com.transiva.app.AuthRuntimeCheck'],check=True,timeout=20)

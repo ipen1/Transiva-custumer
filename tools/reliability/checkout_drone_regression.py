@@ -46,10 +46,10 @@ public static void main(String[] args){
  reveal.step(.6f);check(map.circles.get(2).pulses>1,"waypoint pulse happens again as path arrives");
  map.finishCamera();reveal.finish();check(route.points.equals(path)&&caseLine.points.equals(path),"arrival restores exact route including every vertex");
  check(map.cameras.size()==3&&map.pending.pose.bearing==20f,"arrival starts the smooth aerial orbit");
+ map.finishCamera();map.finishCamera();check(!anim.isActive()&&done[0]==1,"orbit settles and releases camera ownership");
  check(map.lines.size()==7&&map.options.stream().allMatch(o->o.w==2f&&o.first instanceof ButtCap&&o.last instanceof ButtCap),"feathered glint uses only thin flat-ended highlights");
  ValueAnimator glint=ValueAnimator.created.get(2);glint.step(.5f);
  check(route.points.equals(path)&&map.lines.stream().anyMatch(l->l.visible&&(l.color>>>24)>0),"glint overlays without editing route");
- map.finishCamera();map.finishCamera();check(!anim.isActive()&&done[0]==1,"orbit settles and releases camera ownership");
  glint.finish();check(map.lines.stream().allMatch(l->l.removed),"finite glint cleans all overlays");
  GoogleMap second=new GoogleMap();Polyline next=new Polyline(),nextCase=new Polyline();CheckoutRouteAnimation cut=new CheckoutRouteAnimation(second,next,nextCase,path,pins,List.of(2),1f,new CameraUpdate(second.pose),()->{});cut.start();
  second.finishCamera();ValueAnimator.created.get(3).step(.3f);cut.cancel();second.finishCamera();
@@ -59,7 +59,7 @@ public static void main(String[] args){
  ecoAnim.start();ValueAnimator ecoReveal=ValueAnimator.created.get(ValueAnimator.created.size()-1);
  check(eco.circles.size()==3,"eco uses one pulse per marker");
  eco.finishCamera();check(eco.pending.pose.tilt==24f,"eco reduces drone tilt");
- eco.finishCamera();ecoReveal.finish();check(eco.lines.size()==3&&er.points.equals(path),"eco glint uses three layers and preserves exact road");
+ eco.finishCamera();ecoReveal.finish();eco.finishCamera();eco.finishCamera();check(eco.lines.size()==3&&er.points.equals(path),"eco glint uses three layers and preserves exact road");
  ecoAnim.cancel();check(eco.lines.stream().allMatch(l->l.removed)&&eco.circles.stream().allMatch(c->c.removed),"eco cleanup");
  System.out.println("CHECKOUT DRONE: "+checks+" checks PASS");
 }}'''

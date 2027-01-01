@@ -30,7 +30,7 @@ final class CustomerServerConnectionMonitor {
     private int failures;
     private boolean skippedDedicatedProbe;
 
-    private String color="#FBBF24", message="Menghubungkan ke server Transiva";
+    private String color="#3B82F6", message="Menghubungkan ke server Transiva";
     private boolean dashboardDeferred;
     void dashboardDeferred(boolean value){dashboardDeferred=value;notifyListeners();}
     boolean isDashboardDeferred(){return dashboardDeferred;}
@@ -42,6 +42,7 @@ final class CustomerServerConnectionMonitor {
     private final Runnable deadline=() -> { if (active && busy) { cancel(); complete(generation, false, true); } };
     private final TransivaNetworkMonitor.Listener networkListener=state -> main.post(() -> {
         if (!active) return;
+        if(state!=TransivaNetworkMonitor.state())return; // stale posted callback
         TransivaNetworkMonitor.State old=previous; previous=state;
         if (state == TransivaNetworkMonitor.State.OFFLINE) {
             cancel(); main.removeCallbacks(poll); hasResult=false; skippedDedicatedProbe=false;SmartTrafficV103.clearDbProof();
@@ -80,7 +81,7 @@ final class CustomerServerConnectionMonitor {
     }
     private void offline(){
         hasResult=false;healthy=false;skippedDedicatedProbe=false;
-        publish("#EF4444","Terputus • perangkat tidak memiliki koneksi internet");
+        publish("#94A3B8","Tidak ada jaringan internet");
         // A local recheck only; no HTTP work while genuinely offline.
         main.removeCallbacks(poll);if(active)main.postDelayed(poll,3000L);
     }
@@ -99,7 +100,7 @@ final class CustomerServerConnectionMonitor {
         }
         skippedDedicatedProbe=false;SmartTrafficV103.clearDbProof();
         busy=true;startedAt=SystemClock.elapsedRealtime(); final long token=++generation;
-        if(!healthy)publish("#FBBF24", "Menghubungkan ke server Transiva");
+        if(!healthy&&failures==0)publish("#3B82F6", "Menghubungkan ke server Transiva");
         main.postDelayed(deadline,16000L);
         request=TransivaNetworkExecutor.executeHealth(() -> {
             boolean result=false; boolean overloaded=false; HttpURLConnection candidate=null;
@@ -141,7 +142,9 @@ final class CustomerServerConnectionMonitor {
     private void cancel() {
         ++generation; busy=false; main.removeCallbacks(deadline);
         Future<?> pending=request; request=null; if(pending!=null)pending.cancel(true);
-        synchronized(lock){if(connection!=null){connection.disconnect();connection=null;}}
+        HttpURLConnection old;
+        synchronized(lock){old=connection;connection=null;}
+        CustomerReadDeadline.disconnectAsync(old);
     }
     private void publish(String nextColor,String nextMessage) {
         color=nextColor; message=nextMessage;

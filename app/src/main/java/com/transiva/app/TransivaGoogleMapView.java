@@ -1706,7 +1706,13 @@ public final class TransivaGoogleMapView extends FrameLayout implements OnMapRea
         CameraUpdate overview = transportBounds(bounds.build(), width, height, padding);
         checkoutAnimation = new CheckoutRouteAnimation(googleMap, routePolyline, checkoutCasing, points,
                 markers, legEnds, getResources().getDisplayMetrics().density, overview,
-                ()->{if(geometryKey.equals(checkoutGeometry)&&pickerResumed&&!mapDestroyed)refreshCheckoutDirections();},routeVisualTier());
+                ()->{
+                    if(geometryKey.equals(checkoutGeometry)&&pickerResumed&&!mapDestroyed){
+                        CheckoutRouteAnimation effect=checkoutAnimation;
+                        if(effect!=null&&effect.cinematicCompleted())CustomerPerformanceMetrics.routeVisual(getContext(),effect.visualDuration(),effect.renderedFrames(),effect.maxRenderGap());
+                        refreshCheckoutDirections();
+                    }
+                },routeVisualTier());
         checkoutAnimation.start();
     }
 

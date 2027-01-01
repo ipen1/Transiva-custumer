@@ -23,6 +23,9 @@ public final class TransivaNetworkMonitor {
     private static ConnectivityManager.NetworkCallback callback;
     private static volatile ConnectivityManager manager;
     private static final AtomicLong LAST_CHECK=new AtomicLong(-1000L);
+    private static final Object STATE_LOCK=new Object();
+    private static long generation;
+    private static boolean dispatching;
 
     private TransivaNetworkMonitor() { }
 
@@ -50,8 +53,8 @@ public final class TransivaNetworkMonitor {
                 }
                 installed = true;
             } catch (Throwable ignored) { }
-            update(cm);
         }
+        refresh();
     }
 
     /** Android can suspend or coalesce callbacks while the process sleeps.
@@ -82,12 +85,28 @@ public final class TransivaNetworkMonitor {
     public static void removeListener(Listener listener) { if (listener != null) LISTENERS.remove(listener); }
 
     private static void update(ConnectivityManager cm) {
-        State next = detect(cm);
-        if (next == state) return;
-        state = next;
-        TransivaCrashReporter.networkStateChanged(next.name().toLowerCase());
-        for (Listener listener : LISTENERS) {
-            try { listener.onNetworkChanged(next); } catch (Throwable ignored) { }
+        synchronized(STATE_LOCK){
+            State next=detect(cm); // serialize system query and publication
+            if(next==state)return;
+            state=next;generation++;
+            if(dispatching)return;
+            dispatching=true;
+        }
+        // One ordered dispatcher; never call arbitrary listeners while holding
+        // the state lock. Coalesce intermediate transitions during a slow listener.
+        for(;;){
+            final State next;final long token;
+            synchronized(STATE_LOCK){next=state;token=generation;}
+            try{
+                TransivaCrashReporter.networkStateChanged(next.name().toLowerCase(java.util.Locale.ROOT));
+                for(Listener listener:LISTENERS){
+                    try{listener.onNetworkChanged(next);}catch(Throwable ignored){}
+                }
+            }finally{
+                synchronized(STATE_LOCK){
+                    if(token==generation){dispatching=false;return;}
+                }
+            }
         }
     }
 

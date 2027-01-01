@@ -18,6 +18,17 @@ final class CustomerReadDeadline implements AutoCloseable {
     });
     static { TIMER.setRemoveOnCancelPolicy(true); }
 
+    private static final java.util.concurrent.ThreadPoolExecutor CANCEL =
+            new java.util.concurrent.ThreadPoolExecutor(2,2,20L,TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(32), task -> {
+                Thread t=new Thread(task,"transiva-read-cancel");t.setDaemon(true);return t;
+            },new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    static { CANCEL.allowCoreThreadTimeOut(true); }
+    // Never execute disconnect on the UI or deadline scheduler. Socket timeouts
+    // and the generation/deadline checks remain authoritative if the lane is full.
+    static void disconnectAsync(HttpURLConnection c) {
+        if(c!=null)CANCEL.execute(()->{try{c.disconnect();}catch(RuntimeException ignored){}});
+    }
     final long endAt;
     private final AtomicReference<HttpURLConnection> socket = new AtomicReference<>();
     private final ScheduledFuture<?> timeout;
@@ -26,7 +37,7 @@ final class CustomerReadDeadline implements AutoCloseable {
         endAt = SystemClock.elapsedRealtime() + budgetMs;
         timeout = TIMER.schedule(() -> {
             HttpURLConnection connection = socket.getAndSet(null);
-            if (connection != null) connection.disconnect();
+            disconnectAsync(connection);
         }, budgetMs, TimeUnit.MILLISECONDS);
     }
 

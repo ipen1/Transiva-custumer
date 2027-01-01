@@ -11,6 +11,6 @@ final class CustomerRequestCancellation {
         if(thread.isInterrupted()){ACTIVE.remove(thread,connection);connection.disconnect();throw new InterruptedException("Request cancelled");}
     }
     static void detach(HttpURLConnection connection){ACTIVE.remove(Thread.currentThread(),connection);}
-    static void cancel(Thread thread){HttpURLConnection connection=ACTIVE.remove(thread);if(connection!=null)connection.disconnect();}
+    static void cancel(Thread thread){HttpURLConnection connection=ACTIVE.remove(thread);CustomerReadDeadline.disconnectAsync(connection);}
     private CustomerRequestCancellation(){}
 }

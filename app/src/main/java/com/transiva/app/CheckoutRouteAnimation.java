@@ -46,7 +46,13 @@ final class CheckoutRouteAnimation {
     private ValueAnimator timeline, shimmer;
     private CameraPosition fitted;
     private boolean active = true, finalRouteShown, revealDone, droneReady, closed;
-    private int cameraGeneration;
+    private int cameraGeneration,renderedFrames;
+    private long visualStarted,maxRenderGap;
+    private boolean cinematicCompleted;
+    int renderedFrames(){return renderedFrames;}
+    long maxRenderGap(){return maxRenderGap;}
+    long visualDuration(){return Math.max(0,SystemClock.elapsedRealtime()-visualStarted);}
+    boolean cinematicCompleted(){return cinematicCompleted;}
 
     CheckoutRouteAnimation(GoogleMap map, Polyline route, Polyline casing, List<LatLng> fullRoute,
                            List<Marker> markers, List<Integer> legEnds, float density, CameraUpdate overview,
@@ -78,6 +84,7 @@ final class CheckoutRouteAnimation {
     }
 
     void start(){
+        visualStarted=SystemClock.elapsedRealtime();
         if(points.size()<2||points.size()>MAX_VERTICES||total()<1f){finishWithoutEffects();return;}
         try{
             // Actual marker positions remain fixed; use geographically anchored pulse rings.
@@ -124,17 +131,22 @@ final class CheckoutRouteAnimation {
     }
     private void reveal(){
         float total=total();
-        int travelMs=Math.min(1250,850+120*Math.max(0,anchors.length-2));
+        int lengthCue=(int)Math.min(420,Math.max(0,Math.log1p(total/450f)*125));
+        int travelMs=Math.min(1450,620+lengthCue+100*Math.max(0,anchors.length-2));
         int finish=START_CUE_MS+travelMs;
         int duration=finish+ARRIVAL_CUE_MS;
         timeline=ValueAnimator.ofFloat(0,duration);
         timeline.setDuration(duration);timeline.setInterpolator(new LinearInterpolator());
-        final long[] last={-1000L};
+        final long[] last={-1000L};final int[] cadence={revealFrameMs},slow={0};
         timeline.addUpdateListener(frame->{
             if(closed)return;
             long now=SystemClock.elapsedRealtime();
-            if(now-last[0]<revealFrameMs)return;
-            last[0]=now;
+            long gap=now-last[0];
+            if(gap<cadence[0])return;
+            if(last[0]>=0&&gap>cadence[0]*2L){if(++slow[0]>=3)cadence[0]=Math.min(48,cadence[0]+8);}
+            else slow[0]=Math.max(0,slow[0]-1);
+            if(last[0]>=0)maxRenderGap=Math.max(maxRenderGap,gap);
+            renderedFrames++;last[0]=now;
             try{
                 frameZoom=map.getCameraPosition().zoom;
                 float elapsed=(float)frame.getAnimatedValue();
@@ -181,10 +193,9 @@ final class CheckoutRouteAnimation {
         if(closed||!active||!revealDone||!droneReady)return;
         droneReady=false;
         // Subtle aerial pan after the destination cue; no excessive 360-degree spin.
-        startShimmer();
         camera(drone(tier==0?12f:20f,tier==0?27f:38f),900,()->camera(drone(0f,tier==0?20f:26f),560,()->{
-            active=false;
-            notifySettled();
+            active=false;cinematicCompleted=true;
+            startShimmer();notifySettled();
         }));
     }
 
@@ -202,10 +213,14 @@ final class CheckoutRouteAnimation {
             shimmer=ValueAnimator.ofFloat(0,1);
             shimmer.setDuration(3600);shimmer.setRepeatCount(2);
             shimmer.setInterpolator(new LinearInterpolator());
-            final long[] last={-1000L};
+            final long[] last={-1000L};final int[] cadence={shimmerFrameMs},slow={0};
             shimmer.addUpdateListener(a->{
                 if(closed)return;
-                long now=SystemClock.elapsedRealtime();if(now-last[0]<shimmerFrameMs)return;last[0]=now;
+                long now=SystemClock.elapsedRealtime(),gap=now-last[0];
+                if(gap<cadence[0])return;
+                if(last[0]>=0&&gap>cadence[0]*2L){if(++slow[0]>=3)cadence[0]=Math.min(64,cadence[0]+8);}
+                else slow[0]=Math.max(0,slow[0]-1);
+                last[0]=now;
                 try{
                     float total=total();
                     // The highlight is a short screen-scale glint, not a long filled bar.

@@ -14,6 +14,7 @@ public final class CustomerPerformanceMetrics {
     private static long processCreated;
     private static boolean firstScreen;
     private static final AtomicInteger loads = new AtomicInteger(), quotes = new AtomicInteger();
+    private static final AtomicInteger visualSamples=new AtomicInteger();
     private static long lastResourceSample;
     private static int resourceSamples;
     private CustomerPerformanceMetrics() { }
@@ -79,6 +80,15 @@ public final class CustomerPerformanceMetrics {
             if (path.endsWith("/getWisataPlaces.php")) return "tour";
         } catch (RuntimeException ignored) { }
         return "other_read";
+    }
+    /** Overlay update cadence only, not GPU/display FPS. No route coordinates. */
+    static void routeVisual(Context context,long duration,int frames,long maxGap){
+        if(visualSamples.incrementAndGet()>12)return;
+        Bundle b=new Bundle();
+        b.putLong("duration_ms",Math.max(0,duration));
+        b.putLong("overlay_updates",Math.max(0,frames));
+        b.putLong("max_overlay_gap_ms",Math.max(0,maxGap));
+        CustomerAnalytics.event(context,"customer_route_visual_v122",b);
     }
     public static void load(Context context, String category, long started, boolean success) {
         // Maximum 20 read samples per process; URLs, user IDs and payloads are never included.

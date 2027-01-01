@@ -41,7 +41,7 @@ public final class CustomerLoadingCoordinator {
             try{super.run();}finally{CURRENT.remove();}
             }finally{releasePermit();}
         }
-        @Override public boolean cancel(boolean interrupt){boolean result=super.cancel(interrupt);if(result)CANCELLED.incrementAndGet();HttpURLConnection c=connection;if(c!=null)c.disconnect();executor.remove(this);return result;}
+        @Override public boolean cancel(boolean interrupt){boolean result=super.cancel(interrupt);if(result)CANCELLED.incrementAndGet();HttpURLConnection c=connection;CustomerReadDeadline.disconnectAsync(c);executor.remove(this);return result;}
         @Override protected void done(){
             if(isCancelled())state=CustomerLoadingCoordinator.State.CANCELLED;
             else try{get();if(state!=CustomerLoadingCoordinator.State.ERROR)state=CustomerLoadingCoordinator.State.READY;}catch(Exception e){state=CustomerLoadingCoordinator.State.ERROR;}

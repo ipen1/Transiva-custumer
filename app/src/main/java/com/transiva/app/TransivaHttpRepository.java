@@ -14,7 +14,24 @@ import java.util.concurrent.ThreadLocalRandom;
 /** Bounded JSON reads; mutations are never retried without explicit opt-in. */
 public final class TransivaHttpRepository {
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
-    private static final java.util.Set<String> POLL_IN_FLIGHT=java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String,Boolean>());
+    private static final java.util.LinkedHashMap<String,ReadLease> POLL_IN_FLIGHT=new java.util.LinkedHashMap<>();
+    private static final class ReadLease {
+        final long until;
+        ReadLease(long until){this.until=until;}
+    }
+    private static synchronized ReadLease claimRead(String key,long until) {
+        long now=SystemClock.elapsedRealtime();
+        java.util.Iterator<ReadLease> it=POLL_IN_FLIGHT.values().iterator();
+        while(it.hasNext())if(it.next().until<=now)it.remove();
+        if(POLL_IN_FLIGHT.containsKey(key)||POLL_IN_FLIGHT.size()>=256)return null;
+        ReadLease lease=new ReadLease(until);POLL_IN_FLIGHT.put(key,lease);return lease;
+    }
+    private static synchronized boolean currentRead(String key,ReadLease lease) {
+        return POLL_IN_FLIGHT.get(key)==lease&&SystemClock.elapsedRealtime()<lease.until;
+    }
+    private static synchronized void releaseRead(String key,ReadLease lease){
+        if(POLL_IN_FLIGHT.get(key)==lease)POLL_IN_FLIGHT.remove(key);
+    }
     public static final class ServerResponseException extends Exception {
         public final int status;
         public final JSONObject response;
@@ -70,13 +87,19 @@ public final class TransivaHttpRepository {
             String cacheKey=ttl>0?OfflineJsonCache.scoped(context,"read:"+catalogCacheUrl(url)):null;
             if(ttl>0&&!fresh){JSONObject cached=OfflineJsonCache.getScoped(context,cacheKey,ttl,false);if(cached!=null){session.check(context);success=true;return cached;}}
             String lease=SmartTrafficV103.poll(url)&&NetworkSafetyRules.maySendCredentials(url)?session.pollKey(url):null;
-            if(lease!=null&&!POLL_IN_FLIGHT.add(lease))throw new ServerResponseException("Pemeriksaan sedang berlangsung.",503,null,500L);
-            JSONObject result;
-            try{ result=request(context,"GET",url,null,timeoutMs,retries,null,session); }
-            finally{if(lease!=null)POLL_IN_FLIGHT.remove(lease);}
-            session.check(context);
-            if(ttl>0&&result.optBoolean("success",false))OfflineJsonCache.putScoped(context,cacheKey,result);
-            success=result.optBoolean("success",true);return result;
+            // Retain the existing total read budget (two socket windows), but
+            // now actively cancel the socket when that budget expires.
+            try(CustomerReadDeadline limit=new CustomerReadDeadline(2*Math.max(3000,Math.min(30000,timeoutMs)))){
+                ReadLease claim=lease==null?null:claimRead(lease,limit.endAt);
+                if(lease!=null&&claim==null)throw new ServerResponseException("Pemeriksaan sedang berlangsung.",503,null,500L);
+                try {
+                    JSONObject result=request(context,"GET",url,null,timeoutMs,retries,null,session,limit);
+                    if(lease!=null&&!currentRead(lease,claim))throw new java.net.SocketTimeoutException("Pembacaan kedaluwarsa");
+                    session.check(context);
+                    if(ttl>0&&result.optBoolean("success",false))OfflineJsonCache.putScoped(context,cacheKey,result);
+                    success=result.optBoolean("success",true);return result;
+                } finally {if(lease!=null)releaseRead(lease,claim);}
+            }
         }
         finally { if(!success&&!Thread.currentThread().isInterrupted())CustomerLoadingCoordinator.reportFailure();try { CustomerPerformanceMetrics.load(context, CustomerPerformanceMetrics.readCategory(url), started, success); } catch (Throwable ignored) { } }
     }
@@ -202,7 +225,9 @@ public final class TransivaHttpRepository {
         return request(context, "POST", url, body, timeoutMs, 1, key.trim());
     }
     static JSONObject getJsonOnce(Context context,String url,int timeoutMs,CustomerTransportSession owner)throws Exception {
-        return request(context,"GET",url,null,timeoutMs,0,null,owner);
+        try(CustomerReadDeadline limit=new CustomerReadDeadline(2*Math.max(3000,Math.min(30000,timeoutMs)))){
+            return request(context,"GET",url,null,timeoutMs,0,null,owner,limit);
+        }
     }
     static JSONObject postJson(Context context,String url,JSONObject body,int timeoutMs,CustomerTransportSession owner)throws Exception {
         return request(context,"POST",url,body,timeoutMs,0,null,owner);

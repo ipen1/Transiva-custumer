@@ -5,9 +5,12 @@ import java.util.Map;
 final class FcmSessionTarget {
     static boolean accept(Context c,Map<String,String> data){
         if(data==null)return true;
+        boolean deposit = "duitku".equals(value(data,"payment_provider"))
+                && ("customer_deposit_paid".equals(value(data,"type")) || "driver_deposit_paid".equals(value(data,"type")));
         boolean call="webrtc_call".equalsIgnoreCase(value(data,"type"));
         boolean order="transiva_order".equalsIgnoreCase(value(data,"type"))&&"new_order".equalsIgnoreCase(value(data,"event"));
-        if(!call&&!order)return true;
+        if(!call&&!order&&!deposit)return true;
+        if(deposit&&(value(data,"target_user_id").isEmpty()||!"customer".equals(value(data,"target_app_scope"))||value(data,"target_session_hash").isEmpty()))return false;
         SessionManager s=new SessionManager(c);String token=s.getToken();
         String user=s.getId();if(user==null||user.isEmpty())user=s.getUserId();
         boolean ok=s.isLoggedIn()&&token!=null&&!token.isEmpty()&&FcmRegistrationPolicy.matchesTarget(

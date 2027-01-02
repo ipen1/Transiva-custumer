@@ -7,6 +7,7 @@ require "config.php";
 require_once __DIR__ . "/p0_security_helper.php";
 require_once "wallet_helper.php";
 require_once "wallet_transfer_security.php";
+require_once __DIR__ . "/wallet_transfer_pin_proof.php";
 require_once __DIR__ . "/customer_wallet_operation_helper.php";
 $newOperation = false; $transactionOpen = false; $businessReady=false; $operationState = "unknown";
 
@@ -29,7 +30,7 @@ try {
 
     $senderId = $userId;
     $hash = customer_wallet_hash('wallet_transfer', compact('recipient', 'amount', 'note'));
-    customer_wallet_require_transactional($conn, ['users', 'api_idempotency', 'wallet_transfer_requests', 'wallet_transactions', 'wallet_platform_ledger', 'wallet_transfer_rules', 'wallet_security_audit', 'order_notification_outbox']);
+    customer_wallet_require_transactional($conn, ['users', 'api_idempotency', 'wallet_transfer_requests', 'wallet_transactions', 'wallet_platform_ledger', 'wallet_transfer_rules', 'wallet_security_audit', 'order_notification_outbox', 'user_pins']);
     if (!mysqli_begin_transaction($conn)) throw new RuntimeException('Transaksi tidak dapat dimulai.');
     $transactionOpen = true;
     try {
@@ -48,6 +49,9 @@ try {
         if (!mysqli_query($conn,'SAVEPOINT customer_wallet_business')) throw new RuntimeException('Pengaman transaksi belum tersedia.');
         $businessReady=true;
         if ($quoteToken === '' || $requestId === '') throw new RuntimeException('Detail transfer tidak lengkap');
+        // Existing committed receipts are read-only replayable; every NEW debit requires PIN proof.
+        if (!wallet_transfer_pin_authorized($conn,$senderId,'customer',$data))
+            throw new RuntimeException('PIN transfer wajib diverifikasi ulang. Tidak ada saldo yang dikirim.');
         $quote = wallet_verify_quote($quoteToken);
         wallet_rate_limit($conn, $senderId);
         if ((int)$quote['sender_id'] !== $senderId || (int)$quote['amount'] !== $amount

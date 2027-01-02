@@ -1,12 +1,12 @@
 {
   "wallet-server/customer_wallet_withdraw.php": "0e58aea07914e18963aa7169bdb5d8071f5879c73a8ba08c195dca78492c676e",
-  "wallet-server/customer_wallet_transfer.php": "306ca7ce21f4989caff1d953b1446e9033bbfd8b00298ac7fc76701c52b305fc",
+  "wallet-server/customer_wallet_transfer.php": "433090d5af486e9d01610ae78ffc871d14721bbb56adc90021889d348dc355a7",
   "wallet-server/customer_wallet_operation_status.php": "cd9d3d0385fa25972c3d154dfc31e6bb64ff2ba8424a10fc3c517b152377be05",
   "wallet-server/customer_wallet_operation_helper.php": "b6c2a5b4b7969a92d4bf9b3acad48d6501f09cf3e5f0cf2e8787f7cbab8eca16",
   "wallet-server/customer_wallet_notification_helper.php": "2c4795d126587cbdc3fceb50c8aa9ab217cacd024f7c8f5d2f12d5c68d19a9fa",
   "wallet-server/worker_monitor_delivery_helper.php": "a88cc8184f5be634c1ab51bfff2f026b2b3acfc91c100b2348d07ed179ecf9fd",
   "wallet-server/maintenance/check_worker_health.php": "a9aaac36dd65fa5780572dbe6bb6f7ea7e41051d144a6a18a110e7cf3c76a378",
-  "wallet-server/maintenance/process_order_notifications.php": "9a4b3ae9bef8a2f9a6d19dae28253e14c5ab826be37ce22739abc7c2de621a7d",
+  "wallet-server/maintenance/process_order_notifications.php": "54dd5a6ee6665c75c5f60d80761198023dbf47f2698b93f627f889cc77db45b7",
   "chat-server/getChat.php": "a40c2ed9a9eb409a796164bf6c4d6e1b1264facc204c11b9bb15da0344a00b29",
   "chat-server/sendChat.php": "bcab203689e2733f58c4e11d247a26c6b3e2110a9c51e38131b77b9cd4ab09bc",
   "chat-server/chat_security_helper.php": "6856226f9a6c75bb8f8c0998fd9463d1415f436a8c8a6ac8c272713ea8ae19b5",
@@ -43,5 +43,6 @@
   "e2ee-v10-server/chat_e2ee_device_identity_v10.php": "c5ce97cffa8cbfcebec9fb53f7781ddd8b63589d7bbe37eac7eb0a2142f7436e",
   "e2ee-v10-server/chat_e2ee_storage.php": "994d7b22c11f14dda48d06e6109831c632b4459fd2d4b6e69705671a8013c401",
   "e2ee-v10-server/transiva_media.php": "b6b25780d2540abd7c7bf758d2dba3d1bb2295986ec1b8545c349f298fc330d8",
-  "e2ee-v10-server/tests/chat_e2ee_regression.php": "aed09b17545488c1e39a46f23ca0630067ef86105e00ffef3c58ea6b1b9f1bf3"
+  "e2ee-v10-server/tests/chat_e2ee_regression.php": "aed09b17545488c1e39a46f23ca0630067ef86105e00ffef3c58ea6b1b9f1bf3",
+  "wallet-server/wallet_transfer_pin_proof.php": "c0f423cc93456f4ae72d4220478bcb8293fc703ca587feff5f767fa067d4c563"
 }

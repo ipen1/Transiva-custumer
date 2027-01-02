@@ -11,6 +11,7 @@ function mysqli_stmt_execute($s){
  $c=$s->conn;$q=$s->sql;$p=$s->params;$s->affected=0;
  if(str_contains($q,'information_schema.TABLES')){$s->result=[[getenv('FIXTURE_ENGINE')?:'InnoDB']];}
  elseif(str_contains($q,'information_schema.STATISTICS')){$s->result=[['unique_slot','user_id,action_name,idem_key']];}
+ elseif(str_starts_with($q,'SELECT pin_hash,locked_until FROM user_pins')){$s->result=[[str_repeat('a',60),null]];}
  elseif(str_starts_with($q,'INSERT INTO api_idempotency')){$key=$p[0].'|'.$p[1].'|'.$p[2];if(!isset($c->state['receipts'][$key])){$c->state['receipts'][$key]=$p[3];$s->affected=1;}}
  elseif(str_starts_with($q,'SELECT response_json FROM api_idempotency')){$key=$p[0].'|'.$p[1].'|'.$p[2];$s->result=isset($c->state['receipts'][$key])?[[$c->state['receipts'][$key]]]:[];}
  elseif(str_starts_with($q,'UPDATE api_idempotency')){if(getenv('FIXTURE_FAIL')==='receipt')return false;$key=$p[1].'|'.$p[2].'|'.$p[3];$c->state['receipts'][$key]=$p[0];$s->affected=1;}
@@ -68,3 +69,5 @@ function transiva_get_user_by_id($c,$id){if(getenv('FIXTURE_FAIL')==='notificati
 function transiva_send_fcm_token(...$args){throw new RuntimeException('injected push failure');}
 function wallet_out($ok,$message,$extra=[],$code=200){global $conn;if($conn->before!==null)mysqli_rollback($conn);file_put_contents(getenv('FIXTURE_STATE'),json_encode($conn->state));echo json_encode(array_merge(['success'=>$ok,'message'=>$message],$extra));exit;}
 $conn=new FixtureConnection();
+
+function native_bearer_token(){return 'fixture-session';}

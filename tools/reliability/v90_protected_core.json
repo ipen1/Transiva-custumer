@@ -22,7 +22,7 @@
   "app/src/main/java/com/transiva/app/CustomerTripActivityScreenCore.java": "1d6890e2164e552e7ac90eedcdf36d9e0a8d8dea3eb7dd0eef198ef87725395d",
   "app/src/main/java/com/transiva/app/CustomerTripAppreciation.java": "25f76f3cebe01c7fbc09f600d4325c603e82a43a1c958520ed1e8a66dc184f09",
   "app/src/main/java/com/transiva/app/CustomerTripRoutePolicy.java": "59d3a14497dcdba72a950f90eed88bf95addd3f4f7a9dfecf9c5a2cdb437ea17",
-  "app/src/main/java/com/transiva/app/CustomerWalletCoordinator.java": "795b4c69d4f3aa69e166f9e17780cb4f67e5ced5d5a020845306ef48638416a2",
+  "app/src/main/java/com/transiva/app/CustomerWalletCoordinator.java": "e13eb2c9f8aa08958552d299a7994acfe2071a222f0e52aa84e7f215aa1838ac",
   "app/src/main/java/com/transiva/app/CustomerWalletOperationJournal.java": "b78d40272e769d9589d2d17470a0a634c0486b291d026ff9b37efa7d25085c10",
   "app/src/main/java/com/transiva/app/CustomerWalletTransport.java": "d186b6a9fbf2879ac2829f607780f809adac715b1e3260d24f4d04604fb542a0",
   "app/src/main/java/com/transiva/app/DuitkuSandboxCheckout.java": "90243d27e91aea7fb43d5b726ea802a24f6a2110086a98ec0b291e1e60488e2e",

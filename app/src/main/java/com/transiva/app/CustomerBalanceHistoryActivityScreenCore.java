@@ -1486,10 +1486,32 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
         try {
             JSONObject payload=new JSONObject().put("recipient",recipient).put("amount",amount)
                     .put("note",note).put("quote_token",quoteToken).put("request_id",requestId);
-            operationBusy=true;setLoading(true);
-            CustomerSessionGuard guard=CustomerSessionGuard.capture(this);
-            walletCoordinator().start("transfer",payload,walletCallback(guard,null));
+            requestTransferPin(payload,null);
         } catch(Exception error){operationBusy=false;setLoading(false);showInfo("Kirim Dana", "Operasi belum dapat disiapkan.");}
+    }
+
+    private void requestTransferPin(JSONObject payload,JSONObject operation) {
+        if(operationBusy||isFinishing()||isDestroyed())return;
+        CustomerSessionGuard guard=CustomerSessionGuard.capture(this);
+        EditText pin=new EditText(this);
+        pin.setSingleLine(true);
+        pin.setHint("6 digit PIN");
+        pin.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
+        pin.setSaveEnabled(false);
+        AlertDialog dialog=new TransivaAlertDialogBuilder(this).setTitle("Konfirmasi PIN TransPay")
+                .setMessage("Masukkan PIN Transiva untuk menyetujui pengiriman dana.")
+                .setView(pin).setNegativeButton("Batal",null).setPositiveButton("Kirim Dana",null).create();
+        if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=pin.getText().toString();
+            if(!value.matches("\\d{6}")){pin.setError("PIN harus 6 digit");return;}
+            if(!guard.matches(this)||operationBusy){dialog.dismiss();return;}
+            pin.setText("");dialog.dismiss();operationBusy=true;setLoading(true);
+            if(operation==null)walletCoordinator().startTransfer(payload,value,walletCallback(guard,null));
+            else walletCoordinator().retryTransfer(operation,value,walletCallback(guard,null));
+        }));
+        dialog.show();
     }
 
     protected void installRupiahFormatting(
@@ -1642,6 +1664,7 @@ class CustomerBalanceHistoryActivityScreenCore extends CustomerAdaptiveActivity 
                 .setMessage("Server belum memiliki hasil terkonfirmasi untuk operasi "+amount+" ini. Request sebelumnya mungkin masih berjalan. Jika Anda ingin mengirim ulang, ID dan data operasi tetap sama.\nID: "+operation.optString("id"))
                 .setPositiveButton("Kirim ulang ID sama",(dialog,which)->{
                     if(operationBusy)return;
+                    if("transfer".equals(operation.optString("action"))){requestTransferPin(payload,operation);return;}
                     operationBusy=true;setLoading(true);
                     CustomerSessionGuard guard=CustomerSessionGuard.capture(this);
                     walletCoordinator().retry(operation,walletCallback(guard,null));

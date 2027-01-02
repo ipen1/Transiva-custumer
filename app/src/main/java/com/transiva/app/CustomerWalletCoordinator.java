@@ -27,6 +27,7 @@ final class CustomerWalletCoordinator {
     CustomerWalletCoordinator(Context context,String account,Transport transport){this.app=context.getApplicationContext();this.account=account;this.transport=transport;}
     void inspect(Callback callback){run((journal,session)->new Result("pending","",journal.pending(),null),callback);}
     void start(String action,JSONObject payload,Callback callback){
+        if("transfer".equals(action)){deliver(callback,new Result("pin_error","PIN transfer diperlukan.",null,null));return;}
         final JSONObject copy;
         try{copy=new JSONObject(payload.toString());}catch(Exception error){deliver(callback,unknown());return;}
         run((journal,session)->{
@@ -34,6 +35,29 @@ final class CustomerWalletCoordinator {
             if(pending!=null)return new Result("pending","Periksa operasi sebelumnya.",pending,null);
             return execute(journal,session,journal.begin(action,copy));
         },callback);
+    }
+    void startTransfer(JSONObject payload,String pin,Callback callback){
+        run((journal,session)->{
+            JSONObject pending=journal.pending();
+            if(pending!=null)return new Result("pending","Periksa operasi sebelumnya.",pending,null);
+            JSONObject authorization=authorize(session,payload,pin);
+            if(!authorization.optBoolean("success")||authorization.optString("transfer_proof").isEmpty())
+                return new Result("pin_error",authorization.optString("message","PIN belum terverifikasi."),null,null);
+            return execute(journal,session,journal.begin("transfer",payload),authorization.optString("transfer_proof"));
+        },callback);
+    }
+    void retryTransfer(JSONObject operation,String pin,Callback callback){
+        final String id=operation.optString("id");
+        run((journal,session)->{
+            JSONObject current=current(journal,id), payload=current.getJSONObject("payload");
+            JSONObject authorization=authorize(session,payload,pin);
+            if(!authorization.optBoolean("success")||authorization.optString("transfer_proof").isEmpty())
+                return new Result("pin_error",authorization.optString("message","PIN belum terverifikasi."),current,null);
+            return execute(journal,session,current,authorization.optString("transfer_proof"));
+        },callback);
+    }
+    private JSONObject authorize(CustomerSessionGuard session,JSONObject payload,String pin)throws Exception{
+        return transport.post(app,session,BASE+"pin_verify.php",new JSONObject().put("pin",pin).put("transfer_payload",payload));
     }
     /** Status endpoint only. not_found never clears the intent and never invokes execute. */
     void check(JSONObject operation,Callback callback){
@@ -54,7 +78,11 @@ final class CustomerWalletCoordinator {
     /** Called only after a separate explicit resend confirmation; the ID and payload are unchanged. */
     void retry(JSONObject operation,Callback callback){
         final String id=operation.optString("id","");
-        run((journal,session)->execute(journal,session,current(journal,id)),callback);
+        run((journal,session)->{
+            JSONObject current=current(journal,id);
+            if("transfer".equals(current.optString("action")))return new Result("pin_error","Masukkan ulang PIN transfer.",current,null);
+            return execute(journal,session,current);
+        },callback);
     }
     private JSONObject current(CustomerWalletOperationJournal journal,String id)throws Exception {
         JSONObject current=journal.pending();
@@ -62,13 +90,18 @@ final class CustomerWalletCoordinator {
         return current;
     }
     private Result execute(CustomerWalletOperationJournal journal,CustomerSessionGuard session,JSONObject operation)throws Exception {
+        return execute(journal,session,operation,"");
+    }
+    private Result execute(CustomerWalletOperationJournal journal,CustomerSessionGuard session,JSONObject operation,String proof)throws Exception {
         String id=operation.optString("id"),action=operation.optString("action");JSONObject payload=operation.optJSONObject("payload");
         if(payload==null||!("withdraw".equals(action)||"transfer".equals(action))
                 ||!account.equals(payload.optString("operation_owner_id"))
                 ||!id.equals(payload.optString("transfer".equals(action)?"request_id":"idempotency_key")))
             throw new IllegalStateException("Data operasi tidak valid. Hubungi bantuan.");
         journal.prepareSend(id);
-        JSONObject response=transport.post(app,session,BASE+"customer_wallet_"+action+".php",payload);
+        JSONObject wire=new JSONObject(payload.toString());
+        if("transfer".equals(action)&&!proof.isEmpty())wire.put("transfer_proof",proof);
+        JSONObject response=transport.post(app,session,BASE+"customer_wallet_"+action+".php",wire);
         return terminal(journal,session,operation,response);
     }
     private Result terminal(CustomerWalletOperationJournal journal,CustomerSessionGuard session,JSONObject operation,JSONObject receipt)throws Exception {

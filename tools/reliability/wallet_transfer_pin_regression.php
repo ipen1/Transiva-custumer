@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+putenv('TRANSIVA_WALLET_PIN_SIGNING_KEY='.str_repeat('31',32));
 if(PHP_SAPI!=='cli')exit(1);
 require $argv[1].'/wallet_transfer_pin_proof.php';
 function ok(bool $v,string $name):void{if(!$v)throw new RuntimeException($name);echo "PASS $name\n";}
@@ -16,3 +17,11 @@ foreach(['request_id'=>'test-2','recipient'=>'other','amount'=>20000,'note'=>'ot
 $expired=time()-2;$old=$expired.'.'.wallet_transfer_pin_signature($h,1,'customer',$p,$expired,'session');
 ok(!$check($p,1,'customer',$old),'expired proof denied');
 ok(!$check($p,1,'customer',null,'session',password_hash('111111',PASSWORD_DEFAULT)),'PIN change revokes proof');
+
+$legacyExpiry=time()+60;
+$legacySig=hash_hmac('sha256',json_encode(['wallet-transfer-v216',1,'customer',wallet_transfer_pin_fields($p),$legacyExpiry,hash('sha256','session')],JSON_THROW_ON_ERROR),$h);
+ok(!$check($p,1,'customer',$legacyExpiry.'.'.$legacySig),'old hash-only proof rejected');
+putenv('TRANSIVA_WALLET_PIN_SIGNING_KEY='.str_repeat('32',32));
+ok(!$check(),'rotated signing key rejects old proof');
+putenv('TRANSIVA_WALLET_PIN_SIGNING_KEY=invalid');
+ok(!$check(),'invalid signing configuration rejects old proof');

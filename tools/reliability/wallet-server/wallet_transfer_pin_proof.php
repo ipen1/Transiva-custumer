@@ -16,8 +16,16 @@ function wallet_transfer_pin_fields(array $p): array {
         throw new InvalidArgumentException('Detail transfer tidak valid.');
     return [$id,$recipient,$amount,$note,hash('sha256',$quote)];
 }
+function wallet_transfer_pin_key_path(): string { return dirname(__DIR__,2).'/transiva-wallet-pin-key'; }
+function wallet_transfer_pin_key(): string {
+    $configured=$GLOBALS['env']['TRANSIVA_WALLET_PIN_SIGNING_KEY']??getenv('TRANSIVA_WALLET_PIN_SIGNING_KEY');
+    $key=$configured===false||$configured===null||$configured==='' ? @file_get_contents(wallet_transfer_pin_key_path()) : $configured;
+    if(!is_string($key)||!preg_match('/^[a-fA-F0-9]{64}$/D',trim($key)))throw new RuntimeException('Wallet PIN signing key unavailable.');
+    return hex2bin(trim($key));
+}
 function wallet_transfer_pin_signature(string $hash,int $uid,string $role,array $payload,int $expiry,string $session): string {
-    return hash_hmac('sha256',json_encode(['wallet-transfer-v216',$uid,$role,wallet_transfer_pin_fields($payload),$expiry,hash('sha256',$session)],JSON_THROW_ON_ERROR),$hash);
+    $derived=hash_hmac('sha256','transiva-wallet-pin-key-v217:'.$hash,wallet_transfer_pin_key(),true);
+    return hash_hmac('sha256',json_encode(['wallet-transfer-v217',$uid,$role,wallet_transfer_pin_fields($payload),$expiry,hash('sha256',$session)],JSON_THROW_ON_ERROR),$derived);
 }
 function wallet_transfer_pin_issue(string $hash,int $uid,string $role,array $payload,string $session): string {
     if ($session==='' || !in_array($role,['customer','driver'],true)) throw new InvalidArgumentException('Sesi transfer tidak valid.');

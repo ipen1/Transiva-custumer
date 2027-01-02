@@ -236,6 +236,7 @@ jobs:
         run: |
           set -euo pipefail
           php -n tools/reliability/wallet_transfer_pin_regression.php tools/reliability/wallet-server | tee wallet-pin.log
+          php -n tools/reliability/wallet_pin_policy_v217.php
           python3 tools/reliability/wallet_final_regression.py tools/reliability/wallet-server | tee wallet-final.log
           php -n tools/reliability/wallet_notification_regression.php tools/reliability/wallet-server | tee wallet-notification.log
           php -n tools/reliability/wallet_alert_regression.php tools/reliability/wallet-server | tee wallet-alert.log

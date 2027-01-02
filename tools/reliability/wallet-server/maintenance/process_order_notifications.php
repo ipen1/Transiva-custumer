@@ -170,7 +170,7 @@ for($i=0;($watch||$i<200) && microtime(true)<$deadline;$i++){
                 // A token may be refreshed after the user returns to the app. Retry with a bound.
                 if($attempt>=8)mysqli_query($conn,"UPDATE order_notification_outbox SET status='expired',payload_json='{}',last_error='RECIPIENT_TOKEN_UNAVAILABLE' WHERE id=$id");
                 else {
-                    $delay=min(3600,60*(2**min(6,$attempt-1)));
+                    $delay=min(3600,60*(2**min(6,$attempt-1))+random_int(0,30));
                     mysqli_query($conn,"UPDATE order_notification_outbox SET status='pending',available_at=DATE_ADD(NOW(),INTERVAL $delay SECOND),last_error='RECIPIENT_TOKEN_UNAVAILABLE' WHERE id=$id");
                 }
                 continue;
@@ -194,6 +194,7 @@ for($i=0;($watch||$i<200) && microtime(true)<$deadline;$i++){
             $offerExpiry=strtotime((string)($p['data']['offer_expired_at']??''));
             if($offerExpiry&&$offerExpiry<=time()+$delay){$state='expired';}
         }
+        if($job['kind']==='wallet_fcm')$delay=min(3600,$delay+random_int(0,max(1,intdiv($delay,4))));
         $safeError=fcm_delivery_error($e); // No tokens, addresses or provider response in persistent errors.
         $st=mysqli_prepare($conn,'UPDATE order_notification_outbox SET status=?,available_at=DATE_ADD(NOW(),INTERVAL ? SECOND),last_error=? WHERE id=?');
         mysqli_stmt_bind_param($st,'sisi',$state,$delay,$safeError,$id);mysqli_stmt_execute($st);mysqli_stmt_close($st);

@@ -51,6 +51,7 @@ public class ChangePinActivity extends CustomerAdaptiveActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
 
         CustomerWindowPolicy.status(getWindow(), Color.parseColor("#0B7CFF"));
         CustomerWindowPolicy.navigation(getWindow(), Color.parseColor("#081423"));
@@ -173,19 +174,19 @@ public class ChangePinActivity extends CustomerAdaptiveActivity {
         }
 
         setLoading(true);
-        networkScope.newThread(() -> {
+        networkScope.execute(() -> {
             ApiResult result = changePin(oldPin, newPin);
-            mainHandler.post(() -> {
+            networkScope.post(mainHandler, () -> {
                 setLoading(false);
                 showMessage(result.message, result.success);
                 if (result.success) {
                     oldPinInput.setText("");
                     newPinInput.setText("");
                     confirmPinInput.setText("");
-                    mainHandler.postDelayed(this::finish, 900);
+                    mainHandler.postDelayed(() -> {if(!networkScope.isDestroyed())finish();}, 900);
                 }
             });
-        }).start();
+        }, () -> networkScope.post(mainHandler, () -> { setLoading(false); showMessage("Server sibuk. Coba kembali.", false); }));
     }
 
     private ApiResult changePin(String oldPin, String newPin) {
@@ -270,6 +271,8 @@ public class ChangePinActivity extends CustomerAdaptiveActivity {
         input.setGravity(Gravity.CENTER_VERTICAL);
         input.setPadding(dp(14), 0, dp(14), 0);
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setSaveEnabled(false);
+        if(android.os.Build.VERSION.SDK_INT>=26)input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setBackground(roundStroke("#F8FAFD", "#D3DFED", dp(14), 1));
         return input;
     }
@@ -328,6 +331,7 @@ public class ChangePinActivity extends CustomerAdaptiveActivity {
     @Override
     protected void onDestroy() {
         networkScope.destroy();
+        mainHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 }

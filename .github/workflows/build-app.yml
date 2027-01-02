@@ -235,6 +235,7 @@ jobs:
       - name: Test final wallet receipts, notification delivery, and alarm retries
         run: |
           set -euo pipefail
+          php -n tools/reliability/wallet_transfer_pin_regression.php tools/reliability/wallet-server | tee wallet-pin.log
           python3 tools/reliability/wallet_final_regression.py tools/reliability/wallet-server | tee wallet-final.log
           php -n tools/reliability/wallet_notification_regression.php tools/reliability/wallet-server | tee wallet-notification.log
           php -n tools/reliability/wallet_alert_regression.php tools/reliability/wallet-server | tee wallet-alert.log
